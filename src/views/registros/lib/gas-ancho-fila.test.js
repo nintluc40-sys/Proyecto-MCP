@@ -156,7 +156,8 @@ describe('GAS · ancho uniforme de fila', () => {
       bloque('function timeStr(val) {', '\n}'),
       bloque('function rowKey(row, isCtrl, horaStr) {', '\n}'),
       bloque('function inKey(row, isCtrl) {', '\n}'),
-      bloque('function upsertRows(ws, newRows, isCtrl) {', '  return { upserted: updated, appended: added };\n}'),
+      // 28-11 (T8.2) · + `vaciar`, lo que 📝 Blanco borró; sin él (aquí) se comporta como antes, y sus ayudantes no se llaman.
+      bloque('function upsertRows(ws, newRows, isCtrl, vaciar) {', '  return { upserted: updated, appended: added };\n}'),
       // B1 (2026-09-21): también aquí las filas actualizadas se escriben en bloque al final.
       bloque('function madFormatosFijos_(', '\n}'),
       bloque('function escribirActualizadas_(ws, pendientes, trovanCol, numCol, isCtrl) {', '\n}'),

@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "d0ce18f105a6";
+const GAS_VERSION = "5df15fe3c094";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -678,7 +678,7 @@ function doPost(e) {
       if (payload.replaceKey && Array.isArray(payload.keyCols)) result = replaceByKeyRows(ws, rows, payload.keyCols);
       else result = appendRows(ws, rows);
     }
-    else               result = upsertRows(ws, rows, isCtrl);
+    else               result = upsertRows(ws, rows, isCtrl, vaciarDeBlanco_(payload, rows.length));
     // Marca el reqId como procesado (TTL 600s) — sólo tras escritura exitosa.
     if (reqId) {
       try { CacheService.getScriptCache().put("idem_" + reqId, "1", 600); } catch (_e) {}
@@ -785,7 +785,29 @@ function rateOk(key) {
 //
 // ESCRITURA de Hora: setNumberFormat("@") antes de setValues()
 //   → Sheets almacena el string "02:00" como texto, nunca lo convierte a Date.
-function upsertRows(ws, newRows, isCtrl) {
+// T8.2 (pauta del 24-11) · lo que 📝 Blanco BORRÓ al corregir. Viaja en payload.vaciar, una lista por fila (las columnas, desde 0),
+// y sólo para «Datos Larvicultura» y «Control_Tanque». Sin esto una celda vacía conservaba lo que había y la app decía «actualizado».
+// Se vacían SÓLO columnas de Blanco (blancoVaciable_): nunca las llaves, la Corrida, el Técnico, «Mortalidad» ni las 8 del otro
+// sistema, porque esas hojas las escriben también otras fichas y otro sistema. Una lista mal formada no vacía nada.
+function vaciarDeBlanco_(payload, n) {
+  var hoja = String(payload.sheetName || "");
+  if (hoja.indexOf("Datos Larvicultura - ") !== 0 && hoja.indexOf("Control_Tanque ") !== 0) return null;
+  var v = payload.vaciar;
+  if (!Array.isArray(v) || v.length !== n) return null;
+  return v.map(function (cols) {
+    return Array.isArray(cols) ? cols.filter(function (c) { return typeof c === "number" && c % 1 === 0; }) : [];
+  });
+}
+function blancoVaciable_(c, isCtrl) {
+  return isCtrl ? (c >= 5 && c <= 7) : (c === 4 || (c >= 6 && c <= 27) || (c >= 37 && c <= 48));
+}
+function filaConDatos_(fila, keySet) {
+  for (var c = 0; c < fila.length; c++) {
+    if (!keySet[c] && fila[c] !== "" && fila[c] !== null && fila[c] !== undefined) return true;
+  }
+  return false;
+}
+function upsertRows(ws, newRows, isCtrl, vaciar) {
   // Asegura que la hoja tenga al menos tantas columnas como la fila más
   // ancha del payload. Sin esto, ws.getRange(..,..,1,N) lanza error si el
   // sheet sólo tiene M < N cols. Se ejecuta una sola vez por sync.
@@ -849,6 +871,12 @@ function upsertRows(ws, newRows, isCtrl) {
           merged.push(nEmpty ? e : n);
         }
       }
+      if (vaciar && vaciar[r]) {
+        for (var vi = 0; vi < vaciar[r].length; vi++) {
+          var vc = vaciar[r][vi];
+          if (blancoVaciable_(vc, isCtrl) && vc < merged.length) merged[vc] = "";
+        }
+      }
       // B1 (2026-09-21) · en bloque al final. El "@" de la Hora que aquí se ponía fila a fila lo
       // aplica igual fmtData(..., isCtrl) sobre el tramo, que es de donde salía ya en el append.
       // (Sin comillas invertidas: este bloque viaja dentro de la plantilla GAS() y una sola la cierra.)
@@ -867,6 +895,8 @@ function upsertRows(ws, newRows, isCtrl) {
 
     } else {
       // ── Fila nueva ────────────────────────────────────────
+      // T8.2 · una fila que sólo trae su llave y lo que hay que vaciar no se AÑADE: en la hoja no había nada que vaciar.
+      if (vaciar && vaciar[r] && vaciar[r].length && !filaConDatos_(nr, keySet)) continue;
       pendingMap[k2] = toAdd.length;
       toAdd.push(nr.slice());
       map[k2] = { row: -1, idx: -1 };

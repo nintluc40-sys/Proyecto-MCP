@@ -1741,7 +1741,8 @@ function _payloadFingerprint(p, salt){
     // misma huella (mismo primer/último/conteo) → el POST se omitía y la ficha
     // se marcaba "sincronizada" en falso (pérdida silenciosa del cambio). Con el
     // hash del array completo, cualquier cambio en cualquier fila cambia la huella.
-    const sample = JSON.stringify(r);
+    // T8.2 · y lo que hay que VACIAR (📝 Blanco): dos correcciones con las mismas filas pueden borrar celdas distintas.
+    const sample = JSON.stringify(Array.isArray(p.vaciar) ? [r, p.vaciar] : r);
     const base = (p.sheetName || "?") + ":" + r.length + ":" + _stringHash(sample);
     // Hojas append-only (BIOMOL/AsT): el caller pasa un salt de identidad
     // (id del/los registro/s). Así dos registros DISTINTOS con contenido
@@ -30972,7 +30973,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "d0ce18f105a6";
+const GAS_VERSION = "5df15fe3c094";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -31628,7 +31629,7 @@ function doPost(e) {
       if (payload.replaceKey && Array.isArray(payload.keyCols)) result = replaceByKeyRows(ws, rows, payload.keyCols);
       else result = appendRows(ws, rows);
     }
-    else               result = upsertRows(ws, rows, isCtrl);
+    else               result = upsertRows(ws, rows, isCtrl, vaciarDeBlanco_(payload, rows.length));
     // Marca el reqId como procesado (TTL 600s) — sólo tras escritura exitosa.
     if (reqId) {
       try { CacheService.getScriptCache().put("idem_" + reqId, "1", 600); } catch (_e) {}
@@ -31735,7 +31736,29 @@ function rateOk(key) {
 //
 // ESCRITURA de Hora: setNumberFormat("@") antes de setValues()
 //   → Sheets almacena el string "02:00" como texto, nunca lo convierte a Date.
-function upsertRows(ws, newRows, isCtrl) {
+// T8.2 (pauta del 24-11) · lo que 📝 Blanco BORRÓ al corregir. Viaja en payload.vaciar, una lista por fila (las columnas, desde 0),
+// y sólo para «Datos Larvicultura» y «Control_Tanque». Sin esto una celda vacía conservaba lo que había y la app decía «actualizado».
+// Se vacían SÓLO columnas de Blanco (blancoVaciable_): nunca las llaves, la Corrida, el Técnico, «Mortalidad» ni las 8 del otro
+// sistema, porque esas hojas las escriben también otras fichas y otro sistema. Una lista mal formada no vacía nada.
+function vaciarDeBlanco_(payload, n) {
+  var hoja = String(payload.sheetName || "");
+  if (hoja.indexOf("Datos Larvicultura - ") !== 0 && hoja.indexOf("Control_Tanque ") !== 0) return null;
+  var v = payload.vaciar;
+  if (!Array.isArray(v) || v.length !== n) return null;
+  return v.map(function (cols) {
+    return Array.isArray(cols) ? cols.filter(function (c) { return typeof c === "number" && c % 1 === 0; }) : [];
+  });
+}
+function blancoVaciable_(c, isCtrl) {
+  return isCtrl ? (c >= 5 && c <= 7) : (c === 4 || (c >= 6 && c <= 27) || (c >= 37 && c <= 48));
+}
+function filaConDatos_(fila, keySet) {
+  for (var c = 0; c < fila.length; c++) {
+    if (!keySet[c] && fila[c] !== "" && fila[c] !== null && fila[c] !== undefined) return true;
+  }
+  return false;
+}
+function upsertRows(ws, newRows, isCtrl, vaciar) {
   // Asegura que la hoja tenga al menos tantas columnas como la fila más
   // ancha del payload. Sin esto, ws.getRange(..,..,1,N) lanza error si el
   // sheet sólo tiene M < N cols. Se ejecuta una sola vez por sync.
@@ -31799,6 +31822,12 @@ function upsertRows(ws, newRows, isCtrl) {
           merged.push(nEmpty ? e : n);
         }
       }
+      if (vaciar && vaciar[r]) {
+        for (var vi = 0; vi < vaciar[r].length; vi++) {
+          var vc = vaciar[r][vi];
+          if (blancoVaciable_(vc, isCtrl) && vc < merged.length) merged[vc] = "";
+        }
+      }
       // B1 (2026-09-21) · en bloque al final. El "@" de la Hora que aquí se ponía fila a fila lo
       // aplica igual fmtData(..., isCtrl) sobre el tramo, que es de donde salía ya en el append.
       // (Sin comillas invertidas: este bloque viaja dentro de la plantilla GAS() y una sola la cierra.)
@@ -31817,6 +31846,8 @@ function upsertRows(ws, newRows, isCtrl) {
 
     } else {
       // ── Fila nueva ────────────────────────────────────────
+      // T8.2 · una fila que sólo trae su llave y lo que hay que vaciar no se AÑADE: en la hoja no había nada que vaciar.
+      if (vaciar && vaciar[r] && vaciar[r].length && !filaConDatos_(nr, keySet)) continue;
       pendingMap[k2] = toAdd.length;
       toAdd.push(nr.slice());
       map[k2] = { row: -1, idx: -1 };
@@ -34415,6 +34446,52 @@ function collectBlanco(){
   return data;
 }
 
+/* T8.2 + T8.3 (revisión del 15-11; pauta del 24-11) · Blanco reenviaba la ficha ENTERA tal como la tenía el Historial de este equipo,
+   y el GAS escribe toda celda que llega con algo: una corrección hecha después en la hoja (a mano, o desde otro equipo) volvía al
+   valor viejo (T8.3). Y lo que se BORRABA en Blanco no se borraba en la hoja, porque una celda vacía conserva lo que había (T8.2).
+   Ahora se compara el envío con el que daba el registro al cargarse (_blancoState.orig), celda a celda y por llave: viajan SÓLO las
+   celdas que cambiaron (las demás van vacías y el merge conserva la hoja) y, en `vaciar`, la lista de las que se borraron. El GAS
+   vacía únicamente las columnas de Blanco (BLANCO_VACIABLE, la misma regla que la suya): nunca las llaves, la Corrida, el Técnico
+   ni las del otro sistema, porque «Datos Larvicultura» la escriben también otras fichas y otro sistema. Ninguna fila se borra. */
+function _blancoVaciable(c, esCtrl){
+  return esCtrl ? (c >= 5 && c <= 7) : (c === 4 || (c >= 6 && c <= 27) || (c >= 37 && c <= 48));
+}
+function _blancoDiferencias(nuevo, orig, esCtrl){
+  const llaves = esCtrl ? [0,1,3,4] : [0,2,3];
+  const esLlave = (c) => llaves.indexOf(c) !== -1;
+  const llave = (r) => esCtrl ? (String(r[4]) + "|" + String(r[1])) : String(r[3]);
+  const vacio = (v) => v === "" || v === null || v === undefined;
+  const txt = (v) => vacio(v) ? "" : String(v);
+  const antes = {};
+  (orig.rows || []).forEach(function(r){ antes[llave(r)] = r; });
+  const rows = [], vaciar = [], vistas = {};
+  let cambiadas = 0, vaciadas = 0;
+  const anotar = function(fila, vc){
+    const n = fila.filter(function(v, c){ return !esLlave(c) && !vacio(v); }).length;
+    if(!n && !vc.length) return;
+    rows.push(fila); vaciar.push(vc); cambiadas += n; vaciadas += vc.length;
+  };
+  (nuevo.rows || []).forEach(function(r){
+    const k = llave(r); vistas[k] = true;
+    const o = antes[k] || [];
+    const fila = r.map(function(v, c){ return (esLlave(c) || txt(v) !== txt(o[c])) ? v : ""; });
+    const vc = [];
+    for(let c = 0; c < Math.max(o.length, r.length); c++){
+      if(_blancoVaciable(c, esCtrl) && vacio(r[c]) && !vacio(o[c])) vc.push(c);
+    }
+    anotar(fila, vc);
+  });
+  // Un tanque (o una hora de Parámetros) que se vació ENTERO ya no forma fila: va sólo con su llave y lo que hay que vaciar.
+  (orig.rows || []).forEach(function(o){
+    if(vistas[llave(o)]) return;
+    const vc = [];
+    o.forEach(function(v, c){ if(_blancoVaciable(c, esCtrl) && !vacio(v)) vc.push(c); });
+    anotar(o.map(function(v, c){ return esLlave(c) ? v : ""; }), vc);
+  });
+  return { rows: rows, vaciar: vaciar, cambiadas: cambiadas, vaciadas: vaciadas };
+}
+const BLANCO_GAS_SIN_VACIAR = "⚠️ Blanco: la corrección BORRA valores, y el GAS desplegado no es el de esta app (o no contestó): no sabría vaciarlos y diría «actualizado». No se envió; lo tecleado sigue aquí. Avisa para desplegar el GAS, o prueba otra vez con señal.";
+
 async function syncBlanco(){
   if(!_blancoState){ toast("No hay registro en Blanco","warn"); return; }
   const data = collectBlanco();
@@ -34434,10 +34511,20 @@ async function syncBlanco(){
      ficha de HOY para armarlo y se restauraba después: sin espacio ese guardado fallaba y viajaba la ficha de hoy como si fuera la
      corrección (y se daba por hecha); y si lo que no cabía era la restauración, la ficha de hoy se quedaba con la corrección. */
   let payload, sent = false;
-  if(ficha === "params"){
-    payload = buildControlPayload(curMod, data);
-  } else {
-    payload = buildDatosPayload(curMod, [ficha], { dataByFicha: { [ficha]: data } });
+  const _armar = (d) => ficha === "params"
+    ? buildControlPayload(curMod, d)
+    : buildDatosPayload(curMod, [ficha], { dataByFicha: { [ficha]: d } });
+  payload = _armar(data);
+  let _dif = null;   // T8.2 + T8.3 · sólo lo cambiado, y lo borrado en `vaciar`
+  if(payload && _blancoState.orig){
+    _dif = _blancoDiferencias(payload, _armar(Object.assign({}, data, _blancoState.orig)), ficha === "params");
+    if(!_dif.rows.length){
+      setSyncUI("idle","Sin cambios"); toast("ℹ️ Blanco: no hay cambios que enviar; el registro está como se cargó.","info",4500); return;
+    }
+    payload = Object.assign({}, payload, { rows: _dif.rows, vaciar: _dif.vaciar });
+    if(_dif.vaciadas && (await _madIngGasAlDia(url)) !== true){
+      setSyncUI("idle","Blanco sin enviar"); toast(BLANCO_GAS_SIN_VACIAR, "warn", 9000); return;
+    }
   }
 
   if(!payload || !payload.rows || payload.rows.length === 0){
@@ -34449,7 +34536,9 @@ async function syncBlanco(){
     pushHist(curMod, ficha, data);
     setSyncUI("ok","Blanco sincronizado ✔");
     setTimeout(()=> setSyncUI("idle","Todo sincronizado"), 3500);
-    toast("✅ Registro actualizado en Google Sheets","ok",4000);
+    toast(_dif
+      ? "✅ Corrección enviada: " + [_dif.cambiadas ? _dif.cambiadas + " celda(s) cambiada(s)" : "", _dif.vaciadas ? _dif.vaciadas + " vaciada(s)" : ""].filter(Boolean).join(" y ") + "; lo demás de la hoja no se tocó."
+      : "✅ Registro actualizado en Google Sheets", "ok", 4500);
     _blancoState = null;
     renderBlanco();
   } else {
