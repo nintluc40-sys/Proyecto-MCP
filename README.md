@@ -722,6 +722,20 @@ guarda, un guardado de Tanques desde uno de ellos corría una columna todo lo qu
 el final, no está corrida). Lo prueba `mad-gas-dopost.test.js`, que ejecuta el `Code.gs`
 entero con una hoja de Google simulada.
 
+### 🧪 Lab. Algas · Insumos por corrida (2026-12-04)
+
+Pestaña **🧪 Insumos** del módulo Lab. Algas, al lado de la 📑 Bitácora. Lleva a la app el libro «ALGAS Químicos.xlsx»:
+de los **días de entrega** (fundas de producción, veces de matrices, fundas de Tt, masivos Tw y Tt, toneladas) y las
+**dosis** (vienen las del Excel y se cambian por corrida) calcula lo previsto de **Cepas, Fundas, Masivos y PBR**, y al
+lado el técnico anota lo usado de **verdad** (un total por químico); el tablero muestra la diferencia y compara las
+últimas corridas de la hoja (⬇ Cargar trae cualquiera). 📊 Excel de la corrida (Resumen + una hoja por bloque) y de
+varias corridas. Se guarda en **`Insumos Algas`**: una fila por dato (días, dosis y resultados), llave = Corrida —
+volver a guardarla la **reemplaza** entera—. Lo tecleado vive en un borrador del dispositivo hasta empezar otra corrida.
+El modelo vive en `public/registros/engine.js` y, idéntico, en `src/views/registros/lib/algas-insumos.model.js`
+(`algas-insumos.paridad.test.js` exige que sean el mismo texto). Las reglas que se apartan del Excel las decidió el
+usuario (Cepas con el llenado de cada frasco; PBR con toneladas propias para la desinfección; días variables;
+metasilicato sólo en la parte Tw; matrices enteras): están en la cabecera del modelo.
+
 ## Arquitectura
 
 > Este árbol es una **guía de lectura**, no un inventario. La lista viva sale de
@@ -1146,6 +1160,7 @@ vacía o no exista**, que es justo cuando el daño se hace.
 | Maduración Tratamientos | 8 `Productos RAS` |
 | Maduración Alimentación | 9 `Fuente del peso` |
 | Maduración Insumos | 7 `Cantidad` |
+| Insumos Algas | 9 `Valor` |
 | Maduración Movimientos | 9 `Agua destino` · 12 `ID` |
 | Maduración Sala | 20 `RAS` |
 | Maduración Tanques | 12 `Observaciones sanitarias` |

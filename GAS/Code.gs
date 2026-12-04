@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "926cf358bb16";
+const GAS_VERSION = "06d4de3797ff";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -33,7 +33,8 @@ const GAS_VERSION = "926cf358bb16";
 //  · "mad-alimentacion" (2026-09-15): conoce la hoja «Maduración Alimentación». Un GAS anterior
 //    la rechazaría («Hoja no permitida») y el envío esperaría en la cola hasta caducar.
 //  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno).
-const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos"];
+//  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
+const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos"];
 
 const SS_ID = "1Rrpff6bD1pOQFsi2Lsagan3ttjncxJzXoXLPgtHM0Gs";
 
@@ -60,6 +61,7 @@ const ALLOWED = [
   "Control_Tanque M09","Control_Tanque M10",
   "Control_Tanque CIO",
   "Lab_Algas",
+  "Insumos Algas",   // 🧪 2026-12-04 · Lab. Algas · Insumos por corrida
   "Maduración Sala","Maduración Tanques","Maduración Lotes",
   "Maduración MATRIZ","Maduración Bitácora","Maduración Transferencias",
   // Registro operativo de Maduración (2026-09-08). Llave por columna "ID", no
@@ -341,6 +343,7 @@ function doPost(e) {
     // piscinas de la misma área sembradas el mismo día. Ver su rama más abajo.
     var isBrood = payload.sheetName === "Maduración Broodstock";
     var isIns   = payload.sheetName === "Maduración Insumos";   // 📦 2026-12-04 · ver su rama, más abajo
+    var isAlgIns = payload.sheetName === "Insumos Algas";   // 🧪 2026-12-04 · ver su rama, más abajo
     // Columna Trovan ID (0-indexed) por hoja: se fuerza a formato TEXTO ("@") al
     // escribir, así Sheets NO reinterpreta el código como notación científica ni
     // le quita ceros a la izquierda (es un identificador, no un número).
@@ -359,6 +362,7 @@ function doPost(e) {
                 : isMadId  ? LIMITS.mad
                 : isBrood  ? LIMITS.mad
                 : isIns    ? LIMITS.mad
+                : isAlgIns ? LIMITS.mad
                 : isBiomol ? LIMITS.biomol
                 : isAst    ? LIMITS.ast
                 : isTras   ? LIMITS.tras
@@ -656,6 +660,15 @@ function doPost(e) {
     // 📦 Insumos de Maduración (2026-12-04, usuario): REEMPLAZO por (Fecha · Turno), con la llave fijada AQUÍ, como Broodstock.
     // El cliente manda el turno ENTERO: el uso que ya no viene desaparece, y el otro turno y los otros días no se tocan.
     else if (isIns) result = replaceByKeyRows(ws, rows, [0, 1]);
+    // 🧪 Insumos de Algas (2026-12-04, usuario): REEMPLAZO por Corrida, con la llave fijada AQUÍ. El cliente manda la corrida ENTERA
+    // (días, dosis y resultados): lo que ya no viene desaparece y las demás corridas no se tocan. La Corrida va como TEXTO antes de
+    // escribir, como la Piscina de Broodstock: si Sheets la convirtiera en número, «0577» ya no casaría al volver a guardarla.
+    else if (isAlgIns) {
+      var _filasAi = lastRow(ws) + rows.length;
+      if (_filasAi > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasAi - ws.getMaxRows());
+      if (ws.getMaxRows() > 1) ws.getRange(2, 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
+      result = replaceByKeyRows(ws, rows, [0]);
+    }
     // Registro_Desinfección: upsert por clave compuesta Fecha+Módulo+Tipo de
     // Registro+Categoría+Elemento → re-sincronizar no duplica; editar Estado /
     // Observaciones / Fecha Elemento actualiza la misma fila.
@@ -1064,7 +1077,8 @@ var MAD_ESQUEMA_VIGILADO = [
   "Maduración Ingreso", "Maduración Movimientos", "Maduración Fin de Ciclo",
   "Maduración Tratamientos", "Maduración Mortalidad Desove", "Maduración Alimentación",
   "Maduración Zonas", "Maduración Broodstock", "Maduración Insumos",
-  "Mantenimiento Trabajos", "Mantenimiento Lecturas"
+  "Mantenimiento Trabajos", "Mantenimiento Lecturas",
+  "Insumos Algas"
 ];
 function _cabeceraNorm_(v) {
   var s = String(v == null ? "" : v).trim();
@@ -1116,6 +1130,8 @@ var MAD_ESQUEMA_FIRMA = {
   "Maduración Alimentación": [[9, "Fuente del peso"]],
   // Insumos (2026-12-04): nace con su cerrojo; la 7 es «Cantidad», la columna del dato.
   "Maduración Insumos": [[7, "Cantidad"]],
+  // Insumos de Algas (2026-12-04): nace con su cerrojo; la 9 es «Valor», la columna del dato.
+  "Insumos Algas": [[9, "Valor"]],
   // 2026-09-17 · Movimientos no ha cambiado nunca de columnas, así que esta firma no arregla un desfase:
   // es el CERROJO PREVENTIVO que el comentario de arriba reclama. Estaba en MAD_ESQUEMA_VIGILADO, pero esa
   // guarda compara contra la cabecera de la HOJA y sólo actúa si la hoja ya tiene filas; la firma vale

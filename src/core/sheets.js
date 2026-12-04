@@ -80,6 +80,9 @@ export function classifyOrigin(name) {
   if (/maduraci[oó]n\s+bit[aá]cora/i.test(n)) return 'Maduración Bitácora';
   if (/maduraci[oó]n\s+transferencias/i.test(n)) return 'Maduración Transferencias';
   if (/maduracion|maduración/i.test(n)) return 'Maduracion';
+  // 🧪 «Insumos Algas» (2026-12-04): la ficha de insumos por corrida de Lab. Algas. ANTES que la regla de «algas»: sus filas
+  // (días, dosis y químicos) no son registros de cultivo, y en el origen Lab_Algas llenarían las vistas de Algas de filas raras.
+  if (/insumos/i.test(n) && /algas/i.test(n)) return 'Insumos Algas';
   if (/algas|lab_algas/i.test(n)) return 'Lab_Algas';
   if (/morfolog/i.test(n)) return 'Morfologia';
   return n;
@@ -110,6 +113,9 @@ export function detectSheetName(rows, gid, rawTitle) {
   if (has((k) => k === 'score') && has((k) => k.startsWith('interpretaci'))) return 'Registro_Score';
   // 🧾 Auditoría (2026-10-03): «Tipo» + «Cantidad facturada» es su firma; también antes que Larvicultura.
   if (has((k) => k === 'tipo') && has((k) => k === 'cantidad facturada')) return 'Registro_Auditoria';
+  // 🧪 Insumos Algas (2026-12-04): «Bloque» + «Concepto» es su firma. Va arriba porque lleva «Corrida» y «Módulos» y, por
+  // columnas, Larvicultura se la quedaría.
+  if (has((k) => k === 'bloque') && has((k) => k === 'concepto')) return 'Insumos Algas';
   if (has((k) => k === 'hora') && has((k) => k === 'tanque') &&
       has((k) => k === 'od' || k.startsWith('ox') || k === 'temperatura' || k === 'temp')) return 'Control_Tanque';
   if (has((k) => k.includes('cel_ml') || k.includes('tipo_cultivo') || k.includes('corrida_algas'))) return 'Lab_Algas';

@@ -45,6 +45,7 @@ import { MAD_TRAT_HEADERS } from './ficha-maduracion-tratamientos.schema.js';
 import { MAD_MORT_HEADERS } from './ficha-maduracion-mortdesove.schema.js';
 import { MAD_ALIM_HEADERS } from './ficha-maduracion-alimentacion.schema.js';
 import { MAD_INS_HEADERS, buildInsRows } from './ficha-maduracion-insumos.schema.js';
+import { ALG_INS_HEADERS, algInsNuevo, algInsBuildRows } from './algas-insumos.model.js';   // 🧪 2026-12-04
 import { MAD_BS_HEADERS as BS_HEADERS, buildBroodstockRows } from './ficha-maduracion-broodstock.schema.js';
 import { TRASLADO_HEADERS } from './ficha-traslado.schema.js';
 import { REPRO_MATRIZ_HEADERS, REPRO_EVENTO, REPRO_TRANSFER_TIPO, buildAltaBatch, buildEventBatch, buildTransferBatch, matrixIndexFromRows } from './reproductivo.data.js';
@@ -312,7 +313,7 @@ describe('GAS · un cliente con el ESQUEMA VIEJO no puede escribir en Maduració
   it('🔴 las hojas vigiladas están firmadas: ninguna se queda sin saber quién es el viejo', () => {
     const lista = (re) => [...(re.exec(gasSrc)[1].matchAll(/"([^"]+)"/g))].map((m) => m[1]);
     const vigiladas = lista(/var MAD_ESQUEMA_VIGILADO = \[([\s\S]*?)\];/);
-    const firmadas = new Set(lista(/var MAD_ESQUEMA_FIRMA = \{([\s\S]*?)\n\};/).filter((s) => /^(Maduración|Mantenimiento) /.test(s)));
+    const firmadas = new Set(lista(/var MAD_ESQUEMA_FIRMA = \{([\s\S]*?)\n\};/).filter((s) => /^(Maduración|Mantenimiento|Insumos) /.test(s)));   // 2026-12-04 · + «Insumos Algas»
     expect(vigiladas.length).toBeGreaterThanOrEqual(9);
     expect(vigiladas.filter((h) => !firmadas.has(h)), 'vigiladas sin firma').toEqual([]);
   });
@@ -322,7 +323,7 @@ describe('GAS · un cliente con el ESQUEMA VIEJO no puede escribir en Maduració
   const ZONAS = ['Fecha', 'Zona', 'Tanque', ...[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 0].map((h) => 'Temperatura ' + h + ':00'),
     'Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00'];
   // 📦 2026-12-04 · Insumos nace vigilada también (col. 5 = Producto).
-  for (const [hoja, cab, col] of [['Maduración Zonas', ZONAS, 5], ['Maduración Broodstock', BS_HEADERS, 4], ['Maduración Insumos', MAD_INS_HEADERS, 5]]) {
+  for (const [hoja, cab, col] of [['Maduración Zonas', ZONAS, 5], ['Maduración Broodstock', BS_HEADERS, 4], ['Maduración Insumos', MAD_INS_HEADERS, 5], ['Insumos Algas', ALG_INS_HEADERS, 7]]) {   // 🧪 y la de Algas (col. 7 = Concepto)
     it(`🔴 ${hoja}: la app al día contra una HOJA retocada (col. ${col}) no escribe, y dice que la vieja es la hoja`, () => {
       const retocada = cab.map((h, i) => (i === col - 1 ? h + ' (antes)' : h));
       const h = hojaFalsa([retocada, filaVacia(retocada)]);
@@ -2229,5 +2230,56 @@ describe('GAS · 📦 Maduración Insumos', () => {
     expect(r.status).toBe('error');
     expect(r.message).toContain('columna 7');
     expect(hojas['Maduración Insumos']).toBeUndefined();
+  });
+});
+
+describe('GAS · 🧪 Insumos Algas (Lab. Algas, 2026-12-04)', () => {
+  const corrida = (c, prod = '150', tecnico = 'R') => {
+    const m = algInsNuevo('2026-12-04');
+    m.corrida = c; m.modulos = ['4']; m.tecnico = tecnico;
+    m.dias = [{ prod, veces: '2', tw: '2', tn: '40' }];
+    return { sheetName: 'Insumos Algas', headers: ALG_INS_HEADERS, rows: algInsBuildRows(m) };
+  };
+  const cols = (h) => h.filas.slice(1);
+  const prodDe = (h, c) => cols(h).filter((f) => String(f[0]) === c && f[4] === 'Día' && f[6] === 'Fundas de producción').map((f) => f[8]);
+
+  it('🔴 está permitida y NACE con sus cabeceras; la corrida entera son sus filas', () => {
+    const hojas = {};
+    const e = corrida('577');
+    const r = gas(hojas).post(e);
+    expect(r.status, r.message).toBe('ok');
+    expect(hojas['Insumos Algas'].filas[0]).toEqual(ALG_INS_HEADERS);
+    expect(cols(hojas['Insumos Algas'])).toHaveLength(e.rows.length);
+  });
+
+  it('🔴 re-guardar una corrida la REEMPLAZA entera; las otras corridas se quedan', () => {
+    const g = gas({});
+    g.post(corrida('577', '150'));
+    g.post(corrida('578', '90'));
+    const r = g.post(corrida('577', '120', 'Corrige'));
+    expect(r.status, r.message).toBe('ok');
+    const h = g.hojas['Insumos Algas'];
+    expect(prodDe(h, '577')).toEqual([120]);
+    expect(prodDe(h, '578')).toEqual([90]);
+    expect(cols(h).filter((f) => String(f[0]) === '577').every((f) => f[2] === 'Corrige')).toBe(true);
+    expect(cols(h)).toHaveLength(corrida('577', '120').rows.length + corrida('578', '90').rows.length);
+  });
+
+  it('🔴 la Corrida va como TEXTO: «0577» no pierde el cero y vuelve a casar al re-guardar', () => {
+    const hoja = hojaFalsa([ALG_INS_HEADERS], { comoSheets: true });
+    const g = gas({ 'Insumos Algas': hoja });
+    expect(g.post(corrida('0577', '150')).status).toBe('ok');
+    expect(g.post(corrida('0577', '120')).status).toBe('ok');
+    expect(new Set(cols(hoja).map((f) => f[0]))).toEqual(new Set(['0577']));
+    expect(prodDe(hoja, '0577')).toEqual([120]);
+  });
+
+  it('🔴 una cabecera sin «Valor» en la 9 se rechaza y la hoja NO nace', () => {
+    const hojas = {};
+    const cab = ALG_INS_HEADERS.filter((h) => h !== 'Unidad');
+    const r = gas(hojas).post({ sheetName: 'Insumos Algas', headers: cab, rows: [cab.map(() => 'x')] });
+    expect(r.status).toBe('error');
+    expect(r.message).toContain('columna 9');
+    expect(hojas['Insumos Algas']).toBeUndefined();
   });
 });
