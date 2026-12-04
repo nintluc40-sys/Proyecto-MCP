@@ -360,6 +360,24 @@ export function ufcPorUnidad(records, agregados) {
     .sort((a, b) => ORDEN_UNIDAD.indexOf(a.unidad) - ORDEN_UNIDAD.indexOf(b.unidad));
 }
 
+/* Decisión del usuario (2026-12-03, «Todas por unidad») · las gráficas que SUMAN UFC (carga por patógeno, matriz
+   Patógeno × Ubicación, tendencias y colonias de la placa) sumaban UFC/mL, UFC/g y UFC/placa juntos, como hacía el KPI
+   antes del punto 29. Ahora cada una suma UNA unidad: si sus registros traen más de una, la elegida en el selector
+   (por omisión UFC/mL, la primera del orden); con una sola, esa, y no se ve ningún selector.
+   `porUnidad(records, pedida)` → { unidades, unidad, records } con `records` ya filtrados a `unidad`. */
+export function unidadesDe(records) {
+  const s = new Set();
+  (records || []).forEach((r) => { if (r) s.add(unidadUFC(r.formatoKey, r.tipoMuestra)); });
+  return [...s].sort((a, b) => ORDEN_UNIDAD.indexOf(a) - ORDEN_UNIDAD.indexOf(b));
+}
+export function porUnidad(records, pedida) {
+  const recs = records || [];
+  const unidades = unidadesDe(recs);
+  if (unidades.length <= 1) return { unidades, unidad: unidades[0] || null, records: recs };
+  const unidad = unidades.includes(pedida) ? pedida : unidades[0];
+  return { unidades, unidad, records: recs.filter((r) => r && unidadUFC(r.formatoKey, r.tipoMuestra) === unidad) };
+}
+
 /* ── Umbrales por ÁREA × parámetro (UFC/mL) — portados de MIC_DR_BASE de las fichas.
    l/m/e = límites inferiores de Leve/Moderado/Elevado; el factor `f` ya viene
    aplicado en la columna UFC de la hoja, así que aquí solo se usan l/m/e. ── */

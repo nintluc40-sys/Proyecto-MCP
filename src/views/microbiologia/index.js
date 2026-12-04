@@ -30,7 +30,7 @@ import {
   isMicroRow, isPatRow, patFecha, pathogenRecords, rowContext, meltRow, PATHOGENS, PATHOGEN_COLOR,
   NIVELES, NIVEL_COLOR, NIVEL_RANK, isAlerta, FORMATO_LABEL, AGGREGATE_KEYS,
   DEPARTAMENTOS, deptoOfFormato, classifyFormato, PATHOGEN_AGAR,
-  loadMicThresholds, MIC_FACTORS_KEY, MIC_AREAS, filterKey, groupValues, modLabel, cmpMod, umbralesModificados, ufcPorUnidad,
+  loadMicThresholds, MIC_FACTORS_KEY, MIC_AREAS, filterKey, groupValues, modLabel, cmpMod, umbralesModificados, ufcPorUnidad, porUnidad, unidadUFC,
 } from './data.js';
 import { petriSVG } from './petri.js';
 import { buildPetriPdfDoc, dayKeyOf } from './petriPdf.js';
@@ -83,6 +83,7 @@ const vState = {
   petriTheme: 'light', // tema SOLO de la placa de agar (claro por defecto; el botón ☀️/🌙 alterna)
   petriTrendKey: null, // patógeno seleccionado en la pestaña Tendencias (ranking + cinética)
   petriTrendSort: 'mu', // orden del ranking: 'mu' (crecimiento) | 'ufc' | 'alertas'
+  ufcUnidad: 'UFC/mL', // decisión 03-12: la unidad que suman las gráficas de UFC cuando el filtro trae más de una
   calMonth: null, // mes activo de la sub-vista Calidad de Agua (independiente de Bacteriología)
   calDepto: null, calFormato: null, calDims: {}, // filtros en cascada de Calidad de Agua
   calApartado: 'analizador', // doble lente: 'analizador' (por parámetro) | 'ubicacion' (fichas Módulo→Tanque) | 'ensayo'
@@ -2037,7 +2038,8 @@ function renderConglomerado(rows, summaries) {
   _charts.stack = cong.labels.length ? cong : null;
   const aa = aguaAnimalAlertas(rows, records);
   _charts.aa = aa.labels.length ? aa : null;
-  const ufc = ufcByPathogen(rows, records);
+  const puUfc = porUnidad(records, vState.ufcUnidad);   // decisión 03-12: una sola unidad por gráfica
+  const ufc = ufcByPathogen(rows, puUfc.records);
   _charts.ufc = ufc.labels.length ? ufc : null;
   const dist = nivelDistribution(rows, records);
   _charts.dist = dist.total > 0 ? dist : null;
@@ -2063,7 +2065,7 @@ function renderConglomerado(rows, summaries) {
   h += band('📈', 'Análisis general de patógenos', '#56334B');
   h += `<div class="mic-charts">
       <div class="card mic-chart-card">
-        <div class="mic-chart-title">🧫 Carga total por patógeno <span class="muted">· Σ UFC del filtro (excl. agregados)</span></div>
+        <div class="mic-chart-title">🧫 Carga total por patógeno <span class="muted">· Σ UFC del filtro (excl. agregados)</span>${selectorUnidad(puUfc)}</div>
         <div class="mic-chart-host" style="height:${Math.max(240, (_charts.ufc ? _charts.ufc.labels.length : 1) * 28 + 70)}px">
           ${_charts.ufc ? '<canvas id="micUfc"></canvas>' : emptyBox('Sin UFC registrado para el filtro actual.')}
         </div>
@@ -2123,7 +2125,8 @@ function renderPetri(rows) {
 
 /* ---- Apartado B · Matriz Patógeno × Ubicación (heatmap semaforizado) ---- */
 function petriMatrizHTML(rows) {
-  const recs = pathogenRecords(rows);
+  const pu = porUnidad(pathogenRecords(rows), vState.ufcUnidad);   // decisión 03-12: una sola unidad
+  const recs = pu.records;
   if (!recs.length) return `<div class="empty-state" style="padding:36px">Sin registros para el filtro actual.</div>`;
   const colOf = (r) => r.ubicacion || '—';
   const ubics = [...new Set(recs.map(colOf))].sort(natCmp);
@@ -2152,7 +2155,7 @@ function petriMatrizHTML(rows) {
     return `<tr><th class="mic-mx-rowh"><span class="mic-pe-dot" style="background:${PATHOGEN_COLOR[p.key] || '#90A4AE'}"></span>${esc(p.label)}</th>${tds}</tr>`;
   }).join('');
   return `<div class="card mic-mx-card">
-      <div class="mic-chart-title">🗺️ Matriz Patógeno × Ubicación <span class="muted">· color = nivel (semáforo) · valor = Σ UFC · período filtrado</span></div>
+      <div class="mic-chart-title">🗺️ Matriz Patógeno × Ubicación <span class="muted">· color = nivel (semáforo) · valor = Σ UFC · período filtrado</span>${selectorUnidad(pu)}</div>
       <div class="mic-mx-wrap"><table class="mic-mx-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
       ${nivelLegend()}
     </div>`;
@@ -2173,7 +2176,8 @@ export function dominantColony(colonies) {
 }
 
 function petriPlacaHTML(days, dayIdx, day) {
-  const colonies = day ? coloniesForDay(day.rows) : [];
+  const puDia = day ? porUnidad(pathogenRecords(day.rows), vState.ufcUnidad) : null;   // decisión 03-12: una sola unidad
+  const colonies = puDia ? coloniesForDay(puDia.records) : [];
   _scope.colonies = colonies;
   const size = 340;
   // Carga total del día = Σ UFC de los patógenos ESPECÍFICOS con UFC. Se excluyen los DOS
@@ -2208,7 +2212,7 @@ function petriPlacaHTML(days, dayIdx, day) {
 
   return `<div class="mic-petri-main">
       <div class="card mic-petri-card">
-        <div class="mic-chart-title">🧫 Placa de agar <span class="muted">· colonia = patógeno · tamaño ∝ log₁₀(UFC), escala fija de 10⁰ a 10⁷</span></div>
+        <div class="mic-chart-title">🧫 Placa de agar <span class="muted">· colonia = patógeno · tamaño ∝ log₁₀(UFC), escala fija de 10⁰ a 10⁷</span>${selectorUnidad(puDia)}</div>
         ${nav}
         <div class="mic-petri-dish" style="position:relative">${petriSVG(colonies, size, _scope.theme)}<button class="mic-petheme-fab" data-mic-petheme title="Tema de la placa (claro/oscuro)" aria-label="Cambiar tema de la placa">${vState.petriTheme === 'dark' ? '☀️' : '🌙'}</button></div>
         <div class="mic-petri-foot">${day ? day.rows.length : 0} muestra(s) · ${colonies.length} patógeno(s) con UFC</div>
@@ -2250,8 +2254,11 @@ function kinetics(pts) {
 function petriTrendMatrix(rows) {
   const days = daysOf(rows);
   const per = new Map();
+  // Decisión 03-12: la unidad se elige sobre TODO el período; cada día suma sólo esa.
+  const pu = porUnidad(pathogenRecords(rows), vState.ufcUnidad);
+  const deLaUnidad = (r) => pu.unidades.length <= 1 || unidadUFC(r.formatoKey, r.tipoMuestra) === pu.unidad;
   days.forEach((day, i) => {
-    pathogenRecords(day.rows).forEach((r) => {
+    pathogenRecords(day.rows).filter(deLaUnidad).forEach((r) => {
       if (!per.has(r.key)) per.set(r.key, {
         key: r.key, label: r.label, color: PATHOGEN_COLOR[r.key] || '#90A4AE',
         ufc: new Array(days.length).fill(0), has: new Array(days.length).fill(false),
@@ -2278,7 +2285,7 @@ function petriTrendMatrix(rows) {
     // caer en el último día del rango, y el KPI necesita poder decir de qué día es.
     return { ...p, latest, latIdx, delta: latest - prev, max: ufcPts.length ? Math.max(...ufcPts.map((q) => q.y)) : 0, nUfc: ufcPts.length, alertDays, kin: kinetics(ufcPts) };
   }).sort((a, b) => b.latest - a.latest).slice(0, 12);
-  return { days, gap, pathogens };
+  return { days, gap, pathogens, pu };
 }
 
 /** Pestaña Tendencias (Placa Petri): RANKING de patógenos en barras ordenables
@@ -2318,7 +2325,7 @@ function petriTendenciasHTML(rows) {
       </div>`;
   }).join('');
   const rankHtml = `<div class="card mic-tr-rank">
-      <div class="mic-chart-title">📊 Tendencia de la suma diaria de UFC por patógeno <span class="muted">· Σ UFC por día (${esc(fmtShort(t.days[0].d))} → ${esc(fmtShort(t.days[t.days.length - 1].d))}) · elige uno para ver su tendencia</span></div>
+      <div class="mic-chart-title">📊 Tendencia de la suma diaria de UFC por patógeno <span class="muted">· Σ UFC por día (${esc(fmtShort(t.days[0].d))} → ${esc(fmtShort(t.days[t.days.length - 1].d))}) · elige uno para ver su tendencia</span>${selectorUnidad(t.pu)}</div>
       <div class="mic-tr-sort"><span class="mic-tr-sort-l">Ordenar por:</span>${sortBtn('mu', 'tendencia')}${sortBtn('ufc', 'Σ UFC')}${sortBtn('alertas', 'alertas')}</div>
       <div class="mic-tr-list">${bars}</div>
     </div>`;
@@ -2505,10 +2512,11 @@ function daysOf(rows) {
   return [...byDay.values()].sort((a, b) => a.d - b.d);
 }
 
-/** Colonias de un día: 1 por patógeno con UFC>0 (Σ UFC del día). */
-function coloniesForDay(dayRows) {
+/** Colonias de un día: 1 por patógeno con UFC>0 (Σ UFC del día). Recibe los REGISTROS (pathogenRecords) ya de una
+ *  sola unidad (decisión 03-12). */
+function coloniesForDay(dayRecords) {
   const byKey = new Map();
-  pathogenRecords(dayRows).forEach((r) => {
+  dayRecords.forEach((r) => {
     if (!(r.ufc > 0)) return;
     if (!byKey.has(r.key)) byKey.set(r.key, { id: r.key, key: r.key, label: r.label, color: PATHOGEN_COLOR[r.key] || '#90A4AE', ufc: 0, nMuestras: 0, worstRank: -1, worst: '' });
     const o = byKey.get(r.key);
@@ -2846,6 +2854,12 @@ function ufcPorUnidadHTML(totales) {
   if (!totales || !totales.length) return '—';
   return totales.map((t) => `<span class="mic-ufc-u">${esc(fmtNum(t.ufc))} <small>${esc(t.unidad)}</small></span>`).join('');
 }
+/** Decisión 03-12 · el selector de unidad de una gráfica que suma UFC (`porUnidad`). Con una sola unidad no hay
+ *  nada que elegir y no se muestra nada (como antes). */
+function selectorUnidad(pu) {
+  if (!pu || pu.unidades.length <= 1) return '';
+  return ` <span class="mic-ufcu" role="group" aria-label="Unidad de los UFC">${pu.unidades.map((u) => `<button class="mic-ufcu-b${u === pu.unidad ? ' is-on' : ''}" data-mic-ufcu="${esc(u)}" aria-pressed="${u === pu.unidad}">${esc(u)}</button>`).join('')}</span>`;
+}
 function kpiUfcPorUnidad(totales) {
   return `<div class="mic-kpi">
       <div class="mic-kpi-label">🧫 ${esc('Σ UFC por unidad')}</div>
@@ -3059,6 +3073,10 @@ function bind(root) {
 
     const exp = e.target.closest('[data-mic-export]');
     if (exp) { doExport(); return; }
+
+    // Decisión 03-12: la unidad de las gráficas que suman UFC (una para todas).
+    const ufcu = e.target.closest('[data-mic-ufcu]');
+    if (ufcu) { if (vState.ufcUnidad !== ufcu.dataset.micUfcu) { vState.ufcUnidad = ufcu.dataset.micUfcu; microbiologiaView(root); } return; }
 
     const pth = e.target.closest('[data-mic-petheme]');
     if (pth) { vState.petriTheme = vState.petriTheme === 'dark' ? 'light' : 'dark'; microbiologiaView(root); return; }
