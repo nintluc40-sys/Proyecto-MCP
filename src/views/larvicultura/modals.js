@@ -5,7 +5,7 @@
    ============================================================ */
 import { store } from '../../core/store.js';
 import { getField, parseNum, F, isLarviculturaRow, OBS_KEYS } from '../../core/fields.js';
-import { larviColor, larviLabel, larviZone, esc } from '../../core/format.js';
+import { larviColor, larviLabel, larviZoneOf, esc } from '../../core/format.js';
 import { parseAnyDate, fmtShort } from '../../core/dates.js';
 import { makeChart, destroyChart } from '../../core/charts.js';
 import { natCmpEs } from '../../core/util.js';
@@ -321,12 +321,12 @@ function renderDecision(body) {
 
   h += '<div class="lq-section-title">🔎 Variables por prioridad</div><div class="lq-dec-list">';
   ranked.forEach(({ v, val }) => {
-    const zone = larviZone(val);
+    const zone = larviZoneOf(val, v.key);   // la Deformidad, con la escala de su histograma (03-12)
     const tip = zone !== 'optimo' && v.tips ? v.tips[zone] : 'En rango óptimo. Mantener protocolo.';
     h += `<div class="lq-dec-row">
-      <span class="lq-state" style="background:${larviColor(val)}">${val.toFixed(0)}</span>
+      <span class="lq-state" style="background:${larviColor(val, v.key)}">${val.toFixed(0)}</span>
       <div class="grow">
-        <div class="lq-dec-var">${esc(v.label)} · <span style="color:${larviColor(val)}">${larviLabel(val)}</span></div>
+        <div class="lq-dec-var">${esc(v.label)} · <span style="color:${larviColor(val, v.key)}">${larviLabel(val, v.key)}</span></div>
         <div class="lq-dec-tip">${esc(tip)}</div>
       </div>
     </div>`;

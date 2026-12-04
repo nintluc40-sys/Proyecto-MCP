@@ -170,7 +170,7 @@ function registrosTable(daily, vars) {
       const val = d[v.key];
       body += val === null
         ? '<td class="muted" style="text-align:center">—</td>'
-        : `<td style="text-align:center"><span class="lq-pill" style="background:${larviBg(val)};border:1px solid ${larviColor(val)}">${val.toFixed(1)}%</span></td>`;
+        : `<td style="text-align:center"><span class="lq-pill" style="background:${larviBg(val, v.key)};border:1px solid ${larviColor(val, v.key)}">${val.toFixed(1)}%</span></td>`;
     });
     body += score !== null
       ? `<td style="text-align:center"><span class="lq-state" style="background:${larviColor(score)}">${larviLabel(score)}</span></td>`

@@ -17,6 +17,7 @@ import { avg, natCmpEs } from '../../core/util.js';
 import { diasDesde, proyeccionSinSubir } from '../../core/proyeccion.js';
 import { dailySeries, lastState, iclOf, compositeScore } from './compute.js';
 import { ACCENT, NEUTRAL, SEM, CAT, catColor } from './palette.js';
+import { DEFORMIDAD_CORTES } from '../../core/format.js';
 
 const EARLY_STAGES = ['N5', 'Z1', 'Z2', 'Z3', 'M1'];
 const fechaSorted = (rows) => [...rows].sort((a, b) => (parseAnyDate(getField(a, F.fecha)) || 0) - (parseAnyDate(getField(b, F.fecha)) || 0));
@@ -155,10 +156,11 @@ const HIST_CFG = {
     keys: ['% Actividad', 'Actividad', '%Actividad'], dir: 'high',
     bins: [{ t: 90, label: 'Óptimo (≥90)', color: SEM.optimo }, { t: 75, label: 'Bueno (75–90)', color: SEM.bueno }, { t: 50, label: 'Regular (50–75)', color: SEM.atencion }, { t: -Infinity, label: 'Bajo (<50)', color: SEM.critico }],
   },
-  // Umbrales confirmados por el usuario (2026-07-23). Menor = mejor.
+  // Umbrales confirmados por el usuario (2026-07-23). Menor = mejor. Desde el 2026-12-03 son LA escala de la Deformidad en
+  // toda Larvicultura (`DEFORMIDAD_CORTES`, core/format.js): se leen de allí para que no vuelvan a separarse.
   deformidad: {
     keys: ['Deformidad', 'deformidad', '% Deformidad', '%Deformidad'], dir: 'low',
-    bins: [{ t: 2, label: 'Óptimo (0–2)', color: SEM.optimo }, { t: 5, label: 'Atención (3–5)', color: SEM.atencion }, { t: 10, label: 'Alerta (6–10)', color: SEM.alerta }, { t: Infinity, label: 'Crítico (>10)', color: SEM.critico }],
+    bins: [{ t: DEFORMIDAD_CORTES[0], label: 'Óptimo (0–2)', color: SEM.optimo }, { t: DEFORMIDAD_CORTES[1], label: 'Atención (3–5)', color: SEM.atencion }, { t: DEFORMIDAD_CORTES[2], label: 'Alerta (6–10)', color: SEM.alerta }, { t: Infinity, label: 'Crítico (>10)', color: SEM.critico }],
   },
   suciedad: {
     keys: ['% Suciedad', 'Suciedad', '%Suciedad'], dir: 'low',

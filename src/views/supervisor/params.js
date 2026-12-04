@@ -288,14 +288,16 @@ function drawVarChart(canvasId, days, dataFull, v, stagesFull, opts = {}) {
 
 /** Mini-semáforo de Manejo de Agua: combina Espuma/Suciedad/Color (Recambio = informativo). */
 // Punto 28 (pauta 24-11; usuario 25-11): la Suciedad con la escala 5/15/30, como `aguaSemaforo` de Larvicultura
-// (ámbar por encima de 5, rojo por encima de 30; cambiarlas juntas); la Espuma sigue en 10/15.
+// (ámbar por encima de 5, rojo por encima de 30; cambiarlas juntas); la Espuma sigue en 10/15 (confirmada por el usuario el
+// 2026-12-03). Color (usuario 2026-12-03: «Los dos: color anómalo = ámbar»): antes ponía ROJO por sí solo; ahora ámbar, igual
+// que en Larvicultura.
 const SUC_AMBAR = 5, SUC_ROJO = 30;
 export function waterSemaforo(esp, suc, colorLevel) {
   const espBad = esp != null && esp >= 10;
   const sucBad = suc != null && suc > SUC_AMBAR;
   const colorBad = colorLevel === 'warn';
-  if (colorBad || (espBad && sucBad) || (esp != null && esp >= 15) || (suc != null && suc > SUC_ROJO)) return { level: 'rojo', label: 'Alerta', icon: '🔴' };
-  if (espBad || sucBad) return { level: 'ambar', label: 'Revisar', icon: '⚠️' };
+  if ((espBad && sucBad) || (esp != null && esp >= 15) || (suc != null && suc > SUC_ROJO)) return { level: 'rojo', label: 'Alerta', icon: '🔴' };
+  if (espBad || sucBad || colorBad) return { level: 'ambar', label: 'Revisar', icon: '⚠️' };
   // Punto 8 (pauta del 12-11, usuario: «Sí, también Supervisor») · sin espuma, suciedad ni color juzgado no hay juicio: era
   // «✅ Normal» con sólo el recambio (que no se juzga). Como las franjas de Larvicultura, gris «Sin datos».
   if (esp == null && suc == null && colorLevel !== 'ok') return { level: 'sin', label: 'Sin datos', icon: '⚪' };

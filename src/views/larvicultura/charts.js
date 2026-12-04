@@ -16,7 +16,7 @@ export function radarChart(canvasId, last, vars, opts = {}) {
   // Variable sin dato → null (hueco), NO 0: en esta escala "menor = mejor", un 0
   // se leería como óptimo (verde) y haría parecer perfecta una variable sin registro.
   const data = vars.map((v) => (last[v.key] ?? null));
-  const colors = vars.map((v) => larviColor(last[v.key]));
+  const colors = vars.map((v) => larviColor(last[v.key], v.key));   // la Deformidad, con su escala (03-12)
   return makeChart(canvasId, {
     type: 'radar',
     data: {

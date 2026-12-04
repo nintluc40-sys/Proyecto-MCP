@@ -21,6 +21,16 @@ describe('diagSemaforo', () => {
   it('con UNA variable medida ya se juzga (no es «sin»)', () => {
     expect(diagSemaforo({ a: 10 }, VARS).level).toBe('verde');
   });
+  // Usuario 03-12 («La del histograma, en todo») · la Deformidad ('def') con 0–2 / 3–5 / 6–10 / >10, no con 0–100.
+  it('🔴 la Deformidad se juzga con la escala de su histograma: 8 % es «Alerta», no «Óptimo»', () => {
+    const V = [{ key: 'iv', label: 'Intestino' }, { key: 'def', label: 'Deformidad' }];
+    const r = diagSemaforo({ iv: 10, def: 8 }, V);
+    expect(r.level).toBe('ambar');                       // con 0–100, 8 era óptimo y salía verde
+    expect(r.detail).toBe('1/2 en óptimo · peor: Deformidad (Alerta)');
+    expect(diagSemaforo({ iv: 10, def: 2 }, V).level).toBe('verde');
+    expect(diagSemaforo({ iv: 10, def: 11 }, V).level).toBe('rojo');   // >10, crítico
+    expect(diagSemaforo({ iv: 10, a: 8 }, [{ key: 'iv', label: 'I' }, { key: 'a', label: 'A' }]).level).toBe('verde');   // otra variable, 0–100
+  });
 });
 
 describe('semMeta · punto 8', () => {
@@ -120,7 +130,7 @@ describe('aguaSemaforo', () => {
     expect([s(5.5), s(10), s(15), s(16), s(30)]).toEqual(['ambar', 'ambar', 'ambar', 'ambar', 'ambar']);
     expect([s(30.5), s(45)]).toEqual(['rojo', 'rojo']);
   });
-  it('punto 28 · la Espuma sigue en 10/15 (decisión del usuario 25-11)', () => {
+  it('punto 28 · la Espuma sigue en 10/15 (decisión del usuario 25-11; confirmada el 03-12)', () => {
     const e = (x) => aguaSemaforo({ espuma: [x], suciedad: [] }).level;
     expect([e(6), e(9.9), e(10), e(14.9), e(15)]).toEqual(['verde', 'verde', 'ambar', 'ambar', 'rojo']);
   });
@@ -128,6 +138,14 @@ describe('aguaSemaforo', () => {
     expect(aguaSemaforo({ espuma: [10], suciedad: [6] }).level).toBe('rojo');
     expect(aguaSemaforo({ espuma: [9], suciedad: [20] }).level).toBe('ambar');
     expect(aguaSemaforo({ espuma: [10], suciedad: [5] }).level).toBe('ambar');
+  });
+  // Usuario 03-12 («Los dos: color anómalo = ámbar») · antes Larvicultura no miraba el color.
+  it('🔴 el color del agua: anómalo → ámbar (aunque Espuma y Suciedad estén bien); normal, no cambia nada', () => {
+    expect(aguaSemaforo({ espuma: [3], suciedad: [4], lastColor: 'Negro verdoso' }).level).toBe('ambar');
+    expect(aguaSemaforo({ espuma: [3], suciedad: [4], lastColor: 'Café claro' }).level).toBe('verde');
+    expect(aguaSemaforo({ espuma: [], suciedad: [], lastColor: 'Café petróleo' }).level).toBe('ambar');   // sólo color: ya hay juicio
+    expect(aguaSemaforo({ espuma: [16], suciedad: [4], lastColor: 'Negro verdoso' }).level).toBe('rojo');
+    expect(aguaSemaforo({ espuma: [3], suciedad: [4], lastColor: 'Negro verdoso' }).detail).toContain("Color Negro verdoso (anómalo)");
   });
 });
 

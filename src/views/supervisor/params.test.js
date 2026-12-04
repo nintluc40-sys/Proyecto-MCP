@@ -38,7 +38,7 @@ describe('waterSemaforo', () => {
   });
   it('con el color juzgado (aunque falten espuma y suciedad) ya hay juicio', () => {
     expect(waterSemaforo(null, null, 'ok')).toEqual({ level: 'verde', label: 'Normal', icon: '✅' });
-    expect(waterSemaforo(null, null, 'warn').level).toBe('rojo');
+    expect(waterSemaforo(null, null, 'warn').level).toBe('ambar');   // usuario 03-12: color anómalo = ámbar (antes rojo)
   });
   it('con una de las dos ya se juzga', () => {
     expect(waterSemaforo(4, null, null).level).toBe('verde');
@@ -50,8 +50,10 @@ describe('waterSemaforo', () => {
     expect(waterSemaforo(4, 11, 'ok').level).toBe('ambar');
   });
 
-  it('color de problema → rojo aunque espuma/suciedad estén bien', () => {
-    expect(waterSemaforo(2, 3, 'warn').level).toBe('rojo');
+  it('🔴 color de problema → ÁMBAR aunque espuma/suciedad estén bien; no sube a rojo por sí solo (usuario, 03-12)', () => {
+    expect(waterSemaforo(2, 3, 'warn').level).toBe('ambar');
+    expect(waterSemaforo(2, 3, 'ok').level).toBe('verde');
+    expect(waterSemaforo(16, 3, 'warn').level).toBe('rojo');   // el rojo lo siguen poniendo Espuma y Suciedad
   });
 
   it('espuma y suciedad ambas altas → rojo', () => {

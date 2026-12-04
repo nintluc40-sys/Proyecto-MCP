@@ -81,6 +81,19 @@ export function larviZone(v) {
   if (v <= 75) return 'alerta';
   return 'critico';
 }
+/* Decisión del usuario (2026-12-03, «La del histograma, en todo») · la DEFORMIDAD (clave 'def') no se juzga en la escala
+   0–100: un 8 % salía «Óptimo» en el Diagnóstico y «Alerta» en el histograma. Manda la escala del histograma, la que el
+   usuario confirmó el 2026-07-23: 0–2 Óptimo · 3–5 Atención · 6–10 Alerta · >10 Crítico (`HIST_CFG.deformidad` de
+   larvicultura/extra.js la lee de aquí). El Supervisor (`params.js`, «< 5») coincide con ella en dónde empieza a marcar.
+   Las demás variables siguen con 0–100. */
+export const DEFORMIDAD_CORTES = [2, 5, 10];
+/** La zona de una variable de calidad: la Deformidad con su escala; las demás, `larviZone`. */
+export function larviZoneOf(v, key) {
+  if (key !== 'def') return larviZone(v);
+  if (v === null || v === undefined || isNaN(v)) return 'sin';
+  const [a, b, c] = DEFORMIDAD_CORTES;
+  return v <= a ? 'optimo' : v <= b ? 'atencion' : v <= c ? 'alerta' : 'critico';
+}
 // Paleta unificada "Acuícola" (ver views/larvicultura/palette.js · SEM).
 const LARVI_COLOR = {
   optimo: '#2E9E5B', atencion: '#F4B740', alerta: '#EF7D3B', critico: '#E0413E', sin: '#cfd8dc',
@@ -88,16 +101,17 @@ const LARVI_COLOR = {
 const LARVI_LABEL = {
   optimo: 'Óptimo', atencion: 'Atención', alerta: 'Alerta', critico: 'Crítico', sin: '—',
 };
-export const larviColor = (v) => LARVI_COLOR[larviZone(v)];
-export const larviBg = (v) => {
-  const z = larviZone(v);
+/* `key` (opcional): la clave de la variable, para que la Deformidad use su escala (ver `larviZoneOf`). Sin ella, 0–100. */
+export const larviColor = (v, key) => LARVI_COLOR[larviZoneOf(v, key)];
+export const larviBg = (v, key) => {
+  const z = larviZoneOf(v, key);
   const map = {
     optimo: 'rgba(46,158,91,.12)', atencion: 'rgba(244,183,64,.16)',
     alerta: 'rgba(239,125,59,.16)', critico: 'rgba(224,65,62,.16)', sin: 'rgba(207,216,220,.2)',
   };
   return map[z];
 };
-export const larviLabel = (v) => LARVI_LABEL[larviZone(v)];
+export const larviLabel = (v, key) => LARVI_LABEL[larviZoneOf(v, key)];
 
 /* ---- Banda del WQI · calidad de agua (escala 0–100, MAYOR = mejor) ----
    Definición única compartida por Microbiología, Supervisor y Visitante: antes

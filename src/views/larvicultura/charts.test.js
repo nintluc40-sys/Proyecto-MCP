@@ -33,8 +33,11 @@ describe('radarChart · el último estado', () => {
     expect(new Set(['verde', 'ambar', 'rojo'].map((l) => de(l).backgroundColor)).size).toBe(3);
     expect(radarChart('cv', last, VARS).data.datasets[1].borderColor, 'sin nivel, verde').toBe(SEM.optimo);
   });
-  it('cada punto con el color de SU zona', () => {
-    expect(radarChart('cv', last, VARS).data.datasets[1].pointBackgroundColor).toEqual([larviColor(10), larviColor(60), larviColor(null)]);
+  it('cada punto con el color de SU zona; la Deformidad, con la escala de su histograma (usuario, 03-12)', () => {
+    const pts = radarChart('cv', last, VARS).data.datasets[1].pointBackgroundColor;
+    expect(pts).toEqual([larviColor(10), larviColor(60, 'def'), larviColor(null)]);
+    expect(pts[1]).toBe(larviColor(99));        // 60 % de Deformidad es «crítico» (>10)…
+    expect(pts[1]).not.toBe(larviColor(60));    // …no «alerta», que sería en la escala 0–100
   });
   it('eje 0–100 de 25 en 25; bajo cada nombre, su valor (o «—»)', () => {
     const r = radarChart('cv', last, VARS).options.scales.r;
