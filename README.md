@@ -26,11 +26,16 @@ npm run lint       # ESLint
 > es dependencia de npm. El gemelo `index (8)` no tiene servidor del que pedirlo: lleva SheetJS
 > **incrustado**, byte a byte el de `public/vendor/` (lo vigila `verificar-xlsx-index8`).
 
-### `npm audit` avisa de 7 (todos de desarrollo) · MEDIDO el 2026-09-21, re-medido el 2026-10-15, el 2026-10-23, el 2026-10-26, el 2026-11-02 y el 2026-11-08
+### `npm audit` avisa de 9 (todos de desarrollo) · MEDIDO el 2026-09-21, re-medido el 2026-10-15, el 2026-10-23, el 2026-10-26, el 2026-11-02, el 2026-11-08 y el 2026-12-03
 
 **Exposición en producción: cero** (`npm audit --omit=dev` da 0): ninguno de los paquetes señalados entra en el bundle;
 `dependencies` lleva `chart.js`, `leaflet`, `three` y `qrcode-generator`, y ninguno está entre los avisos. Antes de
 volver a abrir esto, esto es lo que ya se midió:
+
+- 🆕 **2026-12-03 · de 7 a 9** (3 moderate, 3 high, 3 critical; 0 en producción), con el lockfile SIN cambios: se suman
+  `ws` (high) y `cross-spawn` (critical), que npm cierra sin salto mayor, y `tinypool` pasa a critical (llega con vitest,
+  que sí lo pide). Siguen `vite`, `vitest`, `vite-node`, `@vitest/mocker`, `esbuild` y `happy-dom`. No se sube nada
+  (C8): se anota la medida.
 
 - 🆕 **2026-11-08 · de 12 a 7** (3 moderate, 2 high, 2 critical; 0 en producción), con el lockfile SIN cambios: los cinco de
   eslint ya no salen (eslint 9.39.4) y quedan los seis de vite/vitest y `happy-dom`. `happy-dom` suma además dos avisos
@@ -1747,11 +1752,6 @@ día contra producción: el GAS tardaba de 17 a 140 s por hoja y fallaba a menud
    pregunta antes de pisar lo no guardado (cada uno, en su sección de arriba). Siguen:
    - **El respaldo** (`exportBackup`) da la copia por hecha justo después del clic: si el navegador bloquea la descarga, la
      app no se entera.
-   - **Inf. Supervisor**: un borrador o un envío reabierto desde 📜 vuelve a poner el recuadro viejo (`_madBorrAdaptar` no
-     lo actualiza).
-   - **Dos equipos, el mismo envío en menos de 10 min**: si otro escribió en medio, el GAS contesta «ok» sin escribir y la
-     app muestra ✅. Sin decidir si se acepta.
-   - **El nombre del TXT de Microbiología** usa la fecha local, pero ninguna prueba lo vigila.
    - **Comentarios que ya no dicen la verdad**: la cabecera de `safeSetItem` (describe 4 estrategias y hay 7), la nota del
      control de ocupación de Ingreso que dice que la llave «NO lleva el código genético» (`madIngRowId` sí lo lleva) y la
      de `Code.gs` que dice que la cola «caduca» (ya no caduca; cambiarla cambia el sello, así que va con el próximo GAS).
@@ -1762,6 +1762,15 @@ Lo que salía en «Pendiente» y ya no es un pendiente: o se cerró, o es una sa
 aquí porque explica POR QUÉ las cosas son como son.
 
 **Hecho, y comprobado**
+
+- ✅ **Tres que seguían en «Pendiente 5» y ya estaban cerrados** (los sacó de ahí el diagnóstico del 2026-12-03, leyendo el
+   código):
+   - **Inf. Supervisor**: un borrador o un ✏️ ya vuelve con la ayuda de ahora, no con el recuadro viejo (`1b18242`, punto 7
+     de la pauta del 12-11; lo vigila `mad-restaurar-panel.test.js`).
+   - **El nombre del TXT de Microbiología** con la fecha local ya tiene su prueba (`eaa14ce`, `nombreTxt.test.js`).
+   - **Dos equipos, el mismo envío en menos de 10 min**: decidido y hecho (punto 24 de la pauta del 24-11, usuario: «Que la
+     app lo diga», `07fe6cb`): el «ok» sin escribir llega como `dedup` y la app dice que ese envío ya había llegado, en vez
+     de un ✅ sin más.
 
 - ✅ **El vaciado (2026-09-20) y P12 (2026-09-21).** Se retiraron del documento todas las hojas de
    Maduración salvo las del reproductivo —`MATRIZ` y `Bitácora` siguen ahí, con sus miles de filas— y el
