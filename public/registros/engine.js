@@ -572,11 +572,12 @@ function _silent(label, err){
 // ── Helper de escritura a localStorage con manejo coherente de cuota ──
 // Cuando el navegador rechaza un setItem por falta de espacio
 // (QuotaExceededError), se ejecuta una cascada de purga ordenada del
-// menor al mayor valor del dato a sacrificar:
-//   1) foto/video más antigua (FPRE — dataURLs pueden pesar MB),
-//   2) snapshot de auto-guardado más antiguo (RPRE — TTL 1h, redundante),
-//   3) historial Lab. Algas de días anteriores (ALGHIST_PRE — TTL 24h),
-//   4) entradas del Historial general fuera de TTL/MAX (HIST_PRE — 60d/200).
+// menor al mayor valor del dato a sacrificar: las SIETE de `strategies`, abajo,
+// en ese orden (la copia de la MATRIZ, las copias para Editar del 📜 de
+// Maduración, la foto/video más antigua, el auto-guardado vencido, el
+// historial de Lab. Algas de días previos, el Historial general fuera de
+// TTL/MAX y la mitad más vieja del 📜 de Maduración). La lista manda; aquí
+// decía «4» y eran 7 (diagnóstico 03-12).
 // Tras cada paso se reintenta el setItem; se detiene en cuanto el reintento
 // tiene éxito. Si nada libera espacio suficiente, se notifica al usuario.
 function safeSetItem(key, value, opts){
@@ -1697,10 +1698,12 @@ function buildControlPayload(m, dato){
 ══════════════════════════════════════════ */
 // In-flight guard: previene POSTs concurrentes a la MISMA hoja. Si el
 // usuario pulsa "Sincronizar" varias veces o dos flujos apuntan al mismo
-// sheetName en paralelo, sólo el primero llega al GAS. Crítico para
-// hojas append-only (Maduración Tanques/Lotes, BIOMOL) donde un doble-envío
-// crearía filas duplicadas; las hojas upsert —Registro_Supervisión entre ellas
-// desde 2026-08— son idempotentes y la protección no las penaliza.
+// sheetName en paralelo, sólo el primero llega al GAS. Hoy casi todas las
+// hojas van por llave (upsert o reemplazo por sesión, ver doPost de Code.gs) y
+// un doble envío no duplica; lo que aún añadiría filas es lo que llega SIN
+// llave (BIOMOL, Microbiología o Calidad de Agua sin su marca). Antes decía
+// «append-only (Maduración Tanques/Lotes, BIOMOL)»: ya no lo son (03-12).
+// La protección no penaliza a las de llave.
 const _syncInFlight = new Set();
 
 // ── Fingerprint de payload — idempotencia tras envío exitoso ────────────
@@ -1744,7 +1747,7 @@ function _payloadFingerprint(p, salt){
     // T8.2 · y lo que hay que VACIAR (📝 Blanco): dos correcciones con las mismas filas pueden borrar celdas distintas.
     const sample = JSON.stringify(Array.isArray(p.vaciar) ? [r, p.vaciar] : r);
     const base = (p.sheetName || "?") + ":" + r.length + ":" + _stringHash(sample);
-    // Hojas append-only (BIOMOL/AsT): el caller pasa un salt de identidad
+    // Envíos por registro (AsT, Score, Auditoría, Mantenimiento, Traslado y el recálculo): el caller pasa un salt de identidad
     // (id del/los registro/s). Así dos registros DISTINTOS con contenido
     // idéntico no colisionan (evita pérdida silenciosa por el dedupe), mientras
     // que reenviar el MISMO id en <30s se sigue deduplicando (protege doble
@@ -2799,6 +2802,7 @@ async function _syncAllCuerpo(){
   let _finRetenido = false;  // 2026-11-09 (pendiente 26) · y con Fin de Ciclo, ante «¿cierre repetido?»
   let _tratRetenido = false; // 2026-11-09 (pendiente 26) · y con Tratamientos, ante «¿tratamiento repetido?»
   let _desRetenido = false;  // H1 (2026-10-13) · lo guardado de Desoves no se envió: ante «¿desove repetido?», se contestó que no
+  let _mortRetenido = false; // T4.4 (diagnóstico 03-12) · y con Inf. Supervisor, ante «ya hay un informe de ese día: se sustituye»
 
   // Block sync without corrida/técnico for M01-M10 and CIO (no aplica a Lab. Algas ni Maduración).
   // La Corrida puede provenir de cualquier ficha estándar O de Desinfección.
@@ -2885,6 +2889,9 @@ async function _syncAllCuerpo(){
       if(f === "fin" && !(await _madFinConfirmarRepetidos(_madFinFilasGuardadas()))){ _finRetenido = true; _madFinNoEnviado(); continue; }
       if(f === "tratamientos" && !(await _madTratConfirmarRepetidos(_madTratFilasGuardadas()))){ _tratRetenido = true; _madTratNoEnviado(); continue; }
       if(f === "desoves" && !(await _madDesConfirmarRepetidos(_madDesFilasGuardadas()))){ _desRetenido = true; _madDesNoEnviado(); continue; }   // H1 · ¿desove repetido?
+      /* T4.4 (pauta 24-11; diagnóstico 03-12) · lo guardado con 💾 del Inf. Supervisor pasa por el MISMO aviso «ya hay un informe de ese día:
+         se sustituye» que ☁️ (madMortGuardar). Sin él, 🔄 sustituía el informe del día sin preguntar. */
+      if(f === "mortdes" && !(await _madMortConfirmarSustituye({ rows: _madMortFilasGuardadas() }))){ _mortRetenido = true; _madMortNoEnviado(); continue; }
       total++;
       if(_gasLoc === undefined && _madLocCfg(f).sello) _gasLoc = await _madIngGasAlDia();
       const r = await _madLocEnviar(f, _gasLoc, { callado:true });
@@ -3004,8 +3011,8 @@ async function _syncAllCuerpo(){
   /* 2026-09-30 · con Tanques retenido ante «¿ronda repetida?», «Sin datos nuevos» y «Todo sincronizado» serían FALSOS:
      queda Tanques pendiente, y se dice. */
   // H1 (2026-10-13) · y lo mismo con Desoves retenido ante «¿desove repetido?»: se dice qué queda pendiente.
-  const _tqPend = [_tqRetenido ? "Tanques pendiente (¿ronda repetida?)" : "", _tqQuitado ? "Tanques pendiente (días ya quitados)" : "", _desRetenido ? "Desoves pendiente (¿desove repetido?)" : "", _movRetenido ? "Movimientos pendiente (¿movimiento repetido?)" : "", _ingRetenido ? "Ingreso pendiente (¿ingreso repetido?)" : "", _finRetenido ? "Fin de Ciclo pendiente (¿cierre repetido?)" : "", _tratRetenido ? "Tratamientos pendiente (¿tratamiento repetido?)" : ""].filter(Boolean).join(" · ");
-  _tqRetenido = _tqRetenido || _tqQuitado || _desRetenido || _movRetenido || _ingRetenido || _finRetenido || _tratRetenido;
+  const _tqPend = [_tqRetenido ? "Tanques pendiente (¿ronda repetida?)" : "", _tqQuitado ? "Tanques pendiente (días ya quitados)" : "", _desRetenido ? "Desoves pendiente (¿desove repetido?)" : "", _movRetenido ? "Movimientos pendiente (¿movimiento repetido?)" : "", _ingRetenido ? "Ingreso pendiente (¿ingreso repetido?)" : "", _finRetenido ? "Fin de Ciclo pendiente (¿cierre repetido?)" : "", _tratRetenido ? "Tratamientos pendiente (¿tratamiento repetido?)" : "", _mortRetenido ? "Inf. Supervisor pendiente (¿sustituir el del día?)" : ""].filter(Boolean).join(" · ");
+  _tqRetenido = _tqRetenido || _tqQuitado || _desRetenido || _movRetenido || _ingRetenido || _finRetenido || _tratRetenido || _mortRetenido;
   if(!total && _tqRetenido){ setSyncUI("pend", _tqPend); updateDots(); return; }
   /* 2026-11-05 (auditoría; usuario: «Decirlo bien») · Lo de días anteriores no lo envía 🔄 (es «☁️ Enviarlas»), pero tampoco se puede decir
      «No hay datos pendientes» mientras la cabecera y el aviso lo cuentan. */
@@ -9592,8 +9599,10 @@ function madIngValidar(model){
       // ⚠⚠ ESTO EVITA UNA PÉRDIDA SILENCIOSA, no es una molestia de formulario: dos filas
       // de la MISMA composición en el MISMO tanque generan el MISMO ID y el upsert escribe
       // la segunda ENCIMA de la primera. Es el defecto que ya se pagó en Traslado.
-      // 🔑🔑 Desde el 2026-09-08 la llave NO lleva el código genético, así que alcanza a
-      // TODO el ingreso: un tanque se ocupa una vez. La mezcla se declara antes con
+      // 🔑🔑 El ID de la fila (`madIngRowId`) SÍ lleva el código genético; la llave de OCUPACIÓN
+      // (`ubic`, abajo: sala y tanque) es la que no lo lleva, así que alcanza a TODO el
+      // ingreso: un tanque se ocupa una vez. (Aquí decía «la llave NO lleva el código» sin decir
+      // cuál; el ID lo ha llevado siempre. Diagnóstico 03-12.) La mezcla se declara antes con
       // 🔗 Combinar, porque al mezclarse al entrar nadie sabe cuántos de cada código hay.
       // DOS controles distintos: (1) la MISMA composición dos veces en el mismo tanque —
       // mismo ID, el upsert borra la primera; (2) DOS OCUPANTES distintos en un tanque, y
@@ -14769,6 +14778,13 @@ async function _madMortConfirmarSustituye(payload){
     +"\n\nEs uno al día: este envío lo SUSTITUYE (las muertas quedan con las cifras de ahora, NO se suman a las de antes)."
     +"\n\nAceptar = sustituir. Cancelar = no enviar; lo tecleado sigue aquí.");
 }
+/* T4.4 (diagnóstico 03-12) · 🔄 Sincronizar todo: las filas de lo guardado con 💾, reunidas como en ☁️ (madMortGuardar). */
+function _madMortFilasGuardadas(){
+  return madLocLeer("mortdes").reduce(function(a, e){ return a.concat((e && e.payload && e.payload.rows) || []); }, []);
+}
+function _madMortNoEnviado(){
+  toast("Inf. Supervisor NO enviado: lo guardado sigue en este dispositivo. Envíalo cuando quieras sustituir el informe de ese día.","warn",9000);
+}
 function madMortReiniciar(){
   const fp=document.getElementById("fp-mortdes");
   if(fp) fp.innerHTML="";
@@ -17081,9 +17097,9 @@ function _madReproShowAltaReport(rep, okSent){
   el.innerHTML=h;
 }
 
-// TR-ID secuencial (TR-000NNN). El que manda es el siguiente al máximo de la hoja de traslados
-// (nextTrIdFromRows, en madReproTransfer); este contador en localStorage sólo se usa si no se pudo leer.
-function _reproNextTrId(){ const last=localStorage.getItem("larv4_mad_trseq")||""; return window.__rgLib.nextTrId(last?[last]:[]); }
+// TR-ID secuencial (TR-000NNN): lo da `_reproTrIdSiguiente` (abajo). Este contador en localStorage es el MAYOR que ha
+// dado este equipo, y allí cuenta junto a la hoja releída y al tablero. (`_reproNextTrId`, que leía sólo el contador, ya no
+// lo llamaba nadie: fuera el 03-12.)
 function _reproBumpTrSeq(trId){
   // A11 · nunca hacia atrás: el contador guarda el MAYOR que ha dado este equipo.
   try{
@@ -23148,7 +23164,8 @@ function renderScore(){
 ══════════════════════════════════════════ */
 const MNT_TRAB_SHEET = "Mantenimiento Trabajos";
 const MNT_LECT_SHEET = "Mantenimiento Lecturas";
-// Los 11 blowers del Excel («Equipos y Plan»). El modelo decide sus referencias de lectura, que juzga la vista.
+// Los 11 blowers del Excel («Equipos y Plan»). El modelo sólo se enseña: las referencias de lectura van POR EQUIPO en
+// «Mantenimiento Equipos» y los intervalos de «Mantenimiento Plan», por actividad para todos (los lee la vista 🔧 del MCP).
 const MNT_EQUIPOS = [
   ["BLW-01","FB 441 C"], ["BLW-02","FB 441 C"], ["BLW-03","FB 441 C"], ["BLW-04","FB 441 C"],
   ["BLW-05","FB 441 C"], ["BLW-06","FB 441 C"], ["BLW-07","FB 441 C"], ["BLW-08","FB 441 C"],
@@ -33439,8 +33456,9 @@ function evCopyUrl(){
   catch(_){ toast("Copia manual el enlace de abajo","info",2500); }
 }
 
-// La librería QR va EMBEBIDA (bloque <script> propio arriba) → 100% offline,
-// sin CDN. cb(false) si está disponible; cb(true) activa el respaldo por enlace.
+// La librería QR nunca viene de un CDN: en el MCP es `public/registros/qrcode.js`, que se carga
+// antes que este motor y el service worker precachea; en `index (8)` va EMBEBIDA en su propio
+// <script>. Las dos funcionan sin red. cb(false) si está disponible; cb(true) activa el respaldo por enlace.
 function _ensureQr(cb){ cb(typeof window.qrcode !== "function"); }
 function _evRenderQr(text, elId){
   _ensureQr(function(failed){
