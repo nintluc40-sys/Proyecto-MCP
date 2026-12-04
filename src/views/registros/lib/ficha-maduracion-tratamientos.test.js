@@ -19,8 +19,9 @@ describe('Tratamientos · la hoja y los catálogos del usuario', () => {
 
   it('🔴 los productos y las áreas, en el orden en que los dio el usuario', () => {
     // 2026-10-07 (usuario): «DB Aqua», al final de Preventivos y de RAS.
-    expect(MAD_TRAT_PREVENTIVOS).toEqual(['Cooper', 'Formol', 'Bacmil', 'Lactosac', 'Lipofeed', 'Carbonato de Calcio', 'Complex B', 'Vitamina C', 'Full Calcio', 'Prokura', 'DB Aqua']);
-    expect(MAD_TRAT_RAS).toEqual(['Bicarbonato', 'EM-1', 'Full Calcio', 'Prokura', 'DB Aqua']);
+    // 2026-12-04 (usuario): Garligano, Aqua Booster, Full Potasio y Full Magnesio, al final de los dos y sin pre-marcar.
+    expect(MAD_TRAT_PREVENTIVOS).toEqual(['Cooper', 'Formol', 'Bacmil', 'Lactosac', 'Lipofeed', 'Carbonato de Calcio', 'Complex B', 'Vitamina C', 'Full Calcio', 'Prokura', 'DB Aqua', 'Garligano', 'Aqua Booster', 'Full Potasio', 'Full Magnesio']);
+    expect(MAD_TRAT_RAS).toEqual(['Bicarbonato', 'EM-1', 'Full Calcio', 'Prokura', 'DB Aqua', 'Garligano', 'Aqua Booster', 'Full Potasio', 'Full Magnesio']);
     /* 2026-09-15 (usuario): Ácido Nítrico, Peróxido y Trilon B al final de la lista; «Reservorio» y
        «Colectores» como áreas propias. «Reservorio» convive con «Líneas de agua y aire, tinas y
        reservorios»: son áreas distintas para el usuario y el ID las separa por su etiqueta. */

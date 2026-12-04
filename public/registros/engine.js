@@ -13955,8 +13955,9 @@ function renderMadFinCiclo(){
 const MAD_TRAT_SHEET = "Maduración Tratamientos";
 const MAD_TRAT_ESTADOS = ["Producción","Cuarentena","Mixto","Desinfección","Desinfección - Producción agrupada"];
 // 2026-10-07 (usuario) · «DB Aqua» al final de Preventivos y de RAS, y pre-marcado en la plantilla de Producción (ver el módulo).
-const MAD_TRAT_PREVENTIVOS = ["Cooper","Formol","Bacmil","Lactosac","Lipofeed","Carbonato de Calcio","Complex B","Vitamina C","Full Calcio","Prokura","DB Aqua"];
-const MAD_TRAT_RAS = ["Bicarbonato","EM-1","Full Calcio","Prokura","DB Aqua"];
+// 2026-12-04 (usuario) · Garligano, Aqua Booster, Full Potasio y Full Magnesio, al final de Preventivos y de RAS; SIN pre-marcar (no dijo en qué plantilla).
+const MAD_TRAT_PREVENTIVOS = ["Cooper","Formol","Bacmil","Lactosac","Lipofeed","Carbonato de Calcio","Complex B","Vitamina C","Full Calcio","Prokura","DB Aqua","Garligano","Aqua Booster","Full Potasio","Full Magnesio"];
+const MAD_TRAT_RAS = ["Bicarbonato","EM-1","Full Calcio","Prokura","DB Aqua","Garligano","Aqua Booster","Full Potasio","Full Magnesio"];
 /* 2026-09-15 (usuario) · Ácido Nítrico, Peróxido y Trilon B entran al catálogo, al final, en el
    orden en que los dio. NO se pre-marcan en ninguna área: no dijo dónde se usan, y adivinarlo
    dejaría casillas puestas que nadie pidió — que en una ficha de desinfección es peor que
