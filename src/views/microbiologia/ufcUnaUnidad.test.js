@@ -80,6 +80,13 @@ describe('🧫 Carga total por patógeno', () => {
     expect(unidades()).toEqual(['UFC/mL', 'UFC/g*', 'UFC/placa']);
     expect(Object.values(carga()).sort((a, b) => b - a)).toEqual([60, 15]);   // animal: V. Amarillos 20+40, V. Verdes 5+10
   });
+  it('la ayuda de la gráfica dice la unidad (auditoría 04-12: decía «UFC» a secas)', () => {
+    abrir(DOS_DIAS, 'conglomerado');
+    const ayuda = () => charts.micUfc.options.plugins.tooltip.callbacks.label({ parsed: { x: 900 } });
+    expect(ayuda().endsWith('UFC/mL')).toBe(true);
+    clic('[data-mic-ufcu="UFC/g"]');
+    expect(ayuda().endsWith('UFC/g')).toBe(true);
+  });
   it('con una sola unidad: sin selector y la misma suma de siempre', () => {
     abrir(SOLO_AGUA, 'conglomerado');
     expect(unidades()).toEqual([]);
@@ -107,6 +114,15 @@ describe('🧫 Placa · colonias del día', () => {
     expect(leyenda()[0]).toMatch(/=300$/);
     clic('[data-mic-ufcu="UFC/g"]');
     expect(leyenda().map((t) => t.split('=')[1]).sort()).toEqual(['20', '5']);
+  });
+  it('«UFC máx» y «Dominante» dicen de qué unidad son cuando hay selector; con una sola, como siempre (auditoría 04-12)', () => {
+    const rotulos = () => [...root.querySelectorAll('.mic-pe-st-l')].map((n) => n.textContent.trim());
+    abrir(dia('05/06/2026', 1), 'petri', 'placa');
+    expect(rotulos()).toEqual(expect.arrayContaining(['UFC máx (UFC/mL)', 'Dominante (UFC/mL)']));
+    clic('[data-mic-ufcu="UFC/g"]');
+    expect(rotulos()).toEqual(expect.arrayContaining(['UFC máx (UFC/g)', 'Dominante (UFC/g)']));
+    abrir(SOLO_AGUA.slice(0, 1), 'petri', 'placa');
+    expect(rotulos()).toEqual(expect.arrayContaining(['UFC máx', 'Dominante']));
   });
 });
 

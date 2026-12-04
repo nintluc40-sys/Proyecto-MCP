@@ -2040,7 +2040,7 @@ function renderConglomerado(rows, summaries) {
   _charts.aa = aa.labels.length ? aa : null;
   const puUfc = porUnidad(records, vState.ufcUnidad);   // decisión 03-12: una sola unidad por gráfica
   const ufc = ufcByPathogen(rows, puUfc.records);
-  _charts.ufc = ufc.labels.length ? ufc : null;
+  _charts.ufc = ufc.labels.length ? { ...ufc, unidad: puUfc.unidad } : null;   // la unidad, para la ayuda de la gráfica (03-12)
   const dist = nivelDistribution(rows, records);
   _charts.dist = dist.total > 0 ? dist : null;
 
@@ -2221,9 +2221,9 @@ function petriPlacaHTML(days, dayIdx, day) {
         <div class="mic-chart-title">Resumen del día</div>
         <div class="mic-pe-sum">
           <div class="mic-pe-st"><div class="mic-pe-st-v">${ufcPorUnidadHTML(totUfc)}</div><div class="mic-pe-st-l">Σ UFC por unidad</div></div>
-          <div class="mic-pe-st"><div class="mic-pe-st-v">${maxC ? fmtNum(maxC.ufc) : '—'}</div><div class="mic-pe-st-l">UFC máx</div></div>
+          <div class="mic-pe-st"><div class="mic-pe-st-v">${maxC ? fmtNum(maxC.ufc) : '—'}</div><div class="mic-pe-st-l">UFC máx${rotUnidad(puDia)}</div></div>
           <div class="mic-pe-st"><div class="mic-pe-st-v">${colonies.length}</div><div class="mic-pe-st-l">Patógenos</div></div>
-          <div class="mic-pe-st"><div class="mic-pe-st-v" style="font-size:13px">${maxC ? esc(maxC.label) : '—'}</div><div class="mic-pe-st-l">Dominante</div></div>
+          <div class="mic-pe-st"><div class="mic-pe-st-v" style="font-size:13px">${maxC ? esc(maxC.label) : '—'}</div><div class="mic-pe-st-l">Dominante${rotUnidad(puDia)}</div></div>
         </div>
         ${agarHTML}
         <div class="mic-chart-title" style="margin-top:12px">Patógenos</div>
@@ -2574,7 +2574,7 @@ function drawConglomeradoCharts() {
     options: {
       indexAxis: 'y', responsive: true, maintainAspectRatio: false,
       scales: { x: { beginAtZero: true, ticks: { callback: (v) => fmtNum(v) }, grid: { color: 'rgba(120,140,150,.12)' } }, y: { grid: { display: false } } },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ' ' + fmtNum(c.parsed.x) + ' UFC' } } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ' ' + fmtNum(c.parsed.x) + ' ' + (_charts.ufc.unidad || 'UFC') } } },
     },
   }));
   // Distribución global por nivel (semáforo) — dona.
@@ -2860,6 +2860,8 @@ function selectorUnidad(pu) {
   if (!pu || pu.unidades.length <= 1) return '';
   return ` <span class="mic-ufcu" role="group" aria-label="Unidad de los UFC">${pu.unidades.map((u) => `<button class="mic-ufcu-b${u === pu.unidad ? ' is-on' : ''}" data-mic-ufcu="${esc(u)}" aria-pressed="${u === pu.unidad}">${esc(u)}</button>`).join('')}</span>`;
 }
+/** La unidad entre paréntesis para el rótulo de una cifra que depende del selector; sin selector (una sola unidad), nada. */
+function rotUnidad(pu) { return pu && pu.unidades.length > 1 ? ` (${esc(pu.unidad)})` : ''; }
 function kpiUfcPorUnidad(totales) {
   return `<div class="mic-kpi">
       <div class="mic-kpi-label">🧫 ${esc('Σ UFC por unidad')}</div>
