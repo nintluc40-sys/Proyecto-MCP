@@ -17062,12 +17062,28 @@ async function _madReproAltaBatch(){
     else _reproNada("repro-a-paso", "No hay filas válidas para registrar (¿falta el Trovan ID?).", 4200);
     return;
   }
+  /* Decisión del usuario (2026-12-03, «Preguntar con la fecha») · si la MATRIZ en uso es la COPIA guardada en este equipo
+     (Google no respondió), antes del alta se pregunta, con la fecha de esa copia: con una vieja, una hembra ya dada de alta
+     o un chip que ya lleva una VIVA podrían no verse. Antes seguía sólo con el aviso del recuadro. */
+  if(_reproMatrixOrigen()==="cache" && !_reproAltaConCopiaConfirma()){
+    _reproNada("repro-a-paso", "No se dio de alta: la MATRIZ era la copia guardada en este equipo. Vuelve a intentarlo "+_reproCuando()+"; lo tecleado sigue aquí.", 7000);
+    return;
+  }
   _reproPaso("repro-a-paso", "Enviando "+res.report.created.length+" individuo(s)…");
   const _oA={ sinAvisos:true };
   const sent=await postPayload(res.payload, gasUrl(), _oA);
   _reproUltimaEscritura=Date.now();   // 1a · hembras nuevas: la MATRIZ en uso ya no las conoce hasta releerla
   _madReproShowAltaReport(res.report, sent);
   _reproAvisoFinal("repro-a-paso", sent, res.report.created.length+" individuo(s) registrado(s)", [_oA], []);
+}
+/** true = dar de alta con la copia guardada de la MATRIZ (ver _madReproAltaBatch, decisión del 03-12). */
+function _reproAltaConCopiaConfirma(){
+  const h=Math.max(0, Math.floor((Date.now()-_reproMatrixTs)/3600000));
+  const hace=h<1 ? "menos de 1 h" : h<48 ? h+" h" : Math.floor(h/24)+" días";
+  return confirm("⚠ No se pudo leer la MATRIZ de Google ("+_reproPorQue()+"). La que hay es la guardada en este equipo el "
+    +_reproFmtTs(_reproMatrixTs)+" (hace "+hace+")."
+    +"\n\nCon una copia vieja, una hembra ya dada de alta o un chip que ya lleva una hembra VIVA podrían no detectarse."
+    +"\n\nAceptar = dar de alta igual. Cancelar = no dar de alta; lo tecleado sigue aquí.");
 }
 function madReproAltaClear(){
   const tb=document.getElementById("repro-a-tbody"); if(tb) tb.querySelectorAll("input").forEach(function(i){ i.value=""; });

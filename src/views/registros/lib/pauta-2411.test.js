@@ -125,6 +125,45 @@ describe('23 · sin la MATRIZ leída no se da de alta', () => {
   it('con la MATRIZ leída, el alta sigue', async () => { expect(await alta({ porTrovan: {} })).toBe(1); });
 });
 
+describe('Decisión del 03-12 · con la MATRIZ de la copia del equipo, el alta PREGUNTA con su fecha', () => {
+  const alta = async (origen, contesta) => {
+    const f = document.createElement('input');
+    f.id = 'repro-a-fecha'; f.value = H.today();
+    document.body.appendChild(f);
+    const preguntas = [];
+    let enviados = 0;
+    window.confirm = (m) => { preguntas.push(String(m)); return contesta; }; globalThis.confirm = window.confirm;
+    const lib = window.__rgLib.buildAltaBatch;
+    window.__rgLib.buildAltaBatch = () => ({ payload: { rows: [['x']] }, report: { created: ['X1'], existentes: [] } });
+    H.poner('_reproMatrixIndex', () => ({ porTrovan: {} }));
+    H.poner('_reproEnsureMatrix', async () => {});
+    H.poner('_reproPaintMatrixBanner', () => {});
+    H.poner('_reproAltaCollect', () => [{ trovan: 'X1' }]);
+    H.poner('_madReproShowAltaReport', () => {});
+    H.poner('_reproAvisoFinal', () => {});
+    H.poner('postPayload', async () => { enviados++; return true; });
+    H.poner('_reproMatrixOrigen', () => origen);
+    H.poner('_reproMatrixTs', Date.now() - 30 * 3600000);   // guardada hace 30 h
+    try { await H._madReproAltaBatch(); } finally { f.remove(); window.__rgLib.buildAltaBatch = lib; }
+    return { preguntas, enviados };
+  };
+  it('🔴 copia del equipo + «Cancelar» → no se envía, y se dice por qué', async () => {
+    const r = await alta('cache', false);
+    expect(r.enviados).toBe(0);   // antes se enviaba sin preguntar
+    expect(r.preguntas).toHaveLength(1);
+    expect(r.preguntas[0]).toMatch(/guardada en este equipo el \d\d\/\d\d \d\d:\d\d \(hace 30 h\)/);
+    expect(avisos.join(' ')).toMatch(/No se dio de alta: la MATRIZ era la copia guardada en este equipo/);
+  });
+  it('copia del equipo + «Aceptar» → se envía', async () => {
+    const r = await alta('cache', true);
+    expect([r.preguntas.length, r.enviados]).toEqual([1, 1]);
+  });
+  it('MATRIZ leída de Google (o del libro) → no pregunta', async () => {
+    expect(await alta('red', false)).toEqual({ preguntas: [], enviados: 1 });
+    expect(await alta('store', false)).toEqual({ preguntas: [], enviados: 1 });
+  });
+});
+
 describe('T4.4 · un segundo Inf. Supervisor del mismo día avisa de que SUSTITUYE', () => {
   const fila = (id, muertas) => {
     const r = H.MAD_MORT_HEADERS.map(() => '');
