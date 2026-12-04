@@ -286,9 +286,6 @@ function drawVarChart(canvasId, days, dataFull, v, stagesFull, opts = {}) {
   });
 }
 
-/** Construye la sección (html + draw). `stageClass` = 'larv' | 'postl'.
- *  `modRows` (opcional) = filas de TODO el módulo, para el overlay de promedio
- *  del módulo en el fullscreen de cada variable (TQ1). */
 /** Mini-semáforo de Manejo de Agua: combina Espuma/Suciedad/Color (Recambio = informativo). */
 // Punto 28 (pauta 24-11; usuario 25-11): la Suciedad con la escala 5/15/30, como `aguaSemaforo` de Larvicultura
 // (ámbar por encima de 5, rojo por encima de 30; cambiarlas juntas); la Espuma sigue en 10/15.
@@ -339,6 +336,9 @@ export function morphHeatmap(rows, stageClass) {
   return { days, rows: out };
 }
 
+/** Construye la sección (html + draw). `stageClass` = 'larv' | 'postl'.
+ *  `modRows` (opcional) = filas de TODO el módulo, para el overlay de promedio
+ *  del módulo en el fullscreen de cada variable (TQ1). */
 export function buildParamSection(rows, stageClass, modRows, waterColor) {
   const { days, stages, series } = lvDaily(rows);
 

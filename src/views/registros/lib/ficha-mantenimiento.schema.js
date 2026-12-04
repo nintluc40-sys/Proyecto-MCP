@@ -23,7 +23,9 @@ import { isValidDate } from './security.js';
 
 export const MNT_TRAB_SHEET = 'Mantenimiento Trabajos';
 export const MNT_LECT_SHEET = 'Mantenimiento Lecturas';
-/* Los 11 blowers del Excel («Equipos y Plan»). El modelo decide sus referencias de lectura, que juzga la vista. */
+/* Los 11 blowers del Excel («Equipos y Plan»). El modelo sólo se enseña (y es el de respaldo si «Mantenimiento Equipos» no
+   nombra el equipo): las referencias de lectura van POR EQUIPO en esa hoja, y los intervalos de «Mantenimiento Plan» van por
+   actividad, los mismos para todos los modelos (mantenimiento.data.js, `leerEquipos` y `leerPlan`). */
 export const MNT_EQUIPOS = [
   ['BLW-01', 'FB 441 C'], ['BLW-02', 'FB 441 C'], ['BLW-03', 'FB 441 C'], ['BLW-04', 'FB 441 C'],
   ['BLW-05', 'FB 441 C'], ['BLW-06', 'FB 441 C'], ['BLW-07', 'FB 441 C'], ['BLW-08', 'FB 441 C'],
