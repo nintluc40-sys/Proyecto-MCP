@@ -162,3 +162,24 @@ describe('iclSeries · el Estrés se escala a 0–100 antes de restar', () => {
     expect(base - conDef).toBeCloseTo(12, 6);
   });
 });
+
+// Usuario 04-12 («Igual que Larvicultura») · la Deformidad en el Supervisor: objetivo ≤ 2 % (antes «< 5») y la gravedad con
+// la escala de Larvicultura: 3–5 % media, más de 5 % alta. Cifras INVENTADAS.
+import { paramAlerts as alertasDef, morphHeatmap as heatDef } from './params.js';
+describe('Deformidad · la escala de Larvicultura', () => {
+  const fila = (d) => [{ _SheetOrigin: 'Larvicultura', 'Módulo': 'M01', Corrida: '585', Tanque: 'TQ1', Fecha: '01/07/2026', 'Estadío': 'Z3', 'Población': '900000', Deformidad: String(d) }];
+  const alerta = (d) => alertasDef(fila(d), 'larv').find((a) => a.key === 'def') || null;
+  it('🔴 hasta 2 % está bien; 3 % ya es «fuera de rango» (antes hasta 4,9 % estaba bien)', () => {
+    expect(alerta(2)).toBeNull();
+    expect(alerta(3)).toBeTruthy();
+    expect(alerta(4).obj).toBe('≤ 2%');
+  });
+  it('🔴 la gravedad: 3–5 % media; más de 5 %, alta', () => {
+    expect([alerta(3).sev, alerta(5).sev]).toEqual(['media', 'media']);
+    expect([alerta(6).sev, alerta(11).sev]).toEqual(['alta', 'alta']);
+  });
+  it('el mapa morfológico juzga igual', () => {
+    const celda = (d) => heatDef(fila(d), 'larv').rows.find((r) => r.key === 'def').cells[0].ok;
+    expect([celda(2), celda(4)]).toEqual([true, false]);
+  });
+});

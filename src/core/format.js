@@ -84,8 +84,8 @@ export function larviZone(v) {
 /* Decisión del usuario (2026-12-03, «La del histograma, en todo») · la DEFORMIDAD (clave 'def') no se juzga en la escala
    0–100: un 8 % salía «Óptimo» en el Diagnóstico y «Alerta» en el histograma. Manda la escala del histograma, la que el
    usuario confirmó el 2026-07-23: 0–2 Óptimo · 3–5 Atención · 6–10 Alerta · >10 Crítico (`HIST_CFG.deformidad` de
-   larvicultura/extra.js la lee de aquí). Las demás variables siguen con 0–100. ⚠ El Supervisor NO usa esta escala: su
-   referencia es «< 5» (`params.js`), así que marca desde 5 y no desde más de 2 (auditoría 04-12). */
+   larvicultura/extra.js la lee de aquí). Las demás variables siguen con 0–100. El Supervisor la usa también
+   desde el 04-12 (usuario: «Igual que Larvicultura»): objetivo ≤ 2 % y gravedad media 3–5 %, alta > 5 % (`params.js`; antes «< 5»). */
 export const DEFORMIDAD_CORTES = [2, 5, 10];
 /** La zona de una variable de calidad: la Deformidad con su escala; las demás, `larviZone`. */
 export function larviZoneOf(v, key) {

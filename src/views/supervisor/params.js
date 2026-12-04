@@ -6,7 +6,7 @@
    su banda de referencia + una tarjeta con valor, objetivo e
    interpretación. Se adapta al estadío del tanque (Larv / Post-L).
    ============================================================ */
-import { esc } from '../../core/format.js';
+import { esc, DEFORMIDAD_CORTES, larviZoneOf } from '../../core/format.js';
 import { avg as mean } from '../../core/util.js';
 import { parseAnyDate } from '../../core/dates.js';
 import { parseNum, getField, F } from '../../core/fields.js';
@@ -39,7 +39,9 @@ const LV_VARS = [
   // Marcarlas 'both' NO cambia ningún ICL: sólo deja de ocultar lo que ya se está midiendo.
   // Y es inocuo donde no se mide, porque los tres consumidores exigen dato (`hasData`,
   // `lastVal !== null`) antes de mostrar nada.
-  { key: 'def', group: 'morfo', label: 'Deformidad',  keys: ['Deformidad', 'deformidad'], ref: { op: '<', val: 5 },  color: '#8E24AA', stage: 'both', kind: 'pct', hint: 'Revisar incubación, T° y calidad de reproductores.' },
+  // Usuario 04-12 («Igual que Larvicultura»): objetivo ≤ 2 % (antes «< 5») y la gravedad con la escala de Larvicultura
+  // (`larviZoneOf`): 3–5 % media, más de 5 % alta. Los cortes viven en `DEFORMIDAD_CORTES` (core/format.js).
+  { key: 'def', group: 'morfo', label: 'Deformidad',  keys: ['Deformidad', 'deformidad'], ref: { op: '<=', val: DEFORMIDAD_CORTES[0] }, sevDe: (x) => (larviZoneOf(x, 'def') === 'atencion' ? 'media' : 'alta'), color: '#8E24AA', stage: 'both', kind: 'pct', hint: 'Revisar incubación, T° y calidad de reproductores.' },
   { key: 'ret', group: 'morfo', label: 'Retraso',     keys: ['Retraso', 'retraso'], ref: { op: '<', val: 50 }, color: '#F07830', stage: 'both', kind: 'pct', hint: 'Verificar T°, salinidad y oxigenación.' },
   { key: 'hng', group: 'morfo', label: 'Hongos',      keys: ['Hongos', 'hongos'], ref: { op: '<', val: 3 }, color: '#38c4f0', stage: 'both', kind: 'pct', hint: 'Aumentar recambio e higiene; tratamiento antimicótico.' },
   { key: 'nvi', group: 'morfo', label: 'No Viables',  keys: ['No_Viables', '% No_viables', '%No_viables', '% No_Viables', 'no_viables', 'No viables'], ref: { op: '<', val: 10 }, color: '#e8303e', stage: 'both', kind: 'pct', hint: 'Calidad genética/nutricional de reproductores.' },
@@ -212,7 +214,7 @@ export function paramAlerts(rows, stageClass) {
     if (val === null) return;
     if (evalRef(v, val).ok === false) {
       const gap = Math.abs(val - v.ref.val) / Math.max(Math.abs(v.ref.val), 1);
-      out.push({ key: v.key, label: v.label, fmt: fmtVal(v.kind, val), obj: `${REF_SYM[v.ref.op]} ${v.ref.val}${unitSuffix(v.kind)}`, sev: gap >= 0.5 ? 'alta' : 'media', gap, hint: v.hint || 'Fuera de rango: revisar manejo.' });
+      out.push({ key: v.key, label: v.label, fmt: fmtVal(v.kind, val), obj: `${REF_SYM[v.ref.op]} ${v.ref.val}${unitSuffix(v.kind)}`, sev: v.sevDe ? v.sevDe(val) : (gap >= 0.5 ? 'alta' : 'media'), gap, hint: v.hint || 'Fuera de rango: revisar manejo.' });
     }
   });
   return out.sort((a, b) => (a.sev === b.sev ? b.gap - a.gap : (a.sev === 'alta' ? -1 : 1)));
