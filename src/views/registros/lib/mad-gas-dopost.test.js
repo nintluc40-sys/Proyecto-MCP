@@ -44,6 +44,7 @@ import { MAD_FIN_HEADERS, buildFinRows } from './ficha-maduracion-fin-ciclo.sche
 import { MAD_TRAT_HEADERS } from './ficha-maduracion-tratamientos.schema.js';
 import { MAD_MORT_HEADERS } from './ficha-maduracion-mortdesove.schema.js';
 import { MAD_ALIM_HEADERS } from './ficha-maduracion-alimentacion.schema.js';
+import { MAD_INS_HEADERS, buildInsRows } from './ficha-maduracion-insumos.schema.js';
 import { MAD_BS_HEADERS as BS_HEADERS, buildBroodstockRows } from './ficha-maduracion-broodstock.schema.js';
 import { TRASLADO_HEADERS } from './ficha-traslado.schema.js';
 import { REPRO_MATRIZ_HEADERS, REPRO_EVENTO, REPRO_TRANSFER_TIPO, buildAltaBatch, buildEventBatch, buildTransferBatch, matrixIndexFromRows } from './reproductivo.data.js';
@@ -320,7 +321,8 @@ describe('GAS · un cliente con el ESQUEMA VIEJO no puede escribir en Maduració
      ésas en su sitio, una HOJA con otra columna retocada o corrida recibía cada dato en la columna que no es, y «ok». */
   const ZONAS = ['Fecha', 'Zona', 'Tanque', ...[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 0].map((h) => 'Temperatura ' + h + ':00'),
     'Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00'];
-  for (const [hoja, cab, col] of [['Maduración Zonas', ZONAS, 5], ['Maduración Broodstock', BS_HEADERS, 4]]) {
+  // 📦 2026-12-04 · Insumos nace vigilada también (col. 5 = Producto).
+  for (const [hoja, cab, col] of [['Maduración Zonas', ZONAS, 5], ['Maduración Broodstock', BS_HEADERS, 4], ['Maduración Insumos', MAD_INS_HEADERS, 5]]) {
     it(`🔴 ${hoja}: la app al día contra una HOJA retocada (col. ${col}) no escribe, y dice que la vieja es la hoja`, () => {
       const retocada = cab.map((h, i) => (i === col - 1 ? h + ' (antes)' : h));
       const h = hojaFalsa([retocada, filaVacia(retocada)]);
@@ -2177,5 +2179,55 @@ describe('T8.7 · dos filas de la misma llave en un envío no se pisan', () => {
     expect(r.status).toBe('ok');
     const fila = hoja.filas[1], col = (h) => fila[H_.indexOf(h)];
     expect([col('Desoves'), col('Total de huevos'), col('Hembras no viables')]).toEqual([5, 100, 3]);
+  });
+});
+
+/* ── 📦 Insumos de Maduración (2026-12-04, usuario) · REEMPLAZO por (Fecha · Turno) ──
+   Decisión del usuario: volver a guardar un día y turno lo CORRIGE sin duplicar. El cliente manda el turno ENTERO; el GAS
+   borra las filas de esa (Fecha · Turno) y escribe las nuevas. El otro turno y los otros días no se tocan. Cifras inventadas. */
+describe('GAS · 📦 Maduración Insumos', () => {
+  const envio = (turno, usos, fecha = '2026-09-04') => ({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+    rows: buildInsRows({ fecha, turno, responsable: 'R', usos }) });
+  const enHoja = (h) => h.filas.slice(1).map((f) => [String(f[0]).slice(0, 10), f[1], f[4], f[6], f[7]]);
+
+  it('🔴 está permitida y NACE con sus cabeceras; dos usos del mismo producto son dos filas', () => {
+    const hojas = {};
+    const r = gas(hojas).post(envio('Matutino', [{ producto: 'Trilon B', cantidad: '840', uso: 'desove' }, { producto: 'Trilon B', cantidad: '360', uso: 'reservorio' }]));
+    expect(r.status, r.message).toBe('ok');
+    expect(hojas['Maduración Insumos'].filas[0]).toEqual(MAD_INS_HEADERS);
+    expect(enHoja(hojas['Maduración Insumos'])).toEqual([
+      ['2026-09-04', 'Matutino', 'Trilon B', 840, 'desove'], ['2026-09-04', 'Matutino', 'Trilon B', 360, 'reservorio']]);
+  });
+
+  it('🔴 re-guardar el turno lo REEMPLAZA entero (un uso quitado desaparece); el otro turno y el otro día se quedan', () => {
+    const g = gas({});
+    g.post(envio('Matutino', [{ producto: 'Trilon B', cantidad: '840' }, { producto: 'Trilon B', cantidad: '360' }, { producto: 'Fundas', cantidad: '20' }]));
+    g.post(envio('Nocturno', [{ producto: 'Cloro líquido', cantidad: '100' }]));
+    g.post(envio('Matutino', [{ producto: 'Formol', cantidad: '5' }], '2026-09-05'));
+    const r = g.post(envio('Matutino', [{ producto: 'Trilon B', cantidad: '900', uso: 'corregido' }]));
+    expect(r.status, r.message).toBe('ok');
+    expect(enHoja(g.hojas['Maduración Insumos']).sort()).toEqual([
+      ['2026-09-04', 'Matutino', 'Trilon B', 900, 'corregido'],
+      ['2026-09-04', 'Nocturno', 'Cloro líquido', 100, ''],
+      ['2026-09-05', 'Matutino', 'Formol', 5, ''],
+    ].sort());
+  });
+
+  it('la fecha que Sheets guardó como FECHA casa con la del envío (no se duplica el turno)', () => {
+    const g = gas({});
+    const hoja = hojaFalsa([MAD_INS_HEADERS, [g.fecha(4), 'Matutino', 'R', 'Químicos', 'Alcohol', 'mL', 50, '', 'x']]);
+    g.hojas['Maduración Insumos'] = hoja;
+    const r = g.post(envio('Matutino', [{ producto: 'Alcohol', cantidad: '60' }]));
+    expect(r.status, r.message).toBe('ok');
+    expect(hoja.filas.slice(1).map((f) => f[6])).toEqual([60]);
+  });
+
+  it('🔴 una cabecera sin «Cantidad» en la 7 se rechaza y la hoja NO nace', () => {
+    const hojas = {};
+    const cab = MAD_INS_HEADERS.filter((h) => h !== 'Unidad');
+    const r = gas(hojas).post({ sheetName: 'Maduración Insumos', headers: cab, rows: [cab.map(() => 'x')] });
+    expect(r.status).toBe('error');
+    expect(r.message).toContain('columna 7');
+    expect(hojas['Maduración Insumos']).toBeUndefined();
   });
 });

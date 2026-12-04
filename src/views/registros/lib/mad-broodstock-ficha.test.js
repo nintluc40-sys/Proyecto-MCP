@@ -105,7 +105,7 @@ describe('Control Broodstock · la ficha', () => {
     const src = readFileSync(ENGINE, 'utf8');
     expect(src).toContain('broodstock: ["📈","Broodstock"]');
     expect(src).toContain('if(t==="broodstock") renderMadBroodstock();');
-    expect(src).toMatch(/const MAD_TABS\s+= \[[^\]]*"alimentacion","broodstock","reproductivo"/);
+    expect(src).toMatch(/const MAD_TABS\s+= \[[^\]]*"alimentacion","insumos","broodstock","reproductivo"/);   // 📦 Insumos entra antes (2026-12-04)
     expect(src).toMatch(/function _madHojaPideGasNuevo\(hoja\)\{[^}]*if\(hoja === MAD_BS_SHEET\) return true;/);
     expect(src).toMatch(/const MAD_LOC_FICHAS = \[[^\]]*"broodstock"\]/);
     expect(q('.fc-t').textContent).toBe('📈 Maduración · Control Broodstock');

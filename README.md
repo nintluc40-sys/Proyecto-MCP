@@ -513,6 +513,7 @@ del módulo se quede sin contraparte en el monolito.
 | 🏁 **Fin de Ciclo** | `Maduración Fin de Ciclo` | (fecha, lote, motivo) y su **envío** (desde el 2026-11-09, como Movimientos: dos cierres del mismo lote y motivo el mismo día ya no se pisan; antes de enviar se pregunta «¿Cierre REPETIDO?»; las filas de antes conservan el ID sin envío) · Registro y sus pesos |
 | 🧪 **Tratamientos** | `Maduración Tratamientos` | una fila por tarjeta: preventivo por lote o desinfección por área, y su **envío** (desde el 2026-11-09, como Movimientos: dos preventivos a los mismos lotes, o dos desinfecciones de la misma área, el mismo día ya no se pisan; antes de enviar se pregunta «¿Tratamiento REPETIDO?»; las filas de antes conservan el ID sin envío) |
 | 🍤 **Alimentación** | `Maduración Alimentación` | (fecha, sala, tanque): agenda de tomas y ración calculada |
+| 📦 **Insumos** | `Maduración Insumos` | (fecha, turno, producto, n.º de uso): lo consumido en cada turno, una fila por uso —el mismo producto puede ir dos veces con usos distintos—; volver a guardar un turno lo **reemplaza** entero (el GAS borra las filas de esa fecha y turno); 📊 Excel del día y de un rango, sólo con lo registrado (usuario, 2026-12-04). Sin 💾 ni 📜: lo guardado se trae de la cola o de la hoja |
 | 📈 **Broodstock** | `Maduración Broodstock` | (fecha de corte, piscina): la carga SEMANAL del Excel del área |
 | 🦐 **Reproductivo** | `Maduración MATRIZ` · `Maduración Bitácora` · `Maduración Transferencias` | en la MATRIZ, un individuo con su cuaterna (Trovan · Piscina · Código genético · Lote); en la Bitácora y Transferencias, un evento por fila |
 | 📷 **Fotos y Videos** | *(en el dispositivo)* | lo que se adjunta en el equipo: se borra solo a las 24 h |
@@ -1144,6 +1145,7 @@ vacía o no exista**, que es justo cuando el daño se hace.
 | Maduración Mortalidad Desove | 13 `Fototropismo` · 17 `Área` · 18 `Alcalinidad día` |
 | Maduración Tratamientos | 8 `Productos RAS` |
 | Maduración Alimentación | 9 `Fuente del peso` |
+| Maduración Insumos | 7 `Cantidad` |
 | Maduración Movimientos | 9 `Agua destino` · 12 `ID` |
 | Maduración Sala | 20 `RAS` |
 | Maduración Tanques | 12 `Observaciones sanitarias` |

@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "5df15fe3c094";
+const GAS_VERSION = "926cf358bb16";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -32,7 +32,8 @@ const GAS_VERSION = "5df15fe3c094";
 //    nombraba la regla anterior: un chip = una hembra viva, y sólo se reutilizaba el de una muerta.
 //  · "mad-alimentacion" (2026-09-15): conoce la hoja «Maduración Alimentación». Un GAS anterior
 //    la rechazaría («Hoja no permitida») y el envío esperaría en la cola hasta caducar.
-const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion"];
+//  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno).
+const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos"];
 
 const SS_ID = "1Rrpff6bD1pOQFsi2Lsagan3ttjncxJzXoXLPgtHM0Gs";
 
@@ -77,6 +78,8 @@ const ALLOWED = [
   // Zonas de desove y reservorios (2026-10-27): temperatura y O₂ por (zona, tanque), con llave POSICIONAL [0,1,2]
   // (Fecha, Zona, Tanque) al principio; la captura va dentro de la ficha de Salas.
   "Maduración Zonas",
+  // 📦 Insumos de Maduración (2026-12-04): una fila por uso; volver a guardar un turno lo REEMPLAZA por (Fecha · Turno).
+  "Maduración Insumos",
   "BIOMOL",
   "Registro_Supervisión",
   "Registro_Desinfección",
@@ -337,6 +340,7 @@ function doPost(e) {
     // upsert de «Datos Larvicultura» (llave Fecha · Área · Fecha siembra, tope de 30 filas), que fundía dos
     // piscinas de la misma área sembradas el mismo día. Ver su rama más abajo.
     var isBrood = payload.sheetName === "Maduración Broodstock";
+    var isIns   = payload.sheetName === "Maduración Insumos";   // 📦 2026-12-04 · ver su rama, más abajo
     // Columna Trovan ID (0-indexed) por hoja: se fuerza a formato TEXTO ("@") al
     // escribir, así Sheets NO reinterpreta el código como notación científica ni
     // le quita ceros a la izquierda (es un identificador, no un número).
@@ -354,6 +358,7 @@ function doPost(e) {
                 : isMad    ? LIMITS.mad
                 : isMadId  ? LIMITS.mad
                 : isBrood  ? LIMITS.mad
+                : isIns    ? LIMITS.mad
                 : isBiomol ? LIMITS.biomol
                 : isAst    ? LIMITS.ast
                 : isTras   ? LIMITS.tras
@@ -648,6 +653,9 @@ function doPost(e) {
       if (ws.getMaxRows() > 1) ws.getRange(2, 2, ws.getMaxRows() - 1, 1).setNumberFormat("@");
       result = replaceByKeyRows(ws, rows, [0, 1]);
     }
+    // 📦 Insumos de Maduración (2026-12-04, usuario): REEMPLAZO por (Fecha · Turno), con la llave fijada AQUÍ, como Broodstock.
+    // El cliente manda el turno ENTERO: el uso que ya no viene desaparece, y el otro turno y los otros días no se tocan.
+    else if (isIns) result = replaceByKeyRows(ws, rows, [0, 1]);
     // Registro_Desinfección: upsert por clave compuesta Fecha+Módulo+Tipo de
     // Registro+Categoría+Elemento → re-sincronizar no duplica; editar Estado /
     // Observaciones / Fecha Elemento actualiza la misma fila.
@@ -1055,7 +1063,7 @@ var MAD_ESQUEMA_VIGILADO = [
   "Maduración Sala", "Maduración Tanques", "Maduración Lotes",
   "Maduración Ingreso", "Maduración Movimientos", "Maduración Fin de Ciclo",
   "Maduración Tratamientos", "Maduración Mortalidad Desove", "Maduración Alimentación",
-  "Maduración Zonas", "Maduración Broodstock",
+  "Maduración Zonas", "Maduración Broodstock", "Maduración Insumos",
   "Mantenimiento Trabajos", "Mantenimiento Lecturas"
 ];
 function _cabeceraNorm_(v) {
@@ -1106,6 +1114,8 @@ var MAD_ESQUEMA_FIRMA = {
   "Maduración Tratamientos": [[8, "Productos RAS"]],
   // 9 va ANTES del bloque de alimentos, que es la parte del esquema que puede crecer.
   "Maduración Alimentación": [[9, "Fuente del peso"]],
+  // Insumos (2026-12-04): nace con su cerrojo; la 7 es «Cantidad», la columna del dato.
+  "Maduración Insumos": [[7, "Cantidad"]],
   // 2026-09-17 · Movimientos no ha cambiado nunca de columnas, así que esta firma no arregla un desfase:
   // es el CERROJO PREVENTIVO que el comentario de arriba reclama. Estaba en MAD_ESQUEMA_VIGILADO, pero esa
   // guarda compara contra la cabecera de la HOJA y sólo actúa si la hoja ya tiene filas; la firma vale

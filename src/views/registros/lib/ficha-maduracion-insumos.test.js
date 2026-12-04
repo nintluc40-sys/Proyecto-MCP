@@ -1,0 +1,124 @@
+/* MADURACIÓN · INSUMOS · el modelo (2026-12-04, usuario). Catálogo y unidades de su consulta, una fila por uso, la
+   validación y lo que va al Excel. Cifras INVENTADAS. */
+import { describe, it, expect } from 'vitest';
+import {
+  MAD_INS_SHEET, MAD_INS_HEADERS, MAD_INS_CATALOGO, MAD_INS_TURNOS, insProducto, insCantidad, insFechaIso, insId,
+  buildInsRows, buildInsPayload, validarIns, insDesdeHoja, insExcelFilas,
+} from './ficha-maduracion-insumos.schema.js';
+
+const BASE = { fecha: '2026-12-04', turno: 'Matutino', responsable: 'Operario A' };
+
+describe('Insumos · el catálogo del usuario', () => {
+  it('la hoja y sus columnas (el ID el último)', () => {
+    expect(MAD_INS_SHEET).toBe('Maduración Insumos');
+    expect(MAD_INS_HEADERS).toEqual(['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso', 'ID']);
+    expect(MAD_INS_TURNOS).toEqual(['Matutino', 'Nocturno']);
+  });
+  it('28 químicos y 4 utilitarios, en su orden y con sus unidades (consulta del 04-12)', () => {
+    const q = MAD_INS_CATALOGO.filter((c) => c.t === 'Químicos').map((c) => c.p + ' (' + c.u + ')');
+    expect(q).toEqual(['Cloro líquido (mL)', 'Trilon B (g)', 'Argentine (mL)', 'Treflam (mL)', 'Agua dulce (TN)', 'Detergente (g)',
+      'Vitamina C (g)', 'Alcohol (mL)', 'Formol (mL)', 'Cooper (mL)', 'P24 (gal)', 'Carbonato de calcio (g)', 'Thiosulfato de sodio (g)',
+      'Ácido nítrico (mL)', 'Agua purificada (botella)', 'Prokura (shrimp live) (g)', 'Peróxido (mL)', 'Full Calcio (kg)',
+      'Full Magnesio (kg)', 'Full Potasio (kg)', 'Bicarbonato (kg)', 'EM-1 (kg)', 'Bacmil (L)', 'Lactosac (L)', 'Lipofeed (L)',
+      'Complex B (L)', 'Aqua Booster (L)', 'Garligano (L)']);
+    expect(MAD_INS_CATALOGO.filter((c) => c.t === 'Utilitarios').map((c) => c.p + ' (' + c.u + ')'))
+      .toEqual(['Cartones (ud)', 'Fundas (ud)', 'Ligas (kg)', 'Cilindro de oxígeno (ud)']);
+  });
+  it('el producto se reconoce sin mayúsculas ni espacios de más; uno inventado, no', () => {
+    expect(insProducto('  trilon   b ').p).toBe('Trilon B');
+    expect(insProducto('Trilon')).toBeNull();
+  });
+});
+
+describe('Insumos · cantidades y fechas', () => {
+  it('la cantidad: con coma o punto, > 0; vacía = null; texto = NaN', () => {
+    expect(insCantidad('840')).toBe(840);
+    expect(insCantidad('1,5')).toBe(1.5);
+    expect(insCantidad(' 0.25 ')).toBe(0.25);
+    expect(insCantidad('')).toBeNull();
+    expect(insCantidad('abc')).toBeNaN();
+    expect(insCantidad('-3')).toBeNaN();
+    expect(insCantidad('1.000,5')).toBeNaN();
+  });
+  it('la fecha de la hoja, de cualquiera de sus formas', () => {
+    expect(insFechaIso('2026-12-04')).toBe('2026-12-04');
+    expect(insFechaIso('2026-12-04T05:00:00.000Z')).toBe('2026-12-04');
+    expect(insFechaIso('4/12/2026')).toBe('2026-12-04');
+    expect(insFechaIso(new Date(2026, 11, 4))).toBe('2026-12-04');
+    expect(insFechaIso('ayer')).toBe('');
+  });
+});
+
+describe('Insumos · una fila por uso', () => {
+  it('🔴 el caso del usuario: Trilon B dos veces en el mismo turno = DOS filas, cada una con su uso', () => {
+    const rows = buildInsRows({ ...BASE, usos: [
+      { producto: 'Trilon B', cantidad: '840', uso: 'Limpieza tanques de desove' },
+      { producto: 'Cloro líquido', cantidad: '100', uso: '' },
+      { producto: 'Trilon B', cantidad: '360', uso: 'Limpieza del reservorio' },
+    ] });
+    expect(rows).toEqual([
+      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Cloro líquido', 'mL', 100, '', '2026-12-04-M-CLOROLIQUIDO-1'],
+      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Trilon B', 'g', 840, 'Limpieza tanques de desove', '2026-12-04-M-TRILONB-1'],
+      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Trilon B', 'g', 360, 'Limpieza del reservorio', '2026-12-04-M-TRILONB-2'],
+    ]);
+  });
+  it('sólo los productos con cantidad; lo vacío o inválido no escribe fila', () => {
+    const rows = buildInsRows({ ...BASE, turno: 'Nocturno', usos: [
+      { producto: 'Fundas', cantidad: '20' }, { producto: 'Formol', cantidad: '' , uso: 'algo' }, { producto: 'Ligas', cantidad: '0' },
+      { producto: 'Inventado', cantidad: '5' }, null,
+    ] });
+    expect(rows.map((r) => [r[4], r[6], r[8]])).toEqual([['Fundas', 20, '2026-12-04-N-FUNDAS-1']]);
+  });
+  it('el payload va a SU hoja con sus cabeceras', () => {
+    const p = buildInsPayload({ ...BASE, usos: [{ producto: 'Alcohol', cantidad: '50' }] });
+    expect(p.sheetName).toBe('Maduración Insumos');
+    expect(p.headers).toEqual(MAD_INS_HEADERS);
+    expect(p.rows).toHaveLength(1);
+  });
+  it('el ID distingue turno, producto y n.º de uso', () => {
+    expect(insId('2026-12-04', 'Nocturno', 'Ácido nítrico', 2)).toBe('2026-12-04-N-ACIDONITRICO-2');
+    expect(insId('2026-12-04', 'Matutino', 'Prokura (shrimp live)', 1)).toBe('2026-12-04-M-PROKURASHRIMPLIVE-1');
+  });
+});
+
+describe('Insumos · validar', () => {
+  const ok = { ...BASE, usos: [{ producto: 'Trilon B', cantidad: '840' }] };
+  it('lo completo pasa', () => { expect(validarIns(ok).errores).toEqual([]); });
+  it('falta responsable, turno o fecha', () => {
+    expect(validarIns({ ...ok, responsable: ' ' }).errores).toEqual(['Falta el responsable del turno.']);
+    expect(validarIns({ ...ok, turno: 'Tarde' }).errores).toEqual(['Elige el turno (Matutino o Nocturno).']);
+    expect(validarIns({ ...ok, fecha: '2026-02-30' }).errores).toEqual(['Falta la fecha, o no es válida.']);
+  });
+  it('uso sin cantidad, y cantidad que no es número', () => {
+    expect(validarIns({ ...BASE, usos: [{ producto: 'Formol', cantidad: '', uso: 'reservorio' }] }).errores)
+      .toEqual(['Formol (mL): tiene uso pero falta la cantidad.']);
+    expect(validarIns({ ...BASE, usos: [{ producto: 'Formol', cantidad: 'mucho' }] }).errores)
+      .toEqual(['Formol (mL): la cantidad «mucho» no es un número mayor que 0.']);
+    expect(validarIns({ ...BASE, usos: [{ producto: 'Formol', cantidad: '0' }] }).errores).toHaveLength(1);
+  });
+  it('nada que registrar', () => {
+    expect(validarIns({ ...BASE, usos: [] }).errores).toEqual(['No hay ningún insumo con cantidad que registrar.']);
+  });
+});
+
+describe('Insumos · lo guardado y el Excel', () => {
+  const HOJA = [
+    { Fecha: '2026-12-04', Turno: 'Nocturno', Responsable: 'B', Tipo: 'Químicos', Producto: 'Cloro líquido', Unidad: 'mL', Cantidad: 100, Uso: '' },
+    { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: 'A', Tipo: 'Utilitarios', Producto: 'Fundas', Unidad: 'ud', Cantidad: 20, Uso: '' },
+    { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: 'A', Tipo: 'Químicos', Producto: 'Trilon B', Unidad: 'g', Cantidad: 840, Uso: 'Desove' },
+    { Fecha: '2026-12-03', Turno: 'Matutino', Responsable: 'A', Tipo: 'Químicos', Producto: 'Formol', Unidad: 'mL', Cantidad: 5, Uso: '' },
+    { Fecha: '2026-12-05', Turno: 'Matutino', Responsable: 'A', Tipo: 'Químicos', Producto: 'Formol', Unidad: 'mL', Cantidad: '', Uso: '' },
+  ];
+  it('lo de un día y turno vuelve a la ficha', () => {
+    expect(insDesdeHoja(HOJA, '2026-12-04', 'Matutino')).toEqual({ responsable: 'A', usos: [
+      { producto: 'Fundas', cantidad: '20', uso: '' }, { producto: 'Trilon B', cantidad: '840', uso: 'Desove' }] });
+    expect(insDesdeHoja(HOJA, '2026-12-06', 'Matutino')).toBeNull();
+  });
+  it('🔴 el Excel: sólo filas con cantidad, del rango, por fecha · turno · catálogo', () => {
+    const x = insExcelFilas(HOJA, '2026-12-04', '2026-12-05');
+    expect(x.map((f) => f[0] + ' ' + f[1] + ' ' + f[4])).toEqual([
+      '2026-12-04 Matutino Trilon B', '2026-12-04 Matutino Fundas', '2026-12-04 Nocturno Cloro líquido']);
+    expect(x[0]).toEqual(['2026-12-04', 'Matutino', 'A', 'Químicos', 'Trilon B', 'g', 840, 'Desove']);
+    expect(insExcelFilas(HOJA, '', '')).toHaveLength(4);
+  });
+});

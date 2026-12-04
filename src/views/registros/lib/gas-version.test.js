@@ -73,7 +73,7 @@ describe('GAS · el sello de versión no puede quedarse atrás', () => {
     // GAS que no conoce su hoja. 2026-09-16 · «matriz-cuaterna» SUSTITUYE a «matriz-reciclaje»:
     // la MATRIZ se llavea por (Trovan · Piscina · Código genético · Lote), así que el mismo chip
     // admite varios individuos. La capacidad cambia de nombre porque nombra OTRA regla.
-    expect(JSON.parse(r.texto)).toEqual({ ok: true, version: selloDeclarado(), caps: ['matriz-cuaterna', 'mad-alimentacion'] });
+    expect(JSON.parse(r.texto)).toEqual({ ok: true, version: selloDeclarado(), caps: ['matriz-cuaterna', 'mad-alimentacion', 'mad-insumos'] });   // 2026-12-04 · y la hoja de Insumos
     // y la raíz sigue igual: es la que usa la comprobación de conexión de siempre
     expect(ctx.__get({ parameter: {} }).texto).toBe('FichasLarv-OK');
   });
