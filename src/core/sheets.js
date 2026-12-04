@@ -169,6 +169,9 @@ export function detectSheetName(rows, gid, rawTitle) {
      y «Plg (manual)», que no son iguales—. Medido antes de ponerla: por COLUMNAS daba «Hoja1» y por NOMBRE
      «Maduracion», el mismo fallo que tuvieron Fin de Ciclo y Lotes, y se corrige antes de que la hoja exista. */
   if (has((k) => k === 'pl/g')) return 'Maduracion';
+  // 📦 «Maduración Insumos» (2026-12-04): «Turno» y «Producto» juntos, por igualdad exacta, sólo los lleva ella. Sin esto el
+  // camino por COLUMNAS la daba como «Hoja<N>» y el de NOMBRE como «Maduracion» (el fallo de Fin de Ciclo y Lotes).
+  if (has((k) => k === 'turno') && has((k) => k === 'producto')) return 'Maduracion';
   // Maduración Sala es la hoja de AMBIENTE: no lleva machos ni hembras ni nauplios, así
   // que la regla de arriba no la alcanza. Su firma es la columna «RAS».
   // ⚠⚠ POR IGUALDAD EXACTA, nunca por `includes`: como subcadena, «ras» casa una buena

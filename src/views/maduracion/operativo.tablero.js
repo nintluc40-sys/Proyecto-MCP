@@ -789,7 +789,7 @@ export function alertas(M, periodo, F) {
 /** Cómo llama el usuario a cada hoja: el rótulo de su ficha en Registros (el monolito, `FICHA_LABELS`). */
 export const ETIQUETA_HOJA = {
   ingresos: '📥 Ingreso', movimientos: '🔄 Movimientos', desoves: '🥚 Desoves', mortDesove: '📋 Inf. Supervisor',
-  cierres: '🏁 Fin de Ciclo', tratamientos: '🧪 Tratamientos', alimentacion: '🍤 Alimentación', broodstock: '📈 Broodstock',
+  cierres: '🏁 Fin de Ciclo', tratamientos: '🧪 Tratamientos', alimentacion: '🍤 Alimentación', insumos: '📦 Insumos', broodstock: '📈 Broodstock',
   sala: '🏠 Salas', tanques: '🛢️ Tanques', zonas: '🌡️ Zonas (en 🏠 Salas)',
 };
 /** Las hojas DIARIAS y cuántos días pueden pasar sin registro antes de marcarse atrasadas: las lecturas de la Sala y

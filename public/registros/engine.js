@@ -14716,6 +14716,7 @@ function _madInsExcel(filas, nombre){
 function _madInsComoObjeto(r){ const o={}; MAD_INS_HEADERS.forEach(function(h, i){ o[h]=r[i]; }); return o; }
 async function madInsExcelDia(){
   const e=_madInsEst; if(!e) return;
+  if(!_madInsFechaValida(e.fecha)){ toast("Elige una fecha válida arriba para sacar su Excel.","warn",4000); return; }   // auditoría 04-12
   _madInsTomarPantalla();
   for(let i=0;i<MAD_INS_TURNOS.length;i++){
     const t=MAD_INS_TURNOS[i];

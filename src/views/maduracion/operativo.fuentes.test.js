@@ -26,6 +26,7 @@ import { MAD_MORT_HEADERS } from '../registros/lib/ficha-maduracion-mortdesove.s
 import { MAD_FIN_HEADERS } from '../registros/lib/ficha-maduracion-fin-ciclo.schema.js';
 import { MAD_TRAT_HEADERS } from '../registros/lib/ficha-maduracion-tratamientos.schema.js';
 import { MAD_ALIM_HEADERS } from '../registros/lib/ficha-maduracion-alimentacion.schema.js';
+import { MAD_INS_HEADERS } from '../registros/lib/ficha-maduracion-insumos.schema.js';
 import { MAD_BS_HEADERS } from '../registros/lib/ficha-maduracion-broodstock.schema.js';
 import { REPRO_MATRIZ_HEADERS, REPRO_BITACORA_HEADERS, REPRO_TRANSFER_HEADERS } from '../registros/lib/reproductivo.data.js';
 import { construirLibro } from '../registros/lib/mad-libro.js';
@@ -69,7 +70,7 @@ const LOTES_VIEJA = ['Fecha', 'Lote', 'Código genético', 'Piscina Broodstock',
 const CABECERAS = {
   ingresos: [MAD_INGRESO_HEADERS, INGRESO_VIEJA], movimientos: [MAD_MOV_HEADERS], desoves: [MAD_DESOVE_HEADERS, LOTES_VIEJA],
   mortDesove: [MAD_MORT_HEADERS], cierres: [MAD_FIN_HEADERS], tratamientos: [MAD_TRAT_HEADERS], alimentacion: [MAD_ALIM_HEADERS],
-  broodstock: [MAD_BS_HEADERS], sala: [SALA_HEADERS], tanques: [TANQUES_HEADERS], zonas: [ZONAS_HEADERS],
+  broodstock: [MAD_BS_HEADERS], sala: [SALA_HEADERS], tanques: [TANQUES_HEADERS], zonas: [ZONAS_HEADERS], insumos: [MAD_INS_HEADERS],
 };
 /* 2026-10-27 · la ÚNICA firma que puede estar en otra hoja: la de Sala («Temperatura 2:00») está también en Zonas, que
    lleva las mismas lecturas. No la roba porque Zonas va ANTES en MAD_OP_HOJAS y casa por «Zona» (ver abajo). */
@@ -85,9 +86,9 @@ function filaExport(cabeceras, valores, origen = MAD_OP_ORIGEN) {
 }
 
 describe('Maduración · operativo · las firmas reconocen cada hoja', () => {
-  it('las once hojas del registro, una vez cada una, y todas llegan con el origen genérico «Maduracion»', () => {
-    expect(new Set(MAD_OP_HOJAS.map((h) => h.hoja)).size).toBe(11);
-    expect(new Set(MAD_OP_HOJAS.map((h) => h.clave)).size).toBe(11);
+  it('las doce hojas del registro (📦 Insumos, 2026-12-04), una vez cada una, y todas llegan con el origen genérico «Maduracion»', () => {
+    expect(new Set(MAD_OP_HOJAS.map((h) => h.hoja)).size).toBe(12);
+    expect(new Set(MAD_OP_HOJAS.map((h) => h.clave)).size).toBe(12);
     // Si algún día classifyOrigin les diera origen propio, hojaDeFila dejaría de verlas: esto lo avisaría.
     for (const h of MAD_OP_HOJAS) expect(classifyOrigin(h.hoja), h.hoja).toBe(MAD_OP_ORIGEN);
   });
@@ -212,7 +213,7 @@ describe('Maduración · operativo · las fuentes del store', () => {
     ];
     const { fuentes, sinHoja } = fuentesDesdeFilas(store);
     expect(Object.fromEntries(Object.entries(fuentes).map(([k, v]) => [k, v.length]))).toEqual({
-      ingresos: 2, movimientos: 0, desoves: 0, mortDesove: 0, cierres: 0, tratamientos: 0, alimentacion: 0, broodstock: 1, zonas: 0, sala: 1, tanques: 1,
+      ingresos: 2, movimientos: 0, desoves: 0, mortDesove: 0, cierres: 0, tratamientos: 0, alimentacion: 0, broodstock: 1, zonas: 0, sala: 1, tanques: 1, insumos: 0,
     });
     expect(sinHoja).toBe(1);
     expect(fuentes.ingresos[0].Fecha).toBe('2026-08-29');

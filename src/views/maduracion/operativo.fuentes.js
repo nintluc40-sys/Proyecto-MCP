@@ -17,7 +17,7 @@
    Módulo PURO: ni DOM ni red.
 
    Dos cosas que no se ven desde fuera, medidas el 2026-09-19 sobre el export real:
-   1 · Las hojas del operativo (11 en `MAD_OP_HOJAS`; eran diez cuando se midió esto) llegan con el MISMO `_SheetOrigin` («Maduracion»):
+   1 · Las hojas del operativo (12 en `MAD_OP_HOJAS` desde 📦 Insumos, 2026-12-04; eran diez cuando se midió esto) llegan con el MISMO `_SheetOrigin` («Maduracion»):
        `classifyOrigin` sólo da origen propio a las del reproductivo. Aquí se reconoce cada hoja
        por su columna EXCLUSIVA —la «firma», la misma idea que MAD_ESQUEMA_FIRMA en el GAS—, que
        `defval: ''` (core/sheets.js) garantiza en TODAS sus filas aunque la celda esté vacía. No
@@ -43,6 +43,7 @@ import { MAD_MORT_SHEET } from '../registros/lib/ficha-maduracion-mortdesove.sch
 import { MAD_FIN_SHEET } from '../registros/lib/ficha-maduracion-fin-ciclo.schema.js';
 import { MAD_TRAT_SHEET } from '../registros/lib/ficha-maduracion-tratamientos.schema.js';
 import { MAD_ALIM_SHEET } from '../registros/lib/ficha-maduracion-alimentacion.schema.js';
+import { MAD_INS_SHEET } from '../registros/lib/ficha-maduracion-insumos.schema.js';
 import { MAD_BS_SHEET } from '../registros/lib/ficha-maduracion-broodstock.schema.js';
 import { RESUMEN_TEMPS } from '../registros/lib/mad-resumen.js';
 
@@ -70,6 +71,9 @@ export const MAD_OP_HOJAS = [
   { clave: 'cierres', hoja: MAD_FIN_SHEET, firma: 'Metabisulfito (kg)' },
   { clave: 'tratamientos', hoja: MAD_TRAT_SHEET, firma: 'Productos RAS' },
   { clave: 'alimentacion', hoja: MAD_ALIM_SHEET, firma: 'Fuente del peso' },
+  // 📦 Insumos (2026-12-04): «Turno» no lo lleva ninguna otra hoja de Maduración. Sin esta línea, sus filas salían en el aviso
+  // «no casan con ninguna hoja del operativo» del tablero.
+  { clave: 'insumos', hoja: MAD_INS_SHEET, firma: 'Turno' },
   { clave: 'broodstock', hoja: MAD_BS_SHEET, firma: 'Pl/g' },
   { clave: 'zonas', hoja: 'Maduración Zonas', firma: 'Zona' },
   { clave: 'sala', hoja: 'Maduración Sala', firma: RESUMEN_TEMPS[0] },

@@ -62,6 +62,7 @@ import {
 import { MAD_MORT_SHEET, MAD_MORT_HEADERS } from '../views/registros/lib/ficha-maduracion-mortdesove.schema.js';
 import { MAD_ALIM_SHEET, MAD_ALIM_HEADERS } from '../views/registros/lib/ficha-maduracion-alimentacion.schema.js';
 import { MAD_BS_SHEET, MAD_BS_HEADERS } from '../views/registros/lib/ficha-maduracion-broodstock.schema.js';
+import { MAD_INS_SHEET, MAD_INS_HEADERS } from '../views/registros/lib/ficha-maduracion-insumos.schema.js';
 
 /** [nombre real de la pestaña, cabeceras SEGÚN SU MÓDULO] */
 const DECLARADAS = [
@@ -72,6 +73,7 @@ const DECLARADAS = [
   [MAD_MORT_SHEET, MAD_MORT_HEADERS],
   [MAD_ALIM_SHEET, MAD_ALIM_HEADERS],
   [MAD_BS_SHEET, MAD_BS_HEADERS],   // V1 (2026-09-18) · el Control Broodstock
+  [MAD_INS_SHEET, MAD_INS_HEADERS],   // 📦 2026-12-04 · Insumos
 ];
 /* Broodstock no acaba en «ID»: su llave es POSICIONAL (Fecha de corte · Piscina, las dos primeras), no un id. */
 const SIN_ID = [MAD_BS_SHEET];
@@ -87,7 +89,7 @@ const filaDe = (cabeceras) => Object.fromEntries(cabeceras.map((c) => [c, '']));
    reúne aquí no es que falten, sino que su cabecera la DECLARA un módulo (ver la cabecera del archivo). */
 describe('detectSheetName · las hojas de Maduración cuya cabecera declara el código', () => {
   it('el fixture viene de los módulos y no está vacío', () => {
-    expect(DECLARADAS).toHaveLength(7);
+    expect(DECLARADAS).toHaveLength(8);
     for (const [n, cab] of DECLARADAS) {
       expect(cab.length, n + ' sin cabeceras').toBeGreaterThan(0);
       if (SIN_ID.indexOf(n) !== -1) expect(cab.slice(0, 2), n + ' no empieza por su llave').toEqual(['Fecha de corte', 'Piscina']);

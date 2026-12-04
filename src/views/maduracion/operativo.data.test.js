@@ -68,7 +68,7 @@ describe('Maduración · operativo · frescura por hoja', () => {
     expect(fr.tanques).toMatchObject({ hoja: 'Maduración Tanques', filas: 4, ultima: '2026-09-16', dias: 3, futuras: 1 });
     expect(fr.broodstock).toMatchObject({ filas: 1, ultima: '2026-09-12', dias: 7 });
     expect(fr.ingresos).toMatchObject({ filas: 0, ultima: '', dias: '', futuras: 0 });
-    expect(Object.keys(fr)).toHaveLength(11);   // 2026-10-27 · con «Maduración Zonas»
+    expect(Object.keys(fr)).toHaveLength(12);   // 2026-10-27 · con «Maduración Zonas»; 2026-12-04 · y «Maduración Insumos»
   });
 });
 
@@ -330,6 +330,7 @@ const SIN_SONDA = {
   ingresos: 'sus filas alimentan el LIBRO; el filtro actúa después, sobre las posiciones',
   sala: 'la filtra `tarjetasDeSalas(M, F)`, que necesita el modelo entero, no sus filas',
   zonas: 'la enseña su bloque de 🏠 Salas (`zonasDelDia`, `zonasDelPeriodo`), que no admite filtros: las zonas no son salas de animales (tarea 2 de la ronda 9)',
+  insumos: 'el tablero sólo la cuenta (estado de las hojas y calendario); no tiene sala, tanque ni lote (📦 2026-12-04)',
 };
 
 describe('Maduración · operativo · DIMENSIONES es la conducta, no un comentario', () => {

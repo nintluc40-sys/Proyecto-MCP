@@ -9,7 +9,7 @@ import { MAD_INS_HEADERS, MAD_INS_CATALOGO } from './ficha-maduracion-insumos.sc
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['renderMadInsumos', 'madInsGuardar', 'madInsOtroUso', 'madInsQuitarUso', 'madInsTurnoChange', 'madInsExcelDia', 'madInsExcelRango', 'madInsVolverATraer',
+const EXPORTAR = ['renderMadInsumos', 'madInsGuardar', 'madInsOtroUso', 'madInsQuitarUso', 'madInsFechaChange', 'madInsTurnoChange', 'madInsExcelDia', 'madInsExcelRango', 'madInsVolverATraer',
   'MAD_TABS', 'TAB_META', '_madHojaPideGasNuevo', 'MAD_INS_SHEET', '_gasVersionLocal'];
 const H = {};
 const avisos = [];
@@ -218,6 +218,12 @@ describe('📦 Insumos · Excel', () => {
     expect(excels).toHaveLength(1);
     expect(excels[0].nombre).toBe('Insumos_Maduracion_2026-11-30_a_2026-12-08.xlsx');
     expect(excels[0].aoa.slice(1).map((f) => f[0] + ' ' + f[4] + ' ' + f[6])).toEqual(['30/11/2026 Formol 5', '01/12/2026 Ligas 0.5']);
+  });
+  it('con la fecha borrada no intenta el Excel del día (auditoría 04-12)', async () => {
+    const f = q('#mins-fecha'); f.value = ''; H.madInsFechaChange(); await espera();
+    await H.madInsExcelDia();
+    expect(excels).toHaveLength(0);
+    expect(avisos.some((a) => a.msg.indexOf('Elige una fecha válida') !== -1)).toBe(true);
   });
   it('sin nada registrado no sale Excel', async () => {
     await H.madInsExcelDia();

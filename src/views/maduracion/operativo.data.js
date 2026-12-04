@@ -291,6 +291,8 @@ export const DIMENSIONES = {
      🏠 Salas (operativo.zonas.js, tarea 2 de la ronda 9), y no admite ningún filtro: las zonas no son salas de animales
      (su bloque lo dice). */
   zonas: [],
+  // 📦 2026-12-04 · «Maduración Insumos»: lo consumido por turno en toda el área, sin sala, tanque ni lote: ningún filtro.
+  insumos: [],
 };
 
 /** Las opciones de los filtros: las salas visibles con sus tanques FÍSICOS, y los lotes con sus códigos
