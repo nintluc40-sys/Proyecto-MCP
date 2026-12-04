@@ -61,6 +61,13 @@ describe('Score · las evaluaciones del módulo', () => {
     expect(scoreDelModulo([S({ 'Módulo': 'CIO' })], 'M01', '598')).toHaveLength(0);
   });
 
+  it('🔴 un módulo escrito «M» a secas no entra en M01 (con número en un solo lado no se compara por letras; la regla de `sameModule`)', () => {
+    expect(scoreDelModulo([S({ 'Módulo': 'M' })], 'M01', '598')).toHaveLength(0);   // con la regla vieja, 1
+    expect(scoreDelModulo([S({ 'Módulo': 'Módulo' })], 'M01', '598')).toHaveLength(0);
+    expect(scoreDelModulo([S({ 'Módulo': 'M 1' })], 'M01', '598')).toHaveLength(1);
+    expect(scoreDelModulo([S({ 'Módulo': '' })], '', '598')).toHaveLength(0);   // vacío no empareja con vacío
+  });
+
   it('el promedio, con su interpretación; sin Score, null', () => {
     const p = scorePromedio(scoreDelModulo(FILAS, 'M01', '598'));
     expect(p).toEqual({ media: 80, n: 2, interp: 'Calidad mejorable' });

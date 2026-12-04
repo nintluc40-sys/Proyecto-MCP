@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { store } from '../../core/store.js';
 import { classifyOrigin, detectSheetName } from '../../core/sheets.js';
-import { auditoriasDelModulo, resumenAuditoria, crucesConLarvicultura, facturadaDe, esExcepcion } from './auditoria.js';
+import { auditoriasDelModulo, resumenAuditoria, crucesConLarvicultura, facturadaDe, esExcepcion, mismoModulo } from './auditoria.js';
 import { renderAuditoria } from './auditoria.view.js';
 
 const ENG = {};
@@ -124,6 +124,15 @@ describe('Auditoría · qué entra en la de un módulo', () => {
   it('«Módulo 4» y «M04» son el mismo; otras hojas no cuentan', () => {
     const otra = [{ _SheetOrigin: 'Larvicultura', 'Módulo': 'M04', Corrida: '901', Tipo: 'Siembra' }];
     expect(auditoriasDelModulo([...comoHoja(CASOS['sin transferencias, con partidas y una excepción de facturada']), ...otra], 'Módulo 4', '901')[0].filas).toBe(5);
+  });
+
+  it('🔴 una fila con el módulo «M» a secas no entra en la de M04 (con número en un solo lado no se compara por letras)', () => {
+    const conM = comoHoja(aud({ corrida: '902', modulo: 'M', siembras: [SI({ modulo: 'M', tanque: '3' })] }));
+    expect(auditoriasDelModulo(conM, 'M04', '902')).toEqual([]);   // con la regla vieja, una auditoría con su siembra
+    expect(mismoModulo('M', 'M04')).toBe(false);
+    expect(mismoModulo('Módulo 4', 'M04')).toBe(true);
+    expect(mismoModulo('CIO', 'CIO')).toBe(true);
+    expect(mismoModulo('', '')).toBe(false);
   });
 });
 

@@ -25,11 +25,16 @@ export function scoreInterp(total) {
 }
 
 const numDe = (s) => { const m = String(s == null ? '' : s).match(/\d+/); return m ? +m[0] : null; };
-/** «M01» (Supervisor) con «M01» o «Módulo 1» (hoja) por su número; CIO por sus letras (como `sameModule` de module.js). */
+/** «M01» (Supervisor) con «M01» o «Módulo 1» (hoja) por su número; CIO por sus letras (la regla de `sameModule` de
+ *  module.js). Por letras SÓLO si ninguno de los dos tiene número: con un número en un solo lado, una fila escrita «M» a
+ *  secas emparejaba con todos los módulos numerados (la regla común del 07-11, `e20f2b0`, que aquí no se había aplicado;
+ *  diagnóstico del 03-12). Sin letras no empareja. */
 function mismoModulo(a, b) {
   const na = numDe(a), nb = numDe(b);
   if (na !== null && nb !== null) return na === nb;
-  return String(a).replace(/[^a-z]/gi, '').toUpperCase() === String(b).replace(/[^a-z]/gi, '').toUpperCase();
+  if (na !== null || nb !== null) return false;
+  const la = String(a).replace(/[^a-z]/gi, '').toUpperCase(), lb = String(b).replace(/[^a-z]/gi, '').toUpperCase();
+  return !!la && la === lb;
 }
 
 /**

@@ -51,11 +51,16 @@ const iso = (v) => {
   return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
 };
 const numDe = (s) => { const m = txt(s).match(/\d+/); return m ? +m[0] : null; };
-/** «M04» (Supervisor) con «M04» o «Módulo 4» por su número; CIO por sus letras (como `sameModule` de module.js). */
+/** «M04» (Supervisor) con «M04» o «Módulo 4» por su número; CIO por sus letras (la regla de `sameModule` de
+ *  module.js). Por letras SÓLO si ninguno de los dos tiene número: con un número en un solo lado, una fila escrita «M» a
+ *  secas emparejaba con todos los módulos numerados (la regla común del 07-11, `e20f2b0`, que aquí no se había aplicado;
+ *  diagnóstico del 03-12). Sin letras no empareja. */
 export function mismoModulo(a, b) {
   const na = numDe(a), nb = numDe(b);
   if (na !== null && nb !== null) return na === nb;
-  return txt(a).replace(/[^a-z]/gi, '').toUpperCase() === txt(b).replace(/[^a-z]/gi, '').toUpperCase();
+  if (na !== null || nb !== null) return false;
+  const la = txt(a).replace(/[^a-z]/gi, '').toUpperCase(), lb = txt(b).replace(/[^a-z]/gi, '').toUpperCase();
+  return !!la && la === lb;
 }
 
 /** Una fila de la hoja, en el modelo de la ficha (el mismo de `_audActual` del motor). */
