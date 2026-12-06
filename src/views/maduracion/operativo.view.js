@@ -1636,7 +1636,7 @@ function ultimosHTML(u) {
         <td class="r">${f.ultima ? nf(f.dias) + ' d' + (f.atrasada ? ' ⚠' : '') : '—'}</td>
         <td class="r">${nf(f.filas)}${f.futuras ? ` <span class="mop-nota" title="con fecha posterior a hoy">+${nf(f.futuras)} futuras</span>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>
-    <p class="mc-note">⚠ = hoja DIARIA (Salas, Tanques y Zonas) con más de un día sin registro. Las demás registran sucesos: que pasen días sin ellos no es un atraso.</p>
+    <p class="mc-note">⚠ = hoja DIARIA (Salas, Tanques, Zonas e Insumos) con más de un día sin registro. Las demás registran sucesos: que pasen días sin ellos no es un atraso.</p>
   </div>`;
 }
 

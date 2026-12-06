@@ -161,7 +161,7 @@ describe('Maduración · operativo · 📊 Estado actual', () => {
     const nota = card.querySelector('.mc-note').textContent;
     // Las que se marcan con ⚠ son las de ESPERA_DIAS: su nombre, sin el icono ni lo de entre paréntesis.
     const diarias = Object.keys(ESPERA_DIAS).map((k) => ETIQUETA_HOJA[k].replace(/^\S+\s+/, '').replace(/\s*\(.*$/, ''));
-    expect(diarias).toEqual(['Salas', 'Tanques', 'Zonas']);
+    expect(diarias).toEqual(['Salas', 'Tanques', 'Zonas', 'Insumos']);
     for (const d of diarias) expect(nota, d).toContain(d);
   });
 
