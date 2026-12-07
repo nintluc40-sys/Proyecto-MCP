@@ -11,7 +11,7 @@ const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['renderAlgInsumos', 'algInsGuardar', 'algInsAgregarDia', 'algInsQuitarDia', 'algInsTraerCorrida', 'algInsTraerHoja',
   'algInsCargarDeHoja', 'algInsNueva', 'algInsDosisExcel', 'algInsExcelPantalla', 'algInsExcelVariasBtn', 'algInsRevisar',
-  'LAB_TABS', 'TAB_META', '_madHojaPideGasNuevo', 'ALG_INS_SHEET', '_gasVersionLocal', '_loadSyncQueue'];
+  'LAB_TABS', 'TAB_META', '_madHojaPideGasNuevo', 'ALG_INS_SHEET', '_gasVersionLocal', '_loadSyncQueue', 'ALG_INS_TECNICOS'];
 const H = {};
 const avisos = [];
 const envios = [];
@@ -82,7 +82,7 @@ const dia = (i, campo, v) => teclea(q('tr[data-ains-dia="' + i + '"] [data-ains-
 const mod = (m) => teclea(q('[data-ains-mod="' + m + '"]'), true);
 function cabecera(c = '577') {
   teclea(q('#ains-corrida'), c);
-  teclea(q('#ains-tecnico'), 'Técnico de prueba');
+  teclea(q('#ains-tecnico'), 'John Muñoz - Nelson de la Cruz');
   mod('4'); mod('5');
 }
 function dias577() {
@@ -92,7 +92,7 @@ function dias577() {
 /** La 577 como la guardaría la ficha, en filas-objeto de la hoja. */
 function hojaCon(corrida, ajustes = {}) {
   const m = algInsNuevo('2026-11-30');
-  m.corrida = corrida; m.modulos = ['4', '5']; m.tecnico = ajustes.tecnico || 'Otro técnico';
+  m.corrida = corrida; m.modulos = ['4', '5']; m.tecnico = ajustes.tecnico || 'Daniel Panchana - Michael Roca';
   m.dias = [{ prod: '150', veces: '2', tw: '2', tn: '40' }, { prod: '90', veces: '1', tw: '1', tt: '1', fundasTt: '48', tn: '40' }];
   Object.assign(m.real, ajustes.real || {});
   return algInsBuildRows(m).map((r) => Object.fromEntries(ALG_INS_HEADERS.map((h, i) => [h, r[i]])));
@@ -171,11 +171,26 @@ describe('Lab. Algas · 🧪 Insumos · lo calculado, en su sitio', () => {
     H.algInsDosisExcel();
     expect(q('[data-ains-par="cep.vol2"]').value).toBe('1.6');
   });
-  it('un texto con marcas se escribe como texto', async () => {
-    teclea(q('#ains-tecnico'), '<img src=x onerror=alert(1)>');
+  it('Técnico es una lista cerrada con las 6 duplas; se elige y vuelve con el borrador', async () => {
+    expect(q('#ains-tecnico').tagName).toBe('SELECT');
+    const ops = qa('#ains-tecnico option').map((o) => o.value);
+    expect(ops).toEqual([''].concat(H.ALG_INS_TECNICOS));
+    expect(ops).toHaveLength(7);
+    teclea(q('#ains-tecnico'), 'John Muñoz - Nelson de la Cruz');
     H.olvidar(); await montar();
+    expect(q('#ains-tecnico').value).toBe('John Muñoz - Nelson de la Cruz');
+  });
+  it('un técnico que no está en la lista (corrida vieja) se ve marcado, escrito como texto, y guardar pide una dupla', async () => {
+    hoja = hojaCon('577', { tecnico: '<img src=x onerror=alert(1)>' });
+    teclea(q('#ains-corrida'), '577');
+    confirmar = true;
+    await H.algInsTraerCorrida(); await espera();
     expect(q('#ains-tecnico').value).toBe('<img src=x onerror=alert(1)>');
+    expect(qa('#ains-tecnico option').map((o) => o.textContent)[1]).toBe('<img src=x onerror=alert(1)> (no está en la lista)');
     expect(document.querySelector('#fp-insalgas img')).toBe(null);
+    await H.algInsGuardar(); await espera();
+    expect(q('#ains-report').textContent).toContain('no es una de las duplas de la lista');
+    expect(envios).toHaveLength(0);
   });
 });
 
@@ -241,7 +256,7 @@ describe('Lab. Algas · 🧪 Insumos · reabrir, tablero y borrador', () => {
     teclea(q('#ains-corrida'), '577');
     confirmar = true;
     await H.algInsTraerCorrida(); await espera();
-    expect(q('#ains-tecnico').value).toBe('Otro técnico');
+    expect(q('#ains-tecnico').value).toBe('Daniel Panchana - Michael Roca');
     expect(q('[data-ains-mod="4"]').checked).toBe(true);
     expect(q('[data-ains-mod="3"]').checked).toBe(false);
     expect(qa('#ains-dias tr[data-ains-dia]')).toHaveLength(2);

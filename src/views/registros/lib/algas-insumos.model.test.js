@@ -3,7 +3,7 @@
    donde decidió otra cosa (Cepas con llenado, PBR con dos toneladas, matrices enteras, metasilicato sólo Tw), la de su regla. */
 import { describe, it, expect } from 'vitest';
 import {
-  ALG_INS_SHEET, ALG_INS_HEADERS, ALG_INS_PRODUCTOS, ALG_INS_PARAMS, ALG_INS_EXCEL_VARIAS_CAB,
+  ALG_INS_SHEET, ALG_INS_HEADERS, ALG_INS_TECNICOS, algInsTecnicoValido, ALG_INS_PRODUCTOS, ALG_INS_PARAMS, ALG_INS_EXCEL_VARIAS_CAB,
   algInsNum, algInsModulosTxt, algInsNuevo, algInsCalcular, algInsBuildRows, buildAlgInsPayload, algInsValidar,
   algInsDesdeHoja, algInsResumenHoja, algInsExcelVarias, algInsExcelCorrida, algInsEnRango, algInsFechaIso,
 } from './algas-insumos.model.js';
@@ -11,7 +11,7 @@ import {
 /** La corrida 577 tal como la trae el Excel (B27:C31, B49:B53 y el día 5 «1 Tw 1 Tt» con sus 48 fundas sin silicato). */
 function corrida577() {
   const m = algInsNuevo('2026-12-04');
-  m.corrida = '577'; m.modulos = ['5', '4']; m.tecnico = 'Técnico de prueba';
+  m.corrida = '577'; m.modulos = ['5', '4']; m.tecnico = 'John Muñoz - Nelson de la Cruz';
   m.dias = [
     { prod: '150', veces: '2', tw: '2', tn: '40' }, { prod: '120', veces: '2', tw: '2', tn: '40' },
     { prod: '150', veces: '2', tw: '3', tn: '75' }, { prod: '120', veces: '2', tw: '2', tn: '40' },
@@ -156,7 +156,7 @@ describe('Insumos de Algas · reabrir desde la hoja', () => {
     const back = algInsDesdeHoja(hoja, '577');
     expect(back.fecha).toBe('2026-12-04');
     expect(back.modulos).toEqual(['4', '5']);
-    expect(back.tecnico).toBe('Técnico de prueba');
+    expect(back.tecnico).toBe('John Muñoz - Nelson de la Cruz');
     expect(back.dias).toHaveLength(5);
     expect(back.dias[4]).toMatchObject({ prod: '90', veces: '1', fundasTt: '48', tw: '1', tt: '1', tn: '40' });
     expect(back.params['fun.ml4']).toBe('4');
@@ -177,6 +177,17 @@ describe('Insumos de Algas · reabrir desde la hoja', () => {
 });
 
 describe('Insumos de Algas · validar', () => {
+  it('el técnico: una de las 6 duplas de la lista (usuario, 2026-12-07: «Solo la lista»)', () => {
+    expect(ALG_INS_TECNICOS).toHaveLength(6);
+    expect(ALG_INS_TECNICOS[0]).toBe('Juan Murillo - Andy Carló');
+    expect(ALG_INS_TECNICOS[5]).toBe('Rudy Orrala - José Rodriguez');
+    expect(algInsTecnicoValido('  John Muñoz - Nelson de la Cruz ')).toBe(true);
+    expect(algInsTecnicoValido('Nelson')).toBe(false);
+    const m = corrida577(); m.tecnico = 'Nelson';
+    expect(algInsValidar(m).errores).toEqual(['«Nelson» no es una de las duplas de la lista: elige una.']);
+    m.tecnico = '';
+    expect(algInsValidar(m).errores).toEqual(['Falta el técnico: elige la dupla.']);
+  });
   it('todo en orden: sin errores ni avisos', () => {
     expect(algInsValidar(corrida577())).toEqual({ errores: [], avisos: [] });
   });

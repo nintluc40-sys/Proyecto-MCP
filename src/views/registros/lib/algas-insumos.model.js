@@ -33,6 +33,17 @@ const ALG_INS_DIA = [
 ];
 const ALG_INS_VECES_DEF = 2;
 const ALG_INS_DIAS_DEF = 5;
+// Las duplas de técnicos de Lab. Algas (2026-12-07, usuario: «un listado con los nombres de las duplas», «Solo la lista»):
+// el campo Técnico se elige de aquí y guardar exige una de ellas. Una dupla nueva se añade AQUÍ (y en index (8)).
+const ALG_INS_TECNICOS = [
+  "Juan Murillo - Andy Carló",
+  "Nixon Asensio - Eduardo Del Pezo",
+  "Daniel Panchana - Michael Roca",
+  "Victor Bacilio - William del Pezo",
+  "John Muñoz - Nelson de la Cruz",
+  "Rudy Orrala - José Rodriguez",
+];
+function algInsTecnicoValido(v){ return ALG_INS_TECNICOS.indexOf(algInsTxt(v, 60)) !== -1; }
 // Los nutrientes de cada solución (Cepas lleva una sola solución madre; Fundas, cuatro).
 const ALG_INS_CEPAS = ["nitrato","fosfato","metasilicato","edta","cloruroFe","metales","biotina","b12","tiamina"];
 const ALG_INS_SOLES = [["nitrato","fosfato"],["metasilicato"],["sulfatoFe","metales"],["biotina","b12","tiamina"]];
@@ -239,7 +250,8 @@ function algInsValidar(model){
   const m = model || {};
   const errores = [], avisos = [];
   if(algInsTxt(m.corrida, 20) === "") errores.push("Falta el número de corrida.");
-  if(algInsTxt(m.tecnico, 60) === "") errores.push("Falta el técnico.");
+  if(algInsTxt(m.tecnico, 60) === "") errores.push("Falta el técnico: elige la dupla.");
+  else if(!algInsTecnicoValido(m.tecnico)) errores.push("«" + algInsTxt(m.tecnico, 60) + "» no es una de las duplas de la lista: elige una.");
   if(algInsModulosTxt(m.modulos) === "") errores.push("Marca al menos un módulo.");
   if(!algInsFechaValida(m.fecha)) errores.push("Falta la fecha, o no es válida.");
   const dias = Array.isArray(m.dias) ? m.dias : [];
@@ -378,7 +390,7 @@ function algInsExcelCorrida(model){
 }
 // ── fin del modelo de Insumos de Algas ──
 export {
-  ALG_INS_SHEET, ALG_INS_HEADERS, ALG_INS_BLOQUES, ALG_INS_PRODUCTOS, ALG_INS_DIA, ALG_INS_VECES_DEF, ALG_INS_DIAS_DEF, ALG_INS_PARAMS,
+  ALG_INS_SHEET, ALG_INS_HEADERS, ALG_INS_TECNICOS, algInsTecnicoValido, ALG_INS_BLOQUES, ALG_INS_PRODUCTOS, ALG_INS_DIA, ALG_INS_VECES_DEF, ALG_INS_DIAS_DEF, ALG_INS_PARAMS,
   ALG_INS_EXCEL_VARIAS_CAB, algInsNum, algInsFechaValida, algInsFechaIso, algInsModulosTxt, algInsParam, algInsNuevo, algInsDiaVacio,
   algInsDiaCalc, algInsCalcular, algInsBuildRows, buildAlgInsPayload, algInsValidar, algInsDesdeHoja, algInsResumenHoja, algInsEnRango,
   algInsExcelVarias, algInsExcelCorrida, algInsParamsDef, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
