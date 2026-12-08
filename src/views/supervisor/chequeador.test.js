@@ -182,6 +182,12 @@ describe('Chequeador · en la vista del módulo del Supervisor', () => {
     expect(modal.querySelector('#svCheqBody').textContent).toContain('Encuestas de todos sus tanques');
     click(modal.querySelector('[data-cheq-close]'));
     expect(modal.classList.contains('sv-open')).toBe(false);
+    // al reabrir, sin el día escogido antes
+    click(modal.querySelector('#svCheqBody [data-cheq-dia="2026-06-04"]'));
+    expect(modal.querySelector('[data-cheq-fecha]').value).toBe('2026-06-04');
+    click(modal.querySelector('[data-cheq-close]'));
+    click(btn);
+    expect(modal.querySelector('[data-cheq-fecha]').value).toBe('');
   });
   it('sin reservas ni encuestas en el módulo, no hay botón ni modal', () => {
     store.globalData = synth();

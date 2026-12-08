@@ -7233,7 +7233,7 @@ async function camLiberar(id){
 }
 
 /* ── La encuesta ── */
-function camEscogerEncTq(sel){ _camUi.tq = sel.value; _camUi.copiar = {}; renderCamChequeador(); }
+function camEscogerEncTq(sel){ _camUi.tq = sel.value; _camUi.copiar = {}; _camUi.paso = null; renderCamChequeador(); }
 /** La encuesta que se enseña para el tanque: su borrador de hoy, si hay; si no, la ya enviada hoy (para corregirla); si no, vacía. */
 function _camEncInicial(r){
   const b = _camBorrLeer()[_camK(r)];
@@ -7314,7 +7314,124 @@ function _camFirmaCablear(valor){
   svg.addEventListener("pointermove", function(ev){ if(!_camFirmaDibujando) return; ev.preventDefault(); const xy = _camFirmaXY(svg, ev); camFirmaPunto(xy[0], xy[1]); });
   ["pointerup", "pointercancel", "pointerleave"].forEach(function(t){ svg.addEventListener(t, camFirmaTerminar); });
 }
-/** Al teclear: el % aparece o se esconde EN SU SITIO (sin repintar: no se pierde el foco) y se guarda el borrador. */
+/* ── La encuesta por TARJETAS (2026-12-08, usuario: «que al completar un apartado pase como tarjeta al otro»).
+   Decisiones: una tarjeta a la vez (los 5 apartados y una última de resumen + firma + guardar), con barra de avance y un
+   punto por tarjeta; pasa SOLA al completarse (todas las respuestas y el % de cada «Sí») y también con ◀ / ▶; «✔ Todo
+   normal» marca «No» en todo el apartado (la confirmación de microbiología, aparte). Todas las tarjetas están en la página
+   (las demás, ocultas): moverse no repinta, no se pierde nada de lo tecleado y _camLeerForm las lee todas. */
+const _CAM_TARJETA = "border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin:8px 0;background:#fff;box-shadow:0 4px 14px rgba(15,118,110,.08)";
+const CAM_AVANCE_MS = 450, CAM_AVANCE_PCT_MS = 1200;   // la espera antes de pasar sola: tras un toque / tras teclear el %
+let _camAvanceT = null;
+function _camPillaEstilo(o, on){
+  const col = o === "Sí" ? "#dc2626" : o === "No" ? "#16a34a" : "#64748b";
+  return "position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:64px;padding:8px 14px;margin:3px 6px 3px 0;border-radius:999px;border:1.5px solid " + col
+    + ";cursor:pointer;font-weight:700;font-size:13px;user-select:none;" + (on ? "background:" + col + ";color:#fff" : "background:#fff;color:" + col);
+}
+function _camPuntoEstilo(actual, hecho){
+  const bg = actual ? "#0f766e" : hecho ? "#16a34a" : "#e2e8f0", col = actual || hecho ? "#fff" : "#475569";
+  return "width:30px;height:30px;border-radius:50%;border:" + (actual ? "2px solid #134e4a" : "none") + ";background:" + bg + ";color:" + col + ";font-weight:700;font-size:12px;cursor:pointer;padding:0";
+}
+/** ¿El apartado está completo? Todas sus preguntas, el % (0–100) de cada «Sí» y, si la lleva, la confirmación. */
+function _camBloqueCompleto(e, b){
+  const ok = b.items.every(function(it){
+    const r = camTxt(e.r[it.k]);
+    if(b.op.indexOf(r) === -1) return false;
+    return r !== "Sí" || camPct(e.p[it.k]) !== null;
+  });
+  return ok && (!b.confirma || CAM_SN.indexOf(camTxt(e.revisoMicro)) !== -1);
+}
+function _camPrimerIncompleto(e){
+  for(let i = 0; i < CAM_BLOQUES.length; i++) if(!_camBloqueCompleto(e, CAM_BLOQUES[i])) return i;
+  return CAM_BLOQUES.length;
+}
+function _camProgTexto(){
+  const n = CAM_BLOQUES.length, hechos = (_camUi.completo || []).filter(Boolean).length;
+  return (_camUi.paso === n ? "Resumen y firma" : "Apartado " + (_camUi.paso + 1) + " de " + n) + " · " + hechos + "/" + n + " listos";
+}
+function _camProgPct(){ return Math.round((_camUi.completo || []).filter(Boolean).length / CAM_BLOQUES.length * 100); }
+/** Lo que falta en un apartado, en palabras (para «Siguiente ▶» con el apartado a medias). */
+function _camFaltaEn(e, b){
+  for(let j = 0; j < b.items.length; j++){
+    const it = b.items[j], r = camTxt(e.r[it.k]);
+    if(b.op.indexOf(r) === -1) return "Falta responder «" + it.t + "».";
+    if(r === "Sí" && camPct(e.p[it.k]) === null) return "«" + it.t + "»: falta el % (de 0 a 100).";
+  }
+  if(b.confirma && CAM_SN.indexOf(camTxt(e.revisoMicro)) === -1) return "Falta la confirmación: «" + b.confirma.t + "».";
+  return "";
+}
+/** La tarjeta final: el «Sí / contestadas» con su color y, por apartado, lo que salió «Sí» (tocarlo vuelve a esa tarjeta). */
+function _camResumenHTML(e){
+  return '<div style="display:flex;align-items:center;gap:8px;margin:6px 0 8px;font-size:13px">Resultado: ' + _camSemChip(e) + ' ' + _camSemLeyenda() + '</div>'
+    + CAM_BLOQUES.map(function(b, i){
+      const si = b.items.filter(function(it){ return e.r[it.k] === "Sí"; }).map(function(it){ return escapeHtml(it.c) + (e.p[it.k] !== "" ? " " + escapeHtml(e.p[it.k]) + " %" : ""); });
+      const sinRes = b.items.filter(function(it){ return !e.r[it.k]; }).length;
+      const txt = sinRes ? '<span style="color:#b45309">⚠ faltan ' + sinRes + '</span>' : si.length ? '<b style="color:#dc2626">Sí: ' + si.join(" · ") + '</b>' : '<span style="color:#16a34a">Sin novedad</span>';
+      return '<button type="button" data-cam-res="' + i + '" onclick="camEncIr(' + i + ')" style="display:block;width:100%;text-align:left;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;margin:4px 0;font:inherit;font-size:12px;cursor:pointer">'
+        + '<b>' + escapeHtml(b.t) + '</b> — ' + txt + (b.confirma ? ' · Revisé microbiología: <b>' + escapeHtml(e.revisoMicro || "—") + '</b>' : '') + ' <span style="color:#94a3b8">✎</span></button>';
+    }).join("");
+}
+/** Lleva a la tarjeta i (sin repintar: sólo se muestra una y se oculta el resto). */
+function camEncIr(i){
+  const fp = document.getElementById("fp-chequeador");
+  const n = CAM_BLOQUES.length;
+  i = Math.max(0, Math.min(n, Number(i) || 0));
+  if(_camAvanceT){ clearTimeout(_camAvanceT); _camAvanceT = null; }
+  if(!fp || !fp.querySelector('[data-cam-paso="' + i + '"]')) return;
+  const antes = _camUi.paso;
+  _camUi.paso = i;
+  const e = _camLeerForm();
+  _camUi.completo = CAM_BLOQUES.map(function(b){ return _camBloqueCompleto(e, b); });
+  fp.querySelectorAll("[data-cam-paso]").forEach(function(t){ t.hidden = Number(t.getAttribute("data-cam-paso")) !== i; });
+  _camProgPintar();
+  if(i === n){ const r = document.getElementById("cam-enc-resumen"); if(r) r.innerHTML = _camResumenHTML(e); }
+  const t = fp.querySelector('[data-cam-paso="' + i + '"]');
+  if(t && t.animate && antes !== i) t.animate([{ opacity: 0, transform: "translateX(" + (i > antes ? 36 : -36) + "px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+  if(t && t.scrollIntoView && antes !== i){ try{ t.scrollIntoView({ block: "nearest", behavior: "smooth" }); }catch(_){} }
+}
+function _camProgPintar(){
+  const fp = document.getElementById("fp-chequeador");
+  if(!fp) return;
+  const n = CAM_BLOQUES.length;
+  fp.querySelectorAll("[data-cam-dot]").forEach(function(d){
+    const k = Number(d.getAttribute("data-cam-dot")), hecho = k < n && !!(_camUi.completo || [])[k];
+    d.style.cssText = _camPuntoEstilo(k === _camUi.paso, hecho);
+    d.textContent = k === n ? "✍️" : hecho ? "✓" : String(k + 1);
+  });
+  const tx = fp.querySelector("[data-cam-prog-txt]"); if(tx) tx.textContent = _camProgTexto();
+  const ba = fp.querySelector("[data-cam-prog-barra]"); if(ba) ba.style.width = _camProgPct() + "%";
+}
+function camEncAnterior(){ camEncIr((_camUi.paso || 0) - 1); }
+function camEncSiguiente(){
+  const i = _camUi.paso || 0;
+  if(i < CAM_BLOQUES.length){
+    const falta = _camFaltaEn(_camLeerForm(), CAM_BLOQUES[i]);
+    if(falta){ toast("⚠ " + falta, "warn", 5000); return; }
+  }
+  camEncIr(i + 1);
+}
+/** «✔ Todo normal»: «No» en todas las preguntas del apartado (la confirmación de microbiología se contesta aparte). */
+function camEncTodoNormal(i){
+  const fp = document.getElementById("fp-chequeador"), b = CAM_BLOQUES[i];
+  if(!fp || !b) return;
+  b.items.forEach(function(it){
+    const r = fp.querySelector('input[name="cam-r-' + it.k + '"][value="No"]');
+    if(r) r.checked = true;
+    const c = fp.querySelector('[data-cam-pctbox="' + it.k + '"]'); if(c) c.hidden = true;
+    const pc = fp.querySelector('[data-cam-pct="' + it.k + '"]'); if(pc) pc.value = "";
+    _camPillas("cam-r-" + it.k);
+  });
+  camEncCambio(null);
+  const falta = _camFaltaEn(_camLeerForm(), b);
+  if(falta){ toast("⚠ " + falta, "warn", 5000); return; }
+  if(!_camAvanceT) _camAvanceT = setTimeout(function(){ _camAvanceT = null; if(_camUi.paso === i) camEncIr(i + 1); }, CAM_AVANCE_MS);
+}
+function _camPillas(nombre){
+  const fp = document.getElementById("fp-chequeador");
+  if(!fp) return;
+  fp.querySelectorAll('input[name="' + nombre + '"]').forEach(function(r){ const l = r.closest ? r.closest("label") : null; if(l) l.style.cssText = _camPillaEstilo(r.value, r.checked); });
+}
+/** Al teclear o tocar: el % aparece o se esconde EN SU SITIO (sin repintar: no se pierde el foco), se guarda el borrador y,
+ *  si el apartado en pantalla ACABA de completarse, pasa solo a la siguiente tarjeta (tras un instante; más si se teclea). */
 function camEncCambio(el){
   const r = _camMiasVivas().filter(function(x){ return _camK(x) === _camUi.tq; })[0];
   if(!r) return;
@@ -7322,8 +7439,20 @@ function camEncCambio(el){
     const k = el.name.slice(6);
     const caja = document.querySelector('[data-cam-pctbox="' + k + '"]');
     if(caja) caja.hidden = el.value !== "Sí";
+    _camPillas(el.name);
   }
-  _camBorrPoner(_camK(r), _camLeerForm());
+  const e = _camLeerForm();
+  _camBorrPoner(_camK(r), e);
+  const antes = (_camUi.completo || []).slice();
+  _camUi.completo = CAM_BLOQUES.map(function(b){ return _camBloqueCompleto(e, b); });
+  _camProgPintar();
+  const i = _camUi.paso, pendiente = !!_camAvanceT;
+  if(_camAvanceT){ clearTimeout(_camAvanceT); _camAvanceT = null; }
+  if(typeof i !== "number" || i >= CAM_BLOQUES.length || !_camUi.completo[i]) return;
+  if(antes[i] && !pendiente) return;                                                       // ya estaba completo: no salta al corregir
+  if(el && el.getAttribute && el.getAttribute("data-cam-obs")) return;                     // escribir la observación no hace avanzar
+  _camAvanceT = setTimeout(function(){ _camAvanceT = null; if(_camUi.paso === i && (_camUi.completo || [])[i]) camEncIr(i + 1); },
+    el && el.getAttribute && el.getAttribute("data-cam-pct") ? CAM_AVANCE_PCT_MS : CAM_AVANCE_MS);
 }
 function camCopiarMarca(cb){ const k = cb.getAttribute("data-cam-copiar"); if(cb.checked) _camUi.copiar[k] = 1; else delete _camUi.copiar[k]; }
 async function camEnviarEncuesta(){
@@ -7332,7 +7461,12 @@ async function camEnviarEncuesta(){
   if(!r){ toast("Escoge el tanque", "warn"); return; }
   const e = _camLeerForm();
   const err = camValidarEncuesta(e);
-  if(err.length){ toast("⚠ " + err[0] + (err.length > 1 ? " (y " + (err.length - 1) + " más)" : ""), "warn", 7000); return; }
+  if(err.length){
+    toast("⚠ " + err[0] + (err.length > 1 ? " (y " + (err.length - 1) + " más)" : ""), "warn", 7000);
+    const k = _camPrimerIncompleto(e);
+    if(k < CAM_BLOQUES.length) camEncIr(k);
+    return;
+  }
   const destinos = [r].concat(vivas.filter(function(x){ return _camUi.copiar[_camK(x)] && _camK(x) !== _camK(r); }));
   const yaHoy = destinos.filter(function(x){ return _camEncHoy(x); });
   if(yaHoy.length && !confirm("Hoy ya hay encuesta de " + yaHoy.map(function(x){ return x.modulo + " " + camTqLbl(x.tanque); }).join(", ") + ". Guardar la REEMPLAZA. ¿Seguir?")) return;
@@ -7353,6 +7487,7 @@ async function camEnviarEncuesta(){
       id: camEncId(fecha, x.modulo, x.corrida, x.tanque), e: JSON.parse(JSON.stringify(e)) });
   });
   _camUi.copiar = {};
+  _camUi.paso = null;
   _camTrasEscribir();
 }
 
@@ -7542,34 +7677,64 @@ function renderCamChequeador(){
     const r = vivas.filter(function(x){ return _camK(x) === _camUi.tq; })[0];
     const ini = _camEncInicial(r), e = ini.e;
     const radios = function(nombre, op, val){
-      return op.map(function(o){ return '<label style="margin-right:10px;white-space:nowrap"><input type="radio" name="' + nombre + '" value="' + v(o) + '"' + (val === o ? ' checked' : '') + ' onchange="camEncCambio(this)"> ' + v(o) + '</label>'; }).join("");
+      return '<span style="display:flex;flex-wrap:wrap">' + op.map(function(o){
+        return '<label data-cam-pill style="' + _camPillaEstilo(o, val === o) + '"><input type="radio" name="' + nombre + '" value="' + v(o) + '"' + (val === o ? ' checked' : '') + ' onchange="camEncCambio(this)" style="position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none">' + v(o) + '</label>';
+      }).join("") + '</span>';
     };
+    const nB = CAM_BLOQUES.length;
+    _camUi.completo = CAM_BLOQUES.map(function(b){ return _camBloqueCompleto(e, b); });
+    // la tarjeta de partida (la primera a medias) se recalcula al cambiar de tanque o cuando llega de la hoja la de hoy
+    const firmaPaso = _camUi.tq + "|" + (ini.de === "hoja" ? "hoja " + ini.hora : "aquí");
+    if(typeof _camUi.paso !== "number" || _camUi.paso < 0 || _camUi.paso > nB || _camUi.pasoDe !== firmaPaso){ _camUi.paso = _camPrimerIncompleto(e); _camUi.pasoDe = firmaPaso; }
+    const paso = _camUi.paso;
+    const bEst = ' type="button" style="padding:9px 16px;font-size:13px"';
+    const bAnterior = '<button class="btn"' + bEst + ' onclick="camEncAnterior()">◀ Anterior</button>';
     cajaEnc += '<div class="meta"><div class="mf"><label>Tanque</label><select onchange="camEscogerEncTq(this)">'
       + vivas.map(function(x){ return '<option value="' + v(_camK(x)) + '"' + (_camK(x) === _camUi.tq ? ' selected' : '') + '>' + v(x.modulo) + ' · ' + camTqLbl(x.tanque) + ' (C' + v(x.corrida) + ')</option>'; }).join("")
       + '</select></div><div class="mf"><label>Fecha y hora</label><input value="Las pone el servidor al guardar" disabled></div></div>'
       + (ini.de === "hoja" ? '<div style="font-size:12px;color:#0e7490;margin:4px 0">Ya la llenaste hoy a las ' + v(ini.hora) + ': guardar otra vez la reemplaza.</div>'
         : ini.de === "borrador" ? '<div style="font-size:12px;color:#b45309;margin:4px 0">Borrador sin enviar en este dispositivo.</div>' : '')
-      + CAM_BLOQUES.map(function(b){
-        return '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:8px 0"><div style="font-weight:700">' + v(b.t) + '</div>'
-          + '<div style="font-size:11px;color:#64748b;margin-bottom:4px">' + v(b.q) + '</div>'
+      // el avance: una barra y un punto por tarjeta (los apartados y la de firmar); tocar un punto lleva a esa tarjeta
+      + '<div data-cam-prog style="margin:10px 0 8px">'
+      + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+      + CAM_BLOQUES.map(function(b, i){ return '<button type="button" data-cam-dot="' + i + '" onclick="camEncIr(' + i + ')" title="' + v(b.t) + '" style="' + _camPuntoEstilo(i === paso, _camUi.completo[i]) + '">' + (_camUi.completo[i] ? '✓' : (i + 1)) + '</button>'; }).join("")
+      + '<button type="button" data-cam-dot="' + nB + '" onclick="camEncIr(' + nB + ')" title="Resumen y firma" style="' + _camPuntoEstilo(paso === nB, false) + '">✍️</button>'
+      + '<span data-cam-prog-txt style="font-size:12px;color:#475569;margin-left:4px">' + v(_camProgTexto()) + '</span></div>'
+      + '<div style="height:6px;background:#e2e8f0;border-radius:99px;margin-top:6px;overflow:hidden"><div data-cam-prog-barra style="height:100%;background:#0f766e;border-radius:99px;transition:width .3s;width:' + _camProgPct() + '%"></div></div>'
+      + '</div>'
+      + CAM_BLOQUES.map(function(b, i){
+        return '<div data-cam-paso="' + i + '"' + (i === paso ? '' : ' hidden') + ' style="' + _CAM_TARJETA + '">'
+          + '<div style="font-size:11px;color:#64748b">Apartado ' + (i + 1) + ' de ' + nB + '</div>'
+          + '<div style="font-weight:800;font-size:16px;color:#0f766e">' + v(b.t) + '</div>'
+          + '<div style="font-size:12px;color:#64748b;margin-bottom:6px">' + v(b.q) + '</div>'
           + b.items.map(function(it){
-            return '<div style="margin:6px 0"><div style="font-size:12px">' + v(it.t) + '</div>' + radios("cam-r-" + it.k, b.op, e.r[it.k])
-              + '<span data-cam-pctbox="' + it.k + '"' + (e.r[it.k] === "Sí" ? '' : ' hidden') + '> <input data-cam-pct="' + it.k + '" inputmode="decimal" maxlength="5" style="width:64px" placeholder="%" value="' + v(e.p[it.k]) + '" oninput="camEncCambio(this)"> %</span></div>';
+            return '<div style="padding:8px 0;border-top:1px solid #f1f5f9"><div style="font-size:13px;margin-bottom:2px">' + v(it.t) + '</div>' + radios("cam-r-" + it.k, b.op, e.r[it.k])
+              + '<span data-cam-pctbox="' + it.k + '"' + (e.r[it.k] === "Sí" ? '' : ' hidden') + '><span style="font-size:12px;color:#b91c1c">¿Qué %? </span><input data-cam-pct="' + it.k + '" inputmode="decimal" maxlength="5" style="width:72px" placeholder="%" value="' + v(e.p[it.k]) + '" oninput="camEncCambio(this)"> %</span></div>';
           }).join("")
-          + (b.confirma ? '<div style="margin:6px 0;padding:6px;background:#fefce8;border-radius:6px"><div style="font-size:12px"><b>Confirmación (obligatoria):</b> ' + v(b.confirma.t) + '</div>' + radios("cam-r-" + b.confirma.k, CAM_SN, e.revisoMicro) + '</div>' : '')
-          + '<input data-cam-obs="' + b.b + '" maxlength="' + CAM_OBS_MAX + '" placeholder="Observación (opcional)" style="width:100%" value="' + v(e.obs[b.b]) + '" oninput="camEncCambio(this)"></div>';
+          + (b.confirma ? '<div style="margin:6px 0;padding:8px;background:#fefce8;border-radius:8px"><div style="font-size:12px"><b>Confirmación (obligatoria):</b> ' + v(b.confirma.t) + '</div>' + radios("cam-r-" + b.confirma.k, CAM_SN, e.revisoMicro) + '</div>' : '')
+          + '<input data-cam-obs="' + b.b + '" maxlength="' + CAM_OBS_MAX + '" placeholder="Observación (opcional)" style="width:100%;margin-top:6px" value="' + v(e.obs[b.b]) + '" oninput="camEncCambio(this)">'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:12px">'
+          + (i > 0 ? bAnterior : '<span></span>')
+          + '<button class="btn bs"' + bEst + ' onclick="camEncTodoNormal(' + i + ')">✔ Todo normal</button>'
+          + '<button class="btn bp"' + bEst + ' onclick="camEncSiguiente()">Siguiente ▶</button>'
+          + '</div></div>';
       }).join("");
-    cajaEnc += '<div style="border:1.5px solid #0f766e;border-radius:8px;padding:8px 10px;margin:10px 0"><div style="font-weight:700">✍️ Firma del chequeador (obligatoria)</div>'
+    const otros = vivas.filter(function(x){ return _camK(x) !== _camUi.tq; });
+    cajaEnc += '<div data-cam-paso="' + nB + '"' + (paso === nB ? '' : ' hidden') + ' style="' + _CAM_TARJETA + '">'
+      + '<div style="font-weight:800;font-size:16px;color:#0f766e">Resumen y firma</div>'
+      + '<div id="cam-enc-resumen">' + (paso === nB ? _camResumenHTML(e) : '') + '</div>'
+      + '<div style="border:1.5px solid #0f766e;border-radius:8px;padding:8px 10px;margin:10px 0"><div style="font-weight:700">✍️ Firma del chequeador (obligatoria)</div>'
       + '<div style="font-size:11px;color:#64748b;margin-bottom:4px">Firma con el dedo dentro del recuadro. La misma firma va con los tanques a los que copies la encuesta.</div>'
       + '<div style="position:relative;max-width:420px"><svg id="cam-firma" viewBox="0 0 ' + CAM_FIRMA_W + ' ' + CAM_FIRMA_H + '" style="width:100%;aspect-ratio:' + CAM_FIRMA_W + '/' + CAM_FIRMA_H + ';background:#fff;border:1.5px dashed #94a3b8;border-radius:8px;touch-action:none;display:block;cursor:crosshair" role="img" aria-label="Recuadro de firma"></svg>'
       + '<div id="cam-firma-vacia" style="position:absolute;left:0;right:0;top:40%;text-align:center;color:#cbd5e1;font-size:13px;pointer-events:none">Firma aquí</div></div>'
       + '<input type="hidden" id="cam-firma-val" value="' + v(camFirmaTrazos(e.firma) ? e.firma : '') + '">'
-      + '<button class="btn" type="button" style="margin-top:6px" onclick="camFirmaBorrar()">🧽 Borrar firma</button></div>';
-    const otros = vivas.filter(function(x){ return _camK(x) !== _camUi.tq; });
-    cajaEnc += (otros.length ? '<div style="font-size:12px;margin:6px 0"><b>📋 Copiar las mismas respuestas a:</b> ' + otros.map(function(x){
+      + '<button class="btn" type="button" style="margin-top:6px" onclick="camFirmaBorrar()">🧽 Borrar firma</button></div>'
+      + (otros.length ? '<div style="font-size:12px;margin:6px 0"><b>📋 Copiar las mismas respuestas a:</b> ' + otros.map(function(x){
         return '<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" data-cam-copiar="' + v(_camK(x)) + '" onchange="camCopiarMarca(this)"' + (_camUi.copiar[_camK(x)] ? ' checked' : '') + '> ' + v(x.modulo) + ' ' + camTqLbl(x.tanque) + '</label>';
       }).join("") + '</div>' : '')
-      + '<button class="btn bp" type="button" onclick="camEnviarEncuesta()"' + dis + '>☁️ Guardar encuesta</button>';
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:10px">' + bAnterior
+      + '<button class="btn bp" type="button" onclick="camEnviarEncuesta()"' + dis + ' style="padding:9px 16px;font-size:13px">☁️ Guardar encuesta</button></div>'
+      + '</div>';
   }
   fp.innerHTML = _mntCaja("🦐 Chequeador", CAM_SHEET_ENC, cab + cajaMias + cajaEscoger + cajaEnc)
     + '<div class="ov" id="cam-ov" role="dialog" aria-modal="true" onclick="camCerrarSeguimiento(event)"><div class="modal" style="max-width:min(1100px,96vw);width:96vw">'

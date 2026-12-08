@@ -17,7 +17,7 @@ const EXPORTAR = ['CAM_MOD', 'CAM_TABS', 'TAB_META', 'PINS', 'CAM_ENC_HEADERS', 
   'buildGrid', 'pickMod', 'goBack', 'selTab', 'isValidMod', 'isStdMod', 'mLabel', 'updateDots', '_pendientesDelModulo', 'today',
   'renderCamChequeador', 'camEntrar', 'camSalir', 'camNombreCambio', 'camActualizar', 'CAM_CACHE_KEY', 'CAM_LARV_COLS', 'camFirmaEmpezar', 'camFirmaPunto', 'camFirmaTerminar', 'camFirmaBorrar', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
   'camSoltar', 'camLiberar', 'camSoltarEl', 'camLiberarEl', 'camEscogerEncTq', 'camEncCambio', 'camCopiarMarca', 'camEnviarEncuesta', 'camAbrirSeguimiento',
-  'camCerrarSeguimiento', 'camSegFecha', 'camSegHoy', 'camSegTodo', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
+  'camCerrarSeguimiento', 'camEncIr', 'camEncSiguiente', 'camEncAnterior', 'camEncTodoNormal', 'CAM_BLOQUES', 'camSegFecha', 'camSegHoy', 'camSegTodo', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
 const H = {};
 
 beforeAll(async () => {
@@ -552,5 +552,143 @@ describe('_madHojaFresca · las columnas (ronda 6)', () => {
     expect(urls[0]).toContain('p=rows&sheet=Datos%20Larvicultura%20-%20M03');
     expect(urls[0]).toContain('&cols=Fecha%2CTanque');
     expect(urls[1]).not.toContain('&cols=');
+  });
+});
+
+/* 🃏 La encuesta por TARJETAS (2026-12-08, usuario): una a la vez, pasa sola al completarse, ◀ / ▶, «✔ Todo normal» y
+   una última de resumen + firma + guardar. */
+describe('Camaronera · la encuesta por tarjetas', () => {
+  beforeEach(() => { hojas['Camaronera Reservas'] = [res(1, 'Laura Conde')]; });
+  const espera = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  const visible = () => [...fp().querySelectorAll('[data-cam-paso]')].filter((t) => !t.hidden).map((t) => Number(t.getAttribute('data-cam-paso')));
+  const tarjeta = (i) => fp().querySelector(`[data-cam-paso="${i}"]`);
+  const boton = (i, txt) => [...tarjeta(i).querySelectorAll('button')].find((b) => b.textContent.includes(txt));
+  const progTxt = () => fp().querySelector('[data-cam-prog-txt]').textContent;
+  const bloque = (i) => H.CAM_BLOQUES[i].items.map((it) => it.k);
+
+  it('🔴 abre en la primera tarjeta: las demás ocultas, un punto por tarjeta y el avance en 0', async () => {
+    await entrar();
+    expect(visible()).toEqual([0]);
+    expect(fp().querySelectorAll('[data-cam-paso]').length).toBe(H.CAM_BLOQUES.length + 1);
+    expect(fp().querySelectorAll('[data-cam-dot]').length).toBe(H.CAM_BLOQUES.length + 1);
+    expect(progTxt()).toBe('Apartado 1 de 5 · 0/5 listos');
+    expect(fp().querySelector('[data-cam-prog-barra]').style.width).toBe('0%');
+    expect(tarjeta(0).textContent).toContain('1. Estrés');
+    expect(boton(0, 'Anterior')).toBeUndefined();
+  });
+  it('🔴 al completar el apartado pasa SOLA a la siguiente (tras un instante); el punto queda con ✓ y la barra avanza', async () => {
+    await entrar();
+    bloque(0).forEach((k) => marcar(k, 'No'));
+    expect(visible()).toEqual([0]);                                   // no al instante
+    await espera(500);
+    expect(visible()).toEqual([1]);
+    expect(fp().querySelector('[data-cam-dot="0"]').textContent).toBe('✓');
+    expect(progTxt()).toBe('Apartado 2 de 5 · 1/5 listos');
+    expect(fp().querySelector('[data-cam-prog-barra]').style.width).toBe('20%');
+  });
+  it('🔴 con un «Sí» espera al %; al teclearlo pasa (con más margen, para no cortar el número)', async () => {
+    await entrar();
+    marcar(bloque(0)[0], 'Sí'); marcar(bloque(0)[1], 'No');
+    await espera(500);
+    expect(visible()).toEqual([0]);
+    const pc = fp().querySelector(`[data-cam-pct="${bloque(0)[0]}"]`);
+    pc.value = '1'; H.camEncCambio(pc);
+    await espera(600);
+    pc.value = '15'; H.camEncCambio(pc);                              // sigue tecleando: el plazo vuelve a empezar
+    await espera(700);
+    expect(visible()).toEqual([0]);
+    await espera(700);
+    expect(visible()).toEqual([1]);
+  });
+  it('🔴 «Siguiente ▶» con el apartado a medias dice qué falta y no pasa; ◀ vuelve; corregir uno completo NO hace saltar', async () => {
+    await entrar();
+    marcar(bloque(0)[0], 'No');
+    expect(boton(0, 'Siguiente').getAttribute('onclick')).toBe('camEncSiguiente()');
+    H.camEncSiguiente();
+    expect(visible()).toEqual([0]);
+    expect(H.avisos.pop()).toContain('Falta responder «' + H.CAM_BLOQUES[0].items[1].t);
+    marcar(bloque(0)[1], 'No'); await espera(500);
+    expect(visible()).toEqual([1]);
+    expect(boton(1, 'Anterior').getAttribute('onclick')).toBe('camEncAnterior()');
+    H.camEncAnterior();
+    expect(visible()).toEqual([0]);
+    marcar(bloque(0)[1], 'No'); await espera(500);
+    expect(visible()).toEqual([0]);
+  });
+  it('🔴 «✔ Todo normal» marca «No» en todo el apartado y pasa; en el 2 la confirmación de microbiología se pide aparte', async () => {
+    await entrar();
+    expect(boton(0, 'Todo normal').getAttribute('onclick')).toBe('camEncTodoNormal(0)');
+    H.camEncTodoNormal(0);
+    expect(bloque(0).every((k) => fp().querySelector(`input[name="cam-r-${k}"][value="No"]`).checked)).toBe(true);
+    await espera(500);
+    expect(visible()).toEqual([1]);
+    H.camEncTodoNormal(1);
+    expect(H.avisos.pop()).toContain('Falta la confirmación');
+    await espera(500);
+    expect(visible()).toEqual([1]);
+    marcar('revisoMicro', 'Sí'); await espera(500);
+    expect(visible()).toEqual([2]);
+  });
+  it('🔴 «✔ Todo normal» en una tarjeta ya completa (al volver a ella) también pasa a la siguiente', async () => {
+    await entrar();
+    bloque(0).forEach((k) => marcar(k, 'No')); await espera(500);
+    H.camEncAnterior();
+    expect(visible()).toEqual([0]);
+    H.camEncTodoNormal(0); await espera(500);
+    expect(visible()).toEqual([1]);
+  });
+  it('🔴 las respuestas son botones grandes: el marcado se pinta de su color (Sí rojo, No verde)', async () => {
+    await entrar();
+    const r = marcar(bloque(0)[0], 'Sí');
+    expect(r.closest('label').style.background).toBe('#dc2626');
+    const n = fp().querySelector(`input[name="cam-r-${bloque(0)[0]}"][value="No"]`);
+    expect(n.closest('label').style.background).toBe('#fff');
+    marcar(bloque(0)[0], 'No');
+    expect(n.closest('label').style.background).toBe('#16a34a');
+    expect(r.closest('label').style.background).toBe('#fff');
+  });
+  it('🔴 la última: el resumen con el «Sí/contestadas» y lo que salió «Sí»; tocar un apartado vuelve a su tarjeta', async () => {
+    await entrar();
+    todoNo(false); marcar('nado', 'Sí');
+    const pc = fp().querySelector('[data-cam-pct="nado"]'); pc.value = '30'; H.camEncCambio(pc);
+    H.camEncIr(5);
+    const res = fp().querySelector('#cam-enc-resumen');
+    expect(res.querySelector('[data-cam-sem]').textContent).toBe('1/12');
+    expect(res.textContent).toContain('Sí: Nado errático 30 %');
+    expect(res.textContent).toContain('Sin novedad');
+    expect(tarjeta(5).querySelector('#cam-firma')).not.toBeNull();
+    expect(boton(5, 'Guardar encuesta')).toBeTruthy();
+    expect(res.querySelector('[data-cam-res="3"]').getAttribute('onclick')).toBe('camEncIr(3)');
+    H.camEncIr(3);
+    expect(visible()).toEqual([3]);
+  });
+  it('🔴 con un borrador a medias abre en la primera tarjeta incompleta; con la de hoy ya guardada, en la última', async () => {
+    await entrar();
+    bloque(0).forEach((k) => marcar(k, 'No'));
+    bloque(1).forEach((k) => marcar(k, 'No')); marcar('revisoMicro', 'No');
+    await entrar();
+    expect(visible()).toEqual([2]);
+    globalThis.localStorage.removeItem(H.CAM_BORR_KEY);
+    hojas['Camaronera Encuestas'] = [encHoja(1, HOY())];
+    await entrar();
+    expect(visible()).toEqual([5]);
+  });
+  it('🔴 guardar con un apartado a medias lleva a esa tarjeta', async () => {
+    await entrar();
+    todoNo();
+    const r = fp().querySelector(`input[name="cam-r-${bloque(3)[1]}"]:checked`); r.checked = false; H.camEncCambio(r);
+    H.camEncIr(5);
+    await H.camEnviarEncuesta();
+    expect(visible()).toEqual([3]);
+    expect(envios.length).toBe(0);
+  });
+  it('escribir la observación no hace saltar de tarjeta', async () => {
+    await entrar();
+    marcar(bloque(0)[0], 'No');
+    const o = fp().querySelector('[data-cam-obs="estres"]');
+    marcar(bloque(0)[1], 'No');
+    o.value = 'nota'; H.camEncCambio(o);
+    await espera(600);
+    expect(visible()).toEqual([0]);
   });
 });
