@@ -56,6 +56,7 @@ import {
 } from '../microbiologia/data.js';
 import { petriSVG } from '../microbiologia/petri.js';
 import { mareasModalHTML, cablearMareas } from './mareas.js';
+import { chequeadorParaModulo, chequeadorModalHTML, cablearChequeador } from './chequeador.js';   // 🦐 2026-12-08
 import { climaPastillaHTML, climaModalHTML, cablearClima } from '../clima/clima.js';
 import {
   isCalAguaRow, calCtx, calMeasured, loadCalRanges, CAL_PARAMS, CAL_SEV,
@@ -1267,6 +1268,8 @@ export function renderModule(ctx, mod) {
   const micPatRows = micEmRows.length ? microRows.filter((r) => !micIsEM(r)) : microRows;
   // Calidad de Agua (hoja "Calidad de Agua") de la misma corrida + módulo → modal Tabla/Matriz/Tendencias.
   const calAguaRows = calAguaForModule(mod, corrida);
+  // 🦐 Chequeador (2026-12-08, usuario): los tanques que los chequeadores escogieron en este módulo y sus encuestas diarias.
+  const cheq = chequeadorParaModulo(mod, corrida);
   // Mapa tanque → lote (desde Larvicultura) para el tooltip del E.D.T.
   // SIN prototipo: se indexa por nombre de tanque, que sale de la hoja. Con un objeto literal
   // un tanque llamado "constructor" o "toString" resolvería al miembro HEREDADO de
@@ -1351,6 +1354,7 @@ export function renderModule(ctx, mod) {
     ${microRows.length ? `<button class="sv-action-btn" data-micro-open>🧫 Microbiología (${microRows.length})</button>` : ''}
     ${calAguaRows.length ? `<button class="sv-action-btn" data-cw-open>💧 Calidad de Agua (${calAguaRows.length})</button>` : ''}
     ${desinf ? `<button class="sv-action-btn" data-desinf-open>🧴 Desinfección${desinf.cumplimiento !== null ? ` (${desinf.cumplimiento}%)` : ''}</button>` : ''}
+    ${cheq.nTanques ? `<button class="sv-action-btn" data-cheq-open title="Seguimiento de los tanques escogidos por los chequeadores (hojas Camaronera)">🦐 Chequeador (${cheq.nTanques})</button>` : ''}
     <button class="sv-action-btn" data-mareas-open>🌊 Mareas</button>
     ${climaPastillaHTML({ clase: 'sv-action-btn' })}
     <button class="sv-action-btn" data-modday-open>📅 Resumen del día</button>
@@ -1561,6 +1565,8 @@ export function renderModule(ctx, mod) {
   h += mareasModalHTML();
   // 🌦 Clima (2026-10-27): su modal, también de SITIO; la pastilla va junto a 🌊 Mareas. Vacío sin hojas de clima.
   h += climaModalHTML();
+  // 🦐 Chequeador (2026-12-08): su modal, en views/supervisor/chequeador.js; vacío si nadie escogió tanques aquí.
+  if (cheq.nTanques) h += chequeadorModalHTML(mod);
 
   // #5 · Modal de gráfico por métrica (SV/Población = tendencia · OD/Temp = perfil 12 tomas)
   h += `<div class="sv-modal" id="svModMetricModal" data-modmetricmodal>
@@ -1769,6 +1775,7 @@ export function renderModule(ctx, mod) {
     // con el marcado; Maduración · Operativo no abre este modal, cablea su sub-vista 🌊 con cablearPanelMareas.
     cablearMareas(root, root.querySelector('#svMareasModal'));
     cablearClima(root, root.querySelector('#climaModal'));
+    cablearChequeador(root, root.querySelector('#svCheqModal'), cheq.seg);   // 🦐 2026-12-08
 
     // #5 · Modal de gráfico por métrica (SV/Pob = tendencia · OD/Temp = perfil 12 tomas)
     const mmOverlay = root.querySelector('#svModMetricModal');

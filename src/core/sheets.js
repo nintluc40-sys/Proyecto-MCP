@@ -54,6 +54,9 @@ export function classifyOrigin(name) {
   // 🎯 Score del AsT (2026-10-03): su hoja lleva Módulo, Corrida y Tanque, así que sin esta regla —y por las cabeceras,
   // en `detectSheetName`— caería en Larvicultura. Alimenta la sub-vista Despacho del Supervisor.
   if (/registro[_\s]*score/i.test(n)) return 'Registro_Score';
+  // 🦐 Camaronera (2026-12-08): las dos hojas de la ficha Chequeador llevan Módulo, Corrida y Tanque; sin esto, Larvicultura.
+  if (/camaronera\s*reservas/i.test(n)) return 'Camaronera Reservas';
+  if (/camaronera\s*encuestas/i.test(n)) return 'Camaronera Encuestas';
   // 🧾 Auditoría del AsT (2026-10-03): también lleva Módulo, Corrida y Tanque —sin esta regla, Larvicultura—. Alimenta
   // la sub-vista 🧾 Auditoría del Supervisor.
   if (/registro[_\s]*auditor/i.test(n)) return 'Registro_Auditoria';
@@ -108,6 +111,10 @@ export function detectSheetName(rows, gid, rawTitle) {
   if (!rows?.length) return 'Hoja' + (gid + 1);
   const keys = Object.keys(rows[0]).map((k) => k.toLowerCase().trim());
   const has = (pred) => keys.some(pred);
+  // 🦐 Camaronera (2026-12-08): «Chequeador» + «Revisé microbiología» (encuestas) o + «Cerrada por» (reservas). Arriba: por
+  // columnas, Larvicultura se las quedaría (llevan Módulo, Corrida y Tanque).
+  if (has((k) => k === 'chequeador') && has((k) => k === 'revisé microbiología')) return 'Camaronera Encuestas';
+  if (has((k) => k === 'chequeador') && has((k) => k === 'cerrada por')) return 'Camaronera Reservas';
   // 🎯 Score del AsT (2026-10-03): «Score» + «Interpretación» es su firma. Va la PRIMERA porque sus criterios
   // («Hepatopáncreas · …», «Branquias · …») la harían pasar por Patología en Fresco, y Módulo/Corrida por Larvicultura.
   if (has((k) => k === 'score') && has((k) => k.startsWith('interpretaci'))) return 'Registro_Score';
