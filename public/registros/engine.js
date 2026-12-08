@@ -6182,17 +6182,26 @@ function downloadPDF(fid, dataOverride){
 // ⚠ Este bloque es IDÉNTICO, letra por letra, en src/views/registros/lib/algas-insumos.model.js (lo exige su prueba de
 //   paridad): se cambia en los dos sitios a la vez. No usa nada del monolito.
 // Es la CALCULADORA del libro: de los días de entrega (fundas, masivos, toneladas) y las dosis saca los químicos previstos
-// de la corrida en cuatro bloques —Cepas, Fundas, Masivos y PBR—, y al lado el «Real» que anota el técnico.
+// de la corrida en cuatro bloques —Cepas, Fundas, Masivos y PBR—.
 // Decisiones del usuario (04-12) frente al Excel, que tenía estos cálculos de otra manera:
 //  · Cepas: frascos × su volumen de llenado (las celdas C42 y D42 del Excel no los usaban: 241 L en vez de ~172).
 //  · PBR: dos toneladas con nombre: las del PBR (nutrientes) y las que se desinfectan (cloro, thiosulfato, vit. C, Trilon B).
 //    El cuadro «Insumos PBR» (Sodpol, ácido muriático, cloro, thiosulfato) es otro uso y se SUMA.
 //  · Días de entrega variables (5 por defecto): el cloro y el thiosulfato de las fundas van por día real, no «× 5».
 //  · Metasilicato sólo sobre la parte Tw (la Tetraselmis no lleva silicato): fundas de Tt fuera, masivos en proporción.
-//  · Matrices = fundas de producción ÷ 7 redondeado HACIA ARRIBA, sumadas «veces de matrices» (2 por defecto) cada día.
+//  · Matrices = fundas de producción ÷ 7 redondeado HACIA ARRIBA, sumadas «veces de matrices» cada día.
 //  · Cianocobalamina = Vitamina B12; Cloruro férrico y Sulfato de hierro son productos distintos; thiosulfato en gramos.
+// Cambios del 07-12 (usuario, desde «CONSUMO DE ALGAS (2).xlsx», 42 corridas 571–612), que mandan sobre lo de arriba:
+//  · PBR: UNA casilla «Toneladas de PBR» por corrida y TODAS las dosis de masivos × esas toneladas, como la fila «PBR Cilindros»
+//    del Excel desde ~583 (fuera las «3 Tn que se desinfectan»). Proline A y B: 2 L × la casilla «N° de fotobiorreactores».
+//  · El técnico teclea sólo fundas de producción, masivos y toneladas: las «veces de matrices» (2; 1 el último día) y las
+//    fundas sin silicato (48 el último día) son automáticas como en el Excel, y van en las dosis por si cambian.
+//  · Sin «Real» ni diferencia (el Excel no los tiene). La columna «Real» sigue en la hoja, vacía: así no cambia el GAS.
+//  · Una corrida nueva arranca con las dosis de la última guardada de los MISMOS módulos; sin ninguna, con las de la última
+//    corrida de esos módulos en el Excel (ALG_INS_DOSIS_MOD). Las pasadas no cambian: cada una guarda las suyas.
 const ALG_INS_SHEET = "Insumos Algas";
-// Una fila por dato: los días («Día»), las dosis («Dosis») y lo calculado («Resultado», por bloque y «Total», con el Real).
+// Una fila por dato: los días («Día»), los datos de la corrida («Dato»), las dosis («Dosis») y lo calculado («Resultado», por
+// bloque y «Total»).
 // Así la corrida se reabre entera desde la hoja (el GAS corta cada celda a 500 caracteres: no cabe en una).
 const ALG_INS_HEADERS = ["Corrida","Módulos","Técnico","Fecha","Tipo","Bloque","Concepto","Unidad","Valor","Real","ID"];
 const ALG_INS_BLOQUES = ["Cepas","Fundas","Masivos","PBR"];
@@ -6202,14 +6211,17 @@ const ALG_INS_PRODUCTOS = [
   { k:"metales", p:"Metales", u:"g" }, { k:"biotina", p:"Biotina", u:"g" }, { k:"b12", p:"Vitamina B12", u:"g" },
   { k:"tiamina", p:"Tiamina", u:"g" }, { k:"cloro", p:"Cloro", u:"mL" }, { k:"thio", p:"Thiosulfato", u:"g" },
   { k:"vitc", p:"Vitamina C", u:"g" }, { k:"trilon", p:"Trilon B", u:"g" }, { k:"aguaDest", p:"Agua destilada", u:"mL" },
-  { k:"sodpol", p:"Sodpol", u:"L" }, { k:"muriatico", p:"Ácido muriático", u:"L" }
+  { k:"sodpol", p:"Sodpol", u:"L" }, { k:"muriatico", p:"Ácido muriático", u:"L" },
+  { k:"prolineA", p:"Proline A", u:"L" }, { k:"prolineB", p:"Proline B", u:"L" }
 ];
-// Lo que se teclea por día de entrega. «veces» vale 2 si se deja vacía.
+// Lo que se teclea por día de entrega (las matrices y las fundas sin silicato salen solas).
 const ALG_INS_DIA = [
-  { k:"prod", c:"Fundas de producción" }, { k:"veces", c:"Veces de matrices" }, { k:"fundasTt", c:"Fundas de Tt (sin silicato)" },
-  { k:"tw", c:"Masivos Tw" }, { k:"tt", c:"Masivos Tt" }, { k:"tn", c:"Toneladas de masivos" }
+  { k:"prod", c:"Fundas de producción" }, { k:"tw", c:"Masivos Tw" }, { k:"tt", c:"Masivos Tt" }, { k:"tn", c:"Toneladas de masivos" }
 ];
-const ALG_INS_VECES_DEF = 2;
+// Lo que se teclea una vez por corrida (en la hoja: Tipo «Dato», bloque PBR).
+const ALG_INS_DATOS = [
+  { k:"pbrTn", c:"Toneladas de PBR", u:"Tn" }, { k:"pbrN", c:"Fotobiorreactores", u:"" }
+];
 const ALG_INS_DIAS_DEF = 5;
 // Las duplas de técnicos de Lab. Algas (2026-12-07, usuario: «un listado con los nombres de las duplas», «Solo la lista»):
 // el campo Técnico se elige de aquí y guardar exige una de ellas. Una dupla nueva se añade AQUÍ (y en index (8)).
@@ -6247,6 +6259,9 @@ const ALG_INS_PARAMS = [
   { k:"cep.g.b12", b:"Cepas", c:"Vitamina B12 en la solución madre", u:"g", d:0.04 },
   { k:"cep.g.tiamina", b:"Cepas", c:"Tiamina en la solución madre", u:"g", d:0.8 },
   { k:"fun.porMatriz", b:"Fundas", c:"Fundas de producción por matriz", u:"", d:7 },
+  { k:"fun.veces", b:"Fundas", c:"Veces de matrices cada día", u:"", d:2 },
+  { k:"fun.vecesUlt", b:"Fundas", c:"Veces de matrices el último día", u:"", d:1 },
+  { k:"fun.sinSilUlt", b:"Fundas", c:"Fundas sin silicato el último día (Tt)", u:"", d:48 },
   { k:"fun.agua", b:"Fundas", c:"Agua de cada solución madre", u:"mL", d:1000 },
   { k:"fun.ml1", b:"Fundas", c:"Sol. 1 (nitrato y fosfato) por funda", u:"mL", d:12 },
   { k:"fun.ml2", b:"Fundas", c:"Sol. 2 (metasilicato) por funda", u:"mL", d:6 },
@@ -6264,19 +6279,29 @@ const ALG_INS_PARAMS = [
   { k:"fun.cloroDia", b:"Fundas", c:"Cloro por día de entrega", u:"mL", d:750 },
   { k:"fun.thioDia", b:"Fundas", c:"Thiosulfato por día de entrega", u:"g", d:100 },
   { k:"mas.cloro", b:"Masivos", c:"Cloro por tonelada", u:"mL/Tn", d:70 },
-  { k:"mas.thio", b:"Masivos", c:"Thiosulfato por tonelada", u:"g/Tn", d:9 },
-  { k:"mas.vitc", b:"Masivos", c:"Vitamina C por tonelada", u:"g/Tn", d:3 },
-  { k:"mas.trilon", b:"Masivos", c:"Trilon B por tonelada", u:"g/Tn", d:15 },
-  { k:"mas.nitrato", b:"Masivos", c:"Nitrato por tonelada", u:"g/Tn", d:70 },
+  { k:"mas.thio", b:"Masivos", c:"Thiosulfato por tonelada", u:"g/Tn", d:6 },
+  { k:"mas.vitc", b:"Masivos", c:"Vitamina C por tonelada", u:"g/Tn", d:7 },
+  { k:"mas.trilon", b:"Masivos", c:"Trilon B por tonelada", u:"g/Tn", d:20 },
+  { k:"mas.nitrato", b:"Masivos", c:"Nitrato por tonelada", u:"g/Tn", d:50 },
   { k:"mas.fosfato", b:"Masivos", c:"Fosfato por tonelada", u:"g/Tn", d:10 },
   { k:"mas.metasilicato", b:"Masivos", c:"Metasilicato por tonelada", u:"g/Tn", d:30 },
-  { k:"pbr.tn", b:"PBR", c:"Toneladas de PBR", u:"Tn", d:12.5 },
-  { k:"pbr.tnDes", b:"PBR", c:"Toneladas de PBR que se desinfectan", u:"Tn", d:3 },
-  { k:"pbr.sodpol", b:"PBR", c:"Sodpol por corrida", u:"L", d:3 },
-  { k:"pbr.muriatico", b:"PBR", c:"Ácido muriático por corrida", u:"L", d:4 },
-  { k:"pbr.cloro", b:"PBR", c:"Cloro por corrida", u:"mL", d:500 },
-  { k:"pbr.thio", b:"PBR", c:"Thiosulfato por corrida", u:"g", d:50 }
+  { k:"pbr.sodpol", b:"PBR", c:"Sodpol por corrida", u:"L", d:6 },
+  { k:"pbr.muriatico", b:"PBR", c:"Ácido muriático por corrida", u:"L", d:8 },
+  { k:"pbr.cloro", b:"PBR", c:"Cloro por corrida", u:"mL", d:600 },
+  { k:"pbr.thio", b:"PBR", c:"Thiosulfato por corrida", u:"g", d:150 },
+  { k:"pbr.prolineA", b:"PBR", c:"Proline A por fotobiorreactor", u:"L", d:2 },
+  { k:"pbr.prolineB", b:"PBR", c:"Proline B por fotobiorreactor", u:"L", d:2 }
 ];
+// Las dosis que cambian según los módulos: las de la ÚLTIMA corrida de cada pareja en «CONSUMO DE ALGAS (2).xlsx» (07-12).
+// Lo que no está aquí (y los módulos que no están, como CIO) toma el «d» de ALG_INS_PARAMS: el de la corrida 612.
+const ALG_INS_DOSIS_MOD = {
+  "1, 2":  { corrida:"610", d:{ "mas.thio":9, "mas.vitc":3, "mas.trilon":15, "pbr.sodpol":9, "pbr.muriatico":12, "pbr.cloro":1800, "pbr.thio":248 } },
+  "3":     { corrida:"612", d:{} },
+  "4, 5":  { corrida:"607", d:{ "mas.vitc":9, "mas.trilon":22, "pbr.sodpol":3, "pbr.muriatico":4, "pbr.cloro":500, "pbr.thio":50 } },
+  "6, 7":  { corrida:"609", d:{ "mas.thio":9, "mas.vitc":3, "mas.trilon":15, "pbr.sodpol":9, "pbr.muriatico":12, "pbr.cloro":1800, "pbr.thio":248 } },
+  "8":     { corrida:"611", d:{ "pbr.sodpol":4, "pbr.muriatico":4, "pbr.cloro":1200 } },
+  "9, 10": { corrida:"608", d:{ "mas.cloro":40, "mas.vitc":3, "mas.trilon":15, "pbr.sodpol":9, "pbr.muriatico":12, "pbr.cloro":1800, "pbr.thio":248 } }
+};
 
 /** Un número tecleado: null si está vacío, NaN si no es un número ≥ 0 («1,5» y «1.5» valen). */
 function algInsNum(v){
@@ -6317,23 +6342,33 @@ function algInsParamDef(k){ for(let i = 0; i < ALG_INS_PARAMS.length; i++) if(AL
 /** El valor de una dosis en el modelo; vacía o mal escrita, la del Excel (la validación no deja guardar así). */
 function algInsParam(model, k){ const v = algInsNum(((model || {}).params || {})[k]); return (v === null || !isFinite(v)) ? algInsParamDef(k) : v; }
 function algInsParamsDef(){ const o = {}; ALG_INS_PARAMS.forEach(function(p){ o[p.k] = String(p.d); }); return o; }
+/** Las dosis del Excel para unos módulos («4, 5»): las de su última corrida en el Excel; otros módulos, las de siempre. */
+function algInsParamsExcel(modulosTxt){
+  const o = algInsParamsDef();
+  const e = Object.prototype.hasOwnProperty.call(ALG_INS_DOSIS_MOD, String(modulosTxt || "")) ? ALG_INS_DOSIS_MOD[modulosTxt] : null;
+  if(e) Object.keys(e.d).forEach(function(k){ o[k] = String(e.d[k]); });
+  return o;
+}
 function algInsNuevo(fecha){
   const dias = [];
-  for(let i = 0; i < ALG_INS_DIAS_DEF; i++) dias.push({ veces: String(ALG_INS_VECES_DEF) });
-  return { corrida:"", modulos:[], tecnico:"", fecha: fecha || "", dias: dias, params: algInsParamsDef(), real: {} };
+  for(let i = 0; i < ALG_INS_DIAS_DEF; i++) dias.push({});
+  return { corrida:"", modulos:[], tecnico:"", fecha: fecha || "", dias: dias, pbrTn:"", pbrN:"", params: algInsParamsDef() };
 }
-/** Un día sin nada tecleado (la casilla de «veces» no cuenta: trae su 2). */
-function algInsDiaVacio(d){ return ALG_INS_DIA.every(function(f){ return f.k === "veces" || algInsNum((d || {})[f.k]) === null; }); }
+/** Un día sin nada tecleado. */
+function algInsDiaVacio(d){ return ALG_INS_DIA.every(function(f){ return algInsNum((d || {})[f.k]) === null; }); }
 function algInsDiasUsados(model){ return ((model || {}).dias || []).filter(function(d){ return !algInsDiaVacio(d); }); }
-/** Lo de UN día: matrices, fundas, parte Tw y los mL de las cuatro soluciones. */
-function algInsDiaCalc(d, model){
+/** Un dato de la corrida (toneladas de PBR, fotobiorreactores) como número; vacío o mal escrito, 0. */
+function algInsDato(model, k){ const x = algInsNum((model || {})[k]); return (x === null || !isFinite(x)) ? 0 : x; }
+/** Lo de UN día: matrices, fundas, parte Tw y los mL de las cuatro soluciones. «ultimo»: es el último día con datos
+ *  (como en el Excel: sus matrices van 1 vez y 48 de sus fundas, las de Tt, no llevan silicato). */
+function algInsDiaCalc(d, model, ultimo){
   const n0 = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? 0 : x; };
   const P = function(k){ return algInsParam(model, k); };
-  const prod = n0(d.prod), vx = algInsNum(d.veces), veces = vx === null ? ALG_INS_VECES_DEF : (isFinite(vx) ? vx : 0);
+  const prod = n0(d.prod), veces = ultimo ? P("fun.vecesUlt") : P("fun.veces");
   const porM = P("fun.porMatriz");
   const matrices = (prod > 0 && porM > 0) ? Math.ceil(prod / porM - 1e-9) : 0;
   const fundas = prod + veces * matrices;
-  const fundasTt = n0(d.fundasTt);
+  const fundasTt = ultimo ? Math.min(fundas, P("fun.sinSilUlt")) : 0;
   const conSil = Math.max(0, fundas - fundasTt);
   const tw = n0(d.tw), tt = n0(d.tt), tn = n0(d.tn);
   const partTw = (tw + tt) > 0 ? tw / (tw + tt) : 1;
@@ -6346,13 +6381,14 @@ function algInsDiaCalc(d, model){
   ];
   return { prod: prod, veces: veces, matrices: matrices, fundas: fundas, fundasTt: fundasTt, tw: tw, tt: tt, tn: tn, partTw: partTw, sol: sol };
 }
-/** Toda la corrida: los días, los frascos de Cepas, los cuatro bloques, el total, el Real y la diferencia por producto. */
+/** Toda la corrida: los días, los frascos de Cepas, los cuatro bloques y el total por producto. */
 function algInsCalcular(model){
   const m = model || {};
   const P = function(k){ return algInsParam(m, k); };
   const blo = {};
   ALG_INS_BLOQUES.forEach(function(b){ blo[b] = {}; ALG_INS_PRODUCTOS.forEach(function(p){ blo[b][p.k] = 0; }); });
-  const dias = algInsDiasUsados(m).map(function(d){ return algInsDiaCalc(d, m); });
+  const usados = algInsDiasUsados(m);
+  const dias = usados.map(function(d, i){ return algInsDiaCalc(d, m, i === usados.length - 1); });
   // Cepas: un frasco de 2 L por matriz; de ahí los de 1 L, los de 150 mL y los tubos; cada uno con su llenado.
   let n2 = 0; dias.forEach(function(d){ n2 += d.matrices; });
   const porUno = P("cep.porUno");
@@ -6372,55 +6408,49 @@ function algInsCalcular(model){
   blo.Fundas.thio = P("fun.thioDia") * dias.length;
   blo.Fundas.aguaDest = sol[0] + sol[1] + sol[2] + sol[3];
   // Masivos: dosis por tonelada del día; el metasilicato sólo en la parte Tw.
-  let tnMas = 0, fundas = 0;
+  let tnMas = 0, fundas = 0, prod = 0;
   dias.forEach(function(d){
-    tnMas += d.tn; fundas += d.fundas;
+    tnMas += d.tn; fundas += d.fundas; prod += d.prod;
     ALG_INS_MAS_TN.forEach(function(k){ blo.Masivos[k] += P("mas." + k) * d.tn * (k === "metasilicato" ? d.partTw : 1); });
   });
-  // PBR: nutrientes por sus toneladas; desinfección por las que se desinfectan; y el cuadro fijo de la corrida.
-  const tnP = P("pbr.tn"), tnD = P("pbr.tnDes");
-  ["nitrato","fosfato","metasilicato"].forEach(function(k){ blo.PBR[k] = P("mas." + k) * tnP; });
-  ["cloro","thio","vitc","trilon"].forEach(function(k){ blo.PBR[k] = P("mas." + k) * tnD; });
+  // PBR: todas las dosis de masivos × sus toneladas (fila «PBR Cilindros»), el cuadro de la corrida y Proline por fotobiorreactor.
+  const tnP = algInsDato(m, "pbrTn"), nP = algInsDato(m, "pbrN");
+  ALG_INS_MAS_TN.forEach(function(k){ blo.PBR[k] = P("mas." + k) * tnP; });
   blo.PBR.cloro += P("pbr.cloro");
   blo.PBR.thio += P("pbr.thio");
   blo.PBR.sodpol = P("pbr.sodpol");
   blo.PBR.muriatico = P("pbr.muriatico");
-  const total = {}, real = {}, dif = {};
-  ALG_INS_PRODUCTOS.forEach(function(p){
-    total[p.k] = blo.Cepas[p.k] + blo.Fundas[p.k] + blo.Masivos[p.k] + blo.PBR[p.k];
-    const r = algInsNum((m.real || {})[p.k]);
-    real[p.k] = (r === null || !isFinite(r)) ? null : r;
-    dif[p.k] = real[p.k] === null ? null : real[p.k] - total[p.k];
-  });
+  blo.PBR.prolineA = P("pbr.prolineA") * nP;
+  blo.PBR.prolineB = P("pbr.prolineB") * nP;
+  const total = {};
+  ALG_INS_PRODUCTOS.forEach(function(p){ total[p.k] = blo.Cepas[p.k] + blo.Fundas[p.k] + blo.Masivos[p.k] + blo.PBR[p.k]; });
   return { dias: dias, cepas: { n2: n2, n1: n1, n150: n150, tubos: tubos, litros: litros, solMadre: solMadre }, sol: sol,
-    fundas: fundas, tnMasivos: tnMas, bloques: blo, total: total, real: real, dif: dif };
+    prod: prod, fundas: fundas, tnMasivos: tnMas, pbrTn: tnP, pbrN: nP, bloques: blo, total: total };
 }
-/** Las filas de la hoja: los días tecleados, las dosis y lo calculado (por bloque, y el Total con su Real). */
+/** Las filas de la hoja: los días tecleados, los datos de la corrida, las dosis y lo calculado (por bloque, y el Total).
+ *  La columna «Real» va vacía (se quitó el 07-12; sigue en la hoja para no cambiar el GAS). */
 function algInsBuildRows(model){
   const m = model || {};
   const c = algInsTxt(m.corrida, 20);
   const cab = [c, algInsModulosTxt(m.modulos), algInsTxt(m.tecnico, 60), m.fecha || ""];
-  const fila = function(tipo, bloque, concepto, unidad, valor, real){
-    return cab.concat([tipo, bloque, concepto, unidad, valor, real === undefined || real === null ? "" : real,
+  const fila = function(tipo, bloque, concepto, unidad, valor){
+    return cab.concat([tipo, bloque, concepto, unidad, valor, "",
       c + "-" + algInsSlug(tipo) + "-" + algInsSlug(bloque) + "-" + algInsSlug(concepto)]);
   };
   const rows = [];
   algInsDiasUsados(m).forEach(function(d, i){
     ALG_INS_DIA.forEach(function(f){
-      let v = algInsNum(d[f.k]);
-      if(f.k === "veces" && v === null) v = ALG_INS_VECES_DEF;
+      const v = algInsNum(d[f.k]);
       if(v !== null && isFinite(v)) rows.push(fila("Día", "Día " + (i + 1), f.c, "", v));
     });
   });
+  ALG_INS_DATOS.forEach(function(f){ const v = algInsNum(m[f.k]); if(v !== null && isFinite(v)) rows.push(fila("Dato", "PBR", f.c, f.u, v)); });
   ALG_INS_PARAMS.forEach(function(p){ rows.push(fila("Dosis", p.b, p.c, p.u, algInsParam(m, p.k))); });
   const R = algInsCalcular(m);
   ALG_INS_BLOQUES.forEach(function(b){
     ALG_INS_PRODUCTOS.forEach(function(p){ const v = R.bloques[b][p.k]; if(v > 0) rows.push(fila("Resultado", b, p.p, p.u, algInsR3(v))); });
   });
-  ALG_INS_PRODUCTOS.forEach(function(p){
-    const v = R.total[p.k], r = R.real[p.k];
-    if(v > 0 || r !== null) rows.push(fila("Resultado", "Total", p.p, p.u, algInsR3(v), r));
-  });
+  ALG_INS_PRODUCTOS.forEach(function(p){ const v = R.total[p.k]; if(v > 0) rows.push(fila("Resultado", "Total", p.p, p.u, algInsR3(v))); });
   return rows;
 }
 function buildAlgInsPayload(model){ return { sheetName: ALG_INS_SHEET, headers: ALG_INS_HEADERS.slice(), rows: algInsBuildRows(model) }; }
@@ -6440,19 +6470,20 @@ function algInsValidar(model){
     let mal = false;
     ALG_INS_DIA.forEach(function(f){ const v = algInsNum(d[f.k]); if(v !== null && !isFinite(v)){ mal = true; errores.push(n + ": «" + f.c + "» no es un número válido."); } });
     if(mal) return;
-    const x = algInsDiaCalc(d, m);
-    if(x.fundasTt > x.fundas) errores.push(n + ": hay más fundas de Tt (" + x.fundasTt + ") que fundas en total (" + x.fundas + ").");
+    const x = algInsDiaCalc(d, m, false);
     if((x.tw > 0 || x.tt > 0) && !(x.tn > 0)) avisos.push(n + ": tiene masivos pero no toneladas; sus químicos de masivos salen en 0.");
     if(x.tn > 0 && x.tw === 0 && x.tt === 0) avisos.push(n + ": tiene toneladas pero no dice cuántos masivos son Tw o Tt; el metasilicato se calcula sobre todas.");
   });
+  ALG_INS_DATOS.forEach(function(f){
+    const v = algInsNum(m[f.k]);
+    if(v !== null && !isFinite(v)) errores.push("«" + f.c + "» no es un número válido.");
+  });
+  if(algInsNum(m.pbrTn) === null) avisos.push("No hay «Toneladas de PBR»: los químicos del PBR por tonelada salen en 0.");
+  if(algInsNum(m.pbrN) === null) avisos.push("No hay «N° de fotobiorreactores»: Proline A y B salen en 0.");
   ALG_INS_PARAMS.forEach(function(p){
     const v = algInsNum((m.params || {})[p.k]);
     if(v === null) errores.push("Dosis vacía: " + p.b + " · " + p.c + ".");
     else if(!isFinite(v)) errores.push("Dosis no válida: " + p.b + " · " + p.c + ".");
-  });
-  ALG_INS_PRODUCTOS.forEach(function(p){
-    const v = algInsNum((m.real || {})[p.k]);
-    if(v !== null && !isFinite(v)) errores.push("El Real de «" + p.p + "» no es un número válido.");
   });
   return { errores: errores, avisos: avisos };
 }
@@ -6472,19 +6503,28 @@ function algInsDesdeHoja(filas, corrida){
     if(tipo === "Día"){
       const n = parseInt(b.replace(/^D[ií]a\s*/, ""), 10);
       const f = ALG_INS_DIA.filter(function(x){ return x.c === con; })[0];
-      if(f && n >= 1 && n <= 60){ while(m.dias.length < n) m.dias.push({ veces: "" }); m.dias[n - 1][f.k] = vtxt(r.Valor); }
+      if(f && n >= 1 && n <= 60){ while(m.dias.length < n) m.dias.push({}); m.dias[n - 1][f.k] = vtxt(r.Valor); }
+    } else if(tipo === "Dato"){
+      const f = ALG_INS_DATOS.filter(function(x){ return x.c === con; })[0];
+      if(f) m[f.k] = vtxt(r.Valor);
     } else if(tipo === "Dosis"){
       const p = ALG_INS_PARAMS.filter(function(x){ return x.b === b && x.c === con; })[0];
       if(p && vtxt(r.Valor) !== "") m.params[p.k] = vtxt(r.Valor);
-    } else if(tipo === "Resultado" && b === "Total"){
-      const p = ALG_INS_PRODUCTOS.filter(function(x){ return x.p === con; })[0];
-      if(p && vtxt(r.Real) !== "") m.real[p.k] = vtxt(r.Real);
     }
   });
-  if(!m.dias.length) m.dias.push({ veces: String(ALG_INS_VECES_DEF) });
+  if(!m.dias.length) m.dias.push({});
   return m;
 }
-/** Las corridas guardadas en la hoja con lo calculado por bloque, el total y el Real, de la más alta a la más baja. */
+/** Las dosis de la corrida guardada MÁS ALTA de esos módulos (la de «excepto» no cuenta); null si no hay ninguna. */
+function algInsDosisPrevias(filas, modulosTxt, excepto){
+  const mt = String(modulosTxt || ""), ex = algInsTxt(excepto, 20);
+  if(!mt) return null;
+  const c = algInsResumenHoja(filas).filter(function(r){ return r.modulos === mt && r.corrida !== ex; })[0];
+  if(!c) return null;
+  const m = algInsDesdeHoja(filas, c.corrida);
+  return m ? { corrida: c.corrida, params: m.params } : null;
+}
+/** Las corridas guardadas en la hoja con lo calculado por bloque y el total, de la más alta a la más baja. */
 function algInsResumenHoja(filas){
   const por = {}, orden = [];
   (filas || []).forEach(function(r){
@@ -6492,7 +6532,7 @@ function algInsResumenHoja(filas){
     const c = String(r.Corrida == null ? "" : r.Corrida).trim();
     if(!c || String(r.Tipo == null ? "" : r.Tipo).trim() !== "Resultado") return;
     if(!por[c]){
-      por[c] = { corrida: c, modulos: algInsModulosTxt(algInsModulosDe(r["Módulos"])), tecnico: algInsTxt(r["Técnico"], 60), fecha: algInsFechaIso(r.Fecha), bloques: {}, total: {}, real: {} };
+      por[c] = { corrida: c, modulos: algInsModulosTxt(algInsModulosDe(r["Módulos"])), tecnico: algInsTxt(r["Técnico"], 60), fecha: algInsFechaIso(r.Fecha), bloques: {}, total: {} };
       ALG_INS_BLOQUES.forEach(function(b){ por[c].bloques[b] = {}; });
       orden.push(c);
     }
@@ -6500,7 +6540,7 @@ function algInsResumenHoja(filas){
     if(!p) return;
     const b = String(r.Bloque == null ? "" : r.Bloque).trim(), v = algInsNum(r.Valor);
     if(v === null || !isFinite(v)) return;
-    if(b === "Total"){ por[c].total[p.k] = v; const rv = algInsNum(r.Real); if(rv !== null && isFinite(rv)) por[c].real[p.k] = rv; }
+    if(b === "Total") por[c].total[p.k] = v;
     else if(por[c].bloques[b]) por[c].bloques[b][p.k] = v;
   });
   return orden.map(function(c){ return por[c]; }).sort(function(a, b){
@@ -6516,17 +6556,16 @@ function algInsEnRango(c, desde, hasta){
   if(String(hasta || "").trim() !== "" && cmp(c, String(hasta).trim()) > 0) return false;
   return true;
 }
-const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Producto","Unidad","Cepas","Fundas","Masivos","PBR","Calculado","Real","Diferencia"];
-/** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado o con Real. */
+const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Producto","Unidad","Cepas","Fundas","Masivos","PBR","Total"];
+/** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado. */
 function algInsExcelVarias(resumen, desde, hasta){
   const out = [];
   (resumen || []).filter(function(r){ return algInsEnRango(r.corrida, desde, hasta); }).forEach(function(r){
     ALG_INS_PRODUCTOS.forEach(function(p){
-      const t = r.total[p.k], re = r.real[p.k];
-      if(!(t > 0) && re === undefined) return;
+      const t = r.total[p.k];
+      if(!(t > 0)) return;
       const b = function(x){ const v = r.bloques[x][p.k]; return v === undefined ? "" : v; };
-      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("PBR"),
-        t === undefined ? "" : t, re === undefined ? "" : re, re === undefined ? "" : algInsR3(re - (t || 0))]);
+      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("PBR"), t]);
     });
   });
   return out;
@@ -6538,13 +6577,13 @@ function algInsExcelCorrida(model){
   const r3 = algInsR3;
   const dosis = function(b){ return [[], ["Dosis", "Valor", "Unidad"]].concat(ALG_INS_PARAMS.filter(function(p){ return p.b === b; }).map(function(p){ return [p.c, algInsParam(m, p.k), p.u]; })); };
   const usados = function(b){ return ALG_INS_PRODUCTOS.filter(function(p){ return R.bloques[b][p.k] > 0; }).map(function(p){ return [p.p, p.u, r3(R.bloques[b][p.k])]; }); };
-  const resumen = [["Corrida", algInsTxt(m.corrida, 20)], ["Módulos", algInsModulosTxt(m.modulos)], ["Técnico", algInsTxt(m.tecnico, 60)], ["Fecha", algInsFechaDmy(m.fecha)], [],
-    ["Producto", "Unidad", "Cepas", "Fundas", "Masivos", "PBR", "Calculado", "Real", "Diferencia", "Diferencia %"]];
+  const resumen = [["Corrida", algInsTxt(m.corrida, 20)], ["Módulos", algInsModulosTxt(m.modulos)], ["Técnico", algInsTxt(m.tecnico, 60)], ["Fecha", algInsFechaDmy(m.fecha)],
+    ["Fundas de producción", R.prod], ["Toneladas de masivos", r3(R.tnMasivos)], ["Toneladas de PBR", R.pbrTn], ["Fotobiorreactores", R.pbrN], [],
+    ["Producto", "Unidad", "Cepas", "Fundas", "Masivos", "PBR", "Total"]];
   ALG_INS_PRODUCTOS.forEach(function(p){
-    const t = R.total[p.k], re = R.real[p.k];
-    if(!(t > 0) && re === null) return;
-    resumen.push([p.p, p.u, r3(R.bloques.Cepas[p.k]), r3(R.bloques.Fundas[p.k]), r3(R.bloques.Masivos[p.k]), r3(R.bloques.PBR[p.k]), r3(t),
-      re === null ? "" : re, re === null ? "" : r3(re - t), (re === null || !(t > 0)) ? "" : Math.round((re - t) / t * 1000) / 10]);
+    const t = R.total[p.k];
+    if(!(t > 0)) return;
+    resumen.push([p.p, p.u, r3(R.bloques.Cepas[p.k]), r3(R.bloques.Fundas[p.k]), r3(R.bloques.Masivos[p.k]), r3(R.bloques.PBR[p.k]), r3(t)]);
   });
   const C = R.cepas;
   const cepas = [["Frascos", "Cantidad", "Llenado (L)", "Litros"],
@@ -6554,7 +6593,7 @@ function algInsExcelCorrida(model){
     ["Tubos", C.tubos, algInsParam(m, "cep.volTubo"), r3(C.tubos * algInsParam(m, "cep.volTubo"))],
     ["Total de cultivo", "", "", r3(C.litros)], ["mL de solución madre", "", "", r3(C.solMadre)], [], ["Producto", "Unidad", "Uso por corrida"]]
     .concat(usados("Cepas")).concat(dosis("Cepas"));
-  const fundas = [["Día", "Fundas de producción", "Matrices", "Veces de matrices", "Fundas del día", "Fundas de Tt", "Sol. 1 (mL)", "Sol. 2 (mL)", "Sol. 3 (mL)", "Sol. 4 (mL)"]]
+  const fundas = [["Día", "Fundas de producción", "Matrices", "Veces de matrices", "Fundas del día", "Fundas sin silicato (Tt)", "Sol. 1 (mL)", "Sol. 2 (mL)", "Sol. 3 (mL)", "Sol. 4 (mL)"]]
     .concat(R.dias.map(function(d, i){ return ["Día " + (i + 1), d.prod, d.matrices, d.veces, d.fundas, d.fundasTt, r3(d.sol[0]), r3(d.sol[1]), r3(d.sol[2]), r3(d.sol[3])]; }))
     .concat([["Totales", "", "", "", R.fundas, "", r3(R.sol[0]), r3(R.sol[1]), r3(R.sol[2]), r3(R.sol[3])], [], ["Producto", "Unidad", "Uso por corrida"]])
     .concat(usados("Fundas")).concat(dosis("Fundas"));
@@ -6563,13 +6602,16 @@ function algInsExcelCorrida(model){
     .concat(R.dias.map(function(d, i){ return ["Día " + (i + 1), d.tw, d.tt, d.tn, Math.round(d.partTw * 1000) / 10].concat(ALG_INS_MAS_TN.map(function(k){ return r3(algInsParam(m, "mas." + k) * d.tn * (k === "metasilicato" ? d.partTw : 1)); })); }))
     .concat([["Totales", "", "", r3(R.tnMasivos), ""].concat(ALG_INS_MAS_TN.map(function(k){ return r3(R.bloques.Masivos[k]); })), [], ["Producto", "Unidad", "Uso por corrida"]])
     .concat(usados("Masivos")).concat(dosis("Masivos"));
-  const pbr = [["Producto", "Unidad", "Uso por corrida"]].concat(usados("PBR")).concat(dosis("PBR"));
+  const pbr = [["Toneladas de PBR", R.pbrTn, "Tn"], ["Fotobiorreactores", R.pbrN, ""], [], ["Producto", "Unidad", "Uso por corrida"]]
+    .concat(usados("PBR")).concat(dosis("PBR"));
   return { Resumen: resumen, Cepas: cepas, Fundas: fundas, Masivos: masivos, PBR: pbr };
 }
 // ── fin del modelo de Insumos de Algas ──
 /* ── 🧪 FICHA «INSUMOS» DE LAB. ALGAS (2026-12-04, usuario) ─────────────────────────────────────────────────────────────
-   La pestaña va al lado de la 📑 Bitácora. Una corrida por registro: se teclean los días de entrega y, si hace falta, las
-   dosis; la ficha calcula lo previsto por bloque (Cepas, Fundas, Masivos, PBR) y el técnico anota al lado lo usado de verdad.
+   La pestaña va al lado de la 📑 Bitácora. Una corrida por registro: se teclean los días de entrega (fundas de producción,
+   masivos y toneladas) y las toneladas de PBR y los fotobiorreactores; la ficha calcula lo previsto por bloque (Cepas, Fundas,
+   Masivos, PBR). Las dosis llegan solas al marcar los módulos (07-12): las de la última corrida guardada de esos módulos
+   (de la hoja o de este dispositivo) o, si no hay, las del Excel para esos módulos; tocar una dosis lo apaga.
    Guardar REEMPLAZA la corrida entera en la hoja «Insumos Algas» (llave: Corrida, fijada en el GAS). Lo tecleado vive en un
    borrador del dispositivo (ALG_INS_BORR_KEY) hasta que se empieza otra corrida: recargar la página no lo pierde.
    El envío va por el mismo camino que las hojas nuevas de Maduración: con el GAS de esta app confirmado (?p=ver) o a la cola. */
@@ -6577,10 +6619,11 @@ let _algInsEst = null;
 const ALG_INS_BORR_KEY = "larv4_alg_ins_borr";
 const ALG_INS_LOG_KEY = "larv4_alg_ins_log";
 const ALG_INS_COMPARA = 6;   // corridas que se comparan en el tablero (las más altas)
-function _algInsEstNuevo(m){ return { m: m || algInsNuevo(today()), cargadaDe: "", origen: "nuevo", sucio: false, hoja: null }; }
+const ALG_INS_DOSIS_KEY = "larv4_alg_ins_dosis";   // las dosis de la última corrida guardada desde aquí, por módulos
+function _algInsEstNuevo(m){ return { m: m || algInsNuevo(today()), cargadaDe: "", origen: "nuevo", sucio: false, hoja: null, dosisAuto: !m, dosisDe: "" }; }
 function _algInsBorrGuardar(){
   const e = _algInsEst; if(!e) return;
-  try{ localStorage.setItem(ALG_INS_BORR_KEY, JSON.stringify({ m: e.m, cargadaDe: e.cargadaDe, origen: e.origen, sucio: e.sucio })); }catch(_){}
+  try{ localStorage.setItem(ALG_INS_BORR_KEY, JSON.stringify({ m: e.m, cargadaDe: e.cargadaDe, origen: e.origen, sucio: e.sucio, dosisAuto: !!e.dosisAuto, dosisDe: e.dosisDe || "" })); }catch(_){}
 }
 function _algInsBorrLeer(){
   try{
@@ -6588,10 +6631,12 @@ function _algInsBorrLeer(){
     if(!o || !o.m || !Array.isArray(o.m.dias)) return null;
     const m = o.m;
     m.params = Object.assign(algInsParamsDef(), m.params || {});
-    m.real = (m.real && typeof m.real === "object") ? m.real : {};
+    delete m.real;
     m.modulos = Array.isArray(m.modulos) ? m.modulos : [];
-    if(!m.dias.length) m.dias.push({ veces: String(ALG_INS_VECES_DEF) });
-    return { m: m, cargadaDe: String(o.cargadaDe || ""), origen: o.sucio ? "borrador" : String(o.origen || "borrador"), sucio: !!o.sucio, hoja: null };
+    m.pbrTn = m.pbrTn == null ? "" : String(m.pbrTn); m.pbrN = m.pbrN == null ? "" : String(m.pbrN);
+    if(!m.dias.length) m.dias.push({});
+    return { m: m, cargadaDe: String(o.cargadaDe || ""), origen: o.sucio ? "borrador" : String(o.origen || "borrador"), sucio: !!o.sucio, hoja: null,
+      dosisAuto: !!o.dosisAuto, dosisDe: String(o.dosisDe || "") };
   }catch(_){ return null; }
 }
 function _algInsFmt(x){
@@ -6603,7 +6648,7 @@ const _ALG_INS_INP = "width:74px;padding:4px 6px;border:1.5px solid #cbd5e1;bord
 function _algInsDiaFilaHTML(d, i){
   return '<tr data-ains-dia="'+i+'"><td style="font-weight:700;white-space:nowrap">Día '+(i+1)+'</td>'
     + ALG_INS_DIA.map(function(f){ return '<td><input data-ains-dk="'+f.k+'" inputmode="decimal" autocomplete="off" value="'+escapeHtml(String(d[f.k] == null ? "" : d[f.k]))+'"'
-        + (f.k === "veces" ? ' placeholder="'+ALG_INS_VECES_DEF+'"' : '')+' aria-label="Día '+(i+1)+' · '+escapeHtml(f.c)+'" style="'+_ALG_INS_INP+'"></td>'; }).join("")
+        + ' aria-label="Día '+(i+1)+' · '+escapeHtml(f.c)+'" style="'+_ALG_INS_INP+'"></td>'; }).join("")
     + '<td id="ains-mat-'+i+'" style="text-align:right;color:#475569"></td><td id="ains-fun-'+i+'" style="text-align:right;font-weight:700"></td>'
     + '<td><button class="btn" type="button" title="Quitar este día" onclick="algInsQuitarDia('+i+')" style="font-size:11px;padding:2px 6px">🗑</button></td></tr>';
 }
@@ -6619,12 +6664,9 @@ function _algInsDosisHTML(){
 }
 function _algInsTotHTML(){
   return ALG_INS_PRODUCTOS.map(function(p){
-    const rv = _algInsEst.m.real[p.k];
     return '<tr id="ains-tr-'+p.k+'"><td style="font-weight:600">'+escapeHtml(p.p)+'</td><td style="color:#64748b">'+p.u+'</td>'
       + ALG_INS_BLOQUES.map(function(b){ return '<td id="ains-t-'+p.k+'-'+b+'" style="text-align:right"></td>'; }).join("")
-      + '<td id="ains-t-'+p.k+'-calc" style="text-align:right;font-weight:700"></td>'
-      + '<td><input data-ains-real="'+p.k+'" inputmode="decimal" autocomplete="off" value="'+escapeHtml(String(rv == null ? "" : rv))+'" aria-label="Real de '+escapeHtml(p.p)+'" style="'+_ALG_INS_INP+'"></td>'
-      + '<td id="ains-t-'+p.k+'-dif" style="text-align:right;white-space:nowrap"></td></tr>';
+      + '<td id="ains-t-'+p.k+'-calc" style="text-align:right;font-weight:700"></td></tr>';
   }).join("");
 }
 function _algInsHTML(){
@@ -6633,7 +6675,7 @@ function _algInsHTML(){
   const marcado = algInsModulosDe(algInsModulosTxt(m.modulos));
   return '<div class="fc"><div class="fc-h"><div class="fc-t">🧪 Lab. Algas · Insumos por corrida</div></div><div class="fc-b">'
     + '<div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:8px;padding:7px 12px;margin-bottom:10px;font-size:11px;color:#1e40af;display:flex;align-items:flex-start;gap:8px">'
-    +   '<span style="font-size:16px">ℹ️</span><span>Escribe los <b>días de entrega</b> de la corrida: la ficha calcula los químicos <b>previstos</b> de Cepas, Fundas, Masivos y PBR con las <b>dosis</b> (vienen las del Excel «ALGAS Químicos» y se pueden cambiar). Al lado de cada total anota, si quieres, lo usado de <b>verdad</b>. Volver a guardar una corrida <b>reemplaza</b> lo anterior.</span>'
+    +   '<span style="font-size:16px">ℹ️</span><span>Marca los <b>módulos</b> y escribe por día las <b>fundas de producción</b>, los <b>masivos</b> y sus <b>toneladas</b>, y las <b>toneladas de PBR</b> y los <b>fotobiorreactores</b>: las matrices y los químicos <b>previstos</b> de Cepas, Fundas, Masivos y PBR salen solos. Las <b>dosis</b> llegan al marcar los módulos (las de su última corrida guardada) y se pueden cambiar. Volver a guardar una corrida <b>reemplaza</b> lo anterior.</span>'
     + '</div>'
     + '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">'
     +   '<label style="'+_MAD_ING_LBL+'">Corrida<input id="ains-corrida" maxlength="20" inputmode="numeric" autocomplete="off" value="'+escapeHtml(m.corrida)+'" style="'+_MAD_ING_INP+';width:90px"></label>'
@@ -6646,24 +6688,28 @@ function _algInsHTML(){
     + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">'
     +   '<button class="btn" type="button" onclick="algInsTraerCorrida()" title="Trae lo guardado de la corrida escrita arriba (de este dispositivo si sigue en cola, o de la hoja)" style="font-size:11px">📥 Traer lo guardado</button>'
     +   '<button class="btn" type="button" onclick="algInsNueva()" style="font-size:11px">🆕 Corrida nueva</button>'
+    +   '<button class="btn" type="button" onclick="algInsVaciar()" title="Borra lo escrito en los días de entrega y en el PBR; deja la corrida, el técnico, los módulos y las dosis" style="font-size:11px">🧹 Vaciar</button>'
     + '</div>'
     + '<div id="ains-origen" style="font-size:11px;color:#475569;margin-bottom:10px"></div>'
     + '<div style="font-size:13px;font-weight:700;margin:4px 0">📅 Días de entrega</div>'
     + '<div class="tw"><table class="ft" style="font-size:12px"><thead><tr><th>Día</th>'
     +   ALG_INS_DIA.map(function(f){ return '<th>'+escapeHtml(f.c)+'</th>'; }).join("")
-    +   '<th title="Fundas de producción ÷ 7, redondeado hacia arriba">Matrices</th><th title="Producción + veces × matrices">Fundas del día</th><th></th></tr></thead>'
+    +   '<th title="Fundas de producción ÷ 7, redondeado hacia arriba">Matrices</th><th title="Producción + veces × matrices (2 veces cada día; 1 el último)">Fundas del día</th><th></th></tr></thead>'
     +   '<tbody id="ains-dias">'+_algInsDiasHTML()+'</tbody></table></div>'
     + '<button class="btn" type="button" onclick="algInsAgregarDia()" style="font-size:11px;margin-top:6px">➕ Agregar día</button>'
+    + '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div style="font-size:13px;font-weight:700;padding-bottom:6px">🧫 PBR de la corrida</div>'
+    +   ALG_INS_DATOS.map(function(f){ return '<label style="'+_MAD_ING_LBL+'">'+(f.k === "pbrN" ? "N° de fotobiorreactores" : escapeHtml(f.c))+'<input id="ains-'+f.k+'" data-ains-dato="'+f.k+'" inputmode="decimal" autocomplete="off" value="'+escapeHtml(String(m[f.k] == null ? "" : m[f.k]))+'" style="'+_MAD_ING_INP+';width:90px"></label>'; }).join("")
+    + '</div>'
     + '<details id="ains-dosis-box" style="margin-top:12px;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;background:#f8fafc">'
-    +   '<summary style="font-size:13px;font-weight:700;cursor:pointer">⚗️ Dosis de esta corrida</summary>'
+    +   '<summary style="font-size:13px;font-weight:700;cursor:pointer">⚗️ Dosis de esta corrida <span id="ains-dosis-de" style="font-weight:400;font-size:11px;color:#475569"></span></summary>'
     +   '<div style="display:flex;gap:16px;flex-wrap:wrap">'+_algInsDosisHTML()+'</div>'
-    +   '<button class="btn" type="button" onclick="algInsDosisExcel()" style="font-size:11px;margin-top:8px">↺ Volver a las dosis del Excel</button>'
+    +   '<button class="btn" type="button" onclick="algInsDosisExcel()" title="Las del Excel «CONSUMO DE ALGAS» para los módulos marcados" style="font-size:11px;margin-top:8px">↺ Volver a las dosis del Excel</button>'
     + '</details>'
     + '<div style="font-size:13px;font-weight:700;margin:14px 0 6px">📊 Totales de la corrida</div>'
     + '<div id="ains-tarjetas" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>'
     + '<div class="tw"><table class="ft" style="font-size:12px"><thead><tr><th>Producto</th><th>Unidad</th>'
     +   ALG_INS_BLOQUES.map(function(b){ return '<th>'+b+'</th>'; }).join("")
-    +   '<th>Calculado</th><th>Real</th><th title="Real − calculado; verde hasta ±10 %, ámbar hasta ±25 %, rojo más">Diferencia</th></tr></thead>'
+    +   '<th>Total</th></tr></thead>'
     +   '<tbody id="ains-tot">'+_algInsTotHTML()+'</tbody></table></div>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
     +   '<button class="btn" type="button" onclick="algInsRevisar()">🔍 Revisar</button>'
@@ -6694,10 +6740,8 @@ function _algInsTomarPantalla(){
   e.m.dias = Array.from(fp.querySelectorAll("#ains-dias tr[data-ains-dia]")).map(function(tr){
     const d = {}; tr.querySelectorAll("[data-ains-dk]").forEach(function(inp){ d[inp.getAttribute("data-ains-dk")] = inp.value; }); return d;
   });
+  fp.querySelectorAll("[data-ains-dato]").forEach(function(inp){ e.m[inp.getAttribute("data-ains-dato")] = inp.value; });
   fp.querySelectorAll("[data-ains-par]").forEach(function(inp){ e.m.params[inp.getAttribute("data-ains-par")] = inp.value; });
-  const real = {};
-  fp.querySelectorAll("[data-ains-real]").forEach(function(inp){ if(String(inp.value).trim() !== "") real[inp.getAttribute("data-ains-real")] = inp.value; });
-  e.m.real = real;
 }
 /** Lo calculado, EN SU SITIO: no se repinta ninguna casilla (se perdería el foco al teclear). */
 function _algInsPintarCalc(){
@@ -6710,31 +6754,21 @@ function _algInsPintarCalc(){
     const x = R.dias[j++];
     set("ains-mat-" + i, x ? _algInsFmt(x.matrices) : ""); set("ains-fun-" + i, x ? _algInsFmt(x.fundas) : "");
   });
-  let conReal = 0, peor = null;
   ALG_INS_PRODUCTOS.forEach(function(p){
     ALG_INS_BLOQUES.forEach(function(b){ const v = R.bloques[b][p.k]; set("ains-t-" + p.k + "-" + b, v > 0 ? _algInsFmt(v) : "·"); });
-    const t = R.total[p.k], r = R.real[p.k], d = R.dif[p.k];
+    const t = R.total[p.k];
     set("ains-t-" + p.k + "-calc", t > 0 ? _algInsFmt(t) : "·");
-    const tr = document.getElementById("ains-tr-" + p.k); if(tr) tr.style.opacity = (t > 0 || r !== null) ? "" : "0.45";
-    const el = document.getElementById("ains-t-" + p.k + "-dif");
-    if(!el) return;
-    if(r === null){ el.textContent = ""; el.style.color = ""; el.removeAttribute("data-ains-nivel"); return; }
-    conReal++;
-    const pct = t > 0 ? d / t * 100 : null;
-    const nivel = pct === null ? (d === 0 ? "ok" : "alto") : Math.abs(pct) <= 10 ? "ok" : Math.abs(pct) <= 25 ? "medio" : "alto";
-    el.textContent = (d > 0 ? "+" : "") + _algInsFmt(d) + (pct === null ? "" : " (" + (pct > 0 ? "+" : "") + Math.round(pct) + " %)");
-    el.style.color = nivel === "ok" ? "#166534" : nivel === "medio" ? "#92400e" : "#991b1b";
-    el.setAttribute("data-ains-nivel", nivel);
-    if(pct !== null && (!peor || Math.abs(pct) > Math.abs(peor.pct))) peor = { p: p.p, pct: pct };
+    const tr = document.getElementById("ains-tr-" + p.k); if(tr) tr.style.opacity = t > 0 ? "" : "0.45";
   });
   const card = function(t, v, s){ return '<div style="flex:1 1 130px;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;background:#fff"><div style="font-size:10px;color:#64748b;text-transform:uppercase">'+t+'</div><div style="font-size:18px;font-weight:800">'+v+'</div><div style="font-size:10px;color:#64748b">'+s+'</div></div>'; };
   const tj = document.getElementById("ains-tarjetas");
   if(tj) tj.innerHTML = card("Días de entrega", R.dias.length, "con datos")
-    + card("Fundas", _algInsFmt(R.fundas) || "0", _algInsFmt(R.cepas.n2) + " matrices")
+    + card("Fundas de producción", _algInsFmt(R.prod) || "0", "lo tecleado en los días")
+    + card("Fundas", _algInsFmt(R.fundas) || "0", "con " + _algInsFmt(R.cepas.n2) + " matrices")
     + card("Cultivo de cepas", (_algInsFmt(R.cepas.litros) || "0") + " L", R.cepas.n2 + " × 2 L · " + R.cepas.n1 + " × 1 L · " + R.cepas.n150 + " × 150 mL · " + R.cepas.tubos + " tubos")
-    + card("Masivos", (_algInsFmt(R.tnMasivos) || "0") + " Tn", "PBR: " + _algInsFmt(algInsParam(e.m, "pbr.tn")) + " Tn")
-    + card("Con Real", conReal + " de " + ALG_INS_PRODUCTOS.filter(function(p){ return R.total[p.k] > 0; }).length, "productos")
-    + card("Mayor diferencia", peor ? (peor.pct > 0 ? "+" : "") + Math.round(peor.pct) + " %" : "—", peor ? escapeHtml(peor.p) : "sin Real");
+    + card("Masivos", (_algInsFmt(R.tnMasivos) || "0") + " Tn", "en los días de entrega")
+    + card("PBR", (_algInsFmt(R.pbrTn) || "0") + " Tn", (_algInsFmt(R.pbrN) || "0") + " fotobiorreactores");
+  set("ains-dosis-de", e.dosisDe ? "· " + e.dosisDe : "");
 }
 function _algInsPintarOrigen(){
   const el = document.getElementById("ains-origen"), e = _algInsEst; if(!el || !e) return;
@@ -6772,8 +6806,43 @@ function _algInsOnInput(ev){
   _algInsTomarPantalla();
   e.sucio = true;
   if(e.cargadaDe && e.cargadaDe !== algInsTxt(e.m.corrida, 20)){ e.cargadaDe = ""; e.origen = "nuevo"; }
+  if(t.hasAttribute && t.hasAttribute("data-ains-par")){ e.dosisAuto = false; e.dosisDe = "cambiadas a mano"; }
   _algInsBorrGuardar();
+  if(t.hasAttribute && t.hasAttribute("data-ains-mod") && e.dosisAuto) _algInsDosisPorModulos();
   _algInsPintarCalc(); _algInsPintarOrigen();
+}
+/** Las dosis guardadas desde este dispositivo, por módulos: { "4, 5": { corrida, params } }. */
+function _algInsDosisLocal(){ try{ const o = JSON.parse(localStorage.getItem(ALG_INS_DOSIS_KEY) || "{}"); return (o && typeof o === "object" && !Array.isArray(o)) ? o : {}; }catch(_){ return {}; } }
+function _algInsDosisAnota(m){
+  const mt = algInsModulosTxt(m.modulos); if(!mt) return;
+  const o = _algInsDosisLocal(), c = algInsTxt(m.corrida, 20), n = function(x){ const v = Number(x); return isFinite(v) ? v : -Infinity; };
+  if(o[mt] && n(o[mt].corrida) > n(c)) return;   // una corrida vieja reabierta y vuelta a guardar no pisa las de una más nueva
+  const params = {}; ALG_INS_PARAMS.forEach(function(p){ params[p.k] = String(algInsParam(m, p.k)); });
+  o[mt] = { corrida: c, params: params };
+  try{ localStorage.setItem(ALG_INS_DOSIS_KEY, JSON.stringify(o)); }catch(_){}
+}
+/** Corrida nueva: al marcar los módulos, sus dosis. La última corrida guardada de esos módulos (la más alta entre la hoja y
+ *  este dispositivo) o, si no hay ninguna, las del Excel para esos módulos. Sólo mientras nadie haya tocado una dosis. */
+function _algInsDosisPorModulos(){
+  const e = _algInsEst; if(!e || !e.dosisAuto) return;
+  const mt = algInsModulosTxt(e.m.modulos); if(!mt) return;
+  const c = algInsTxt(e.m.corrida, 20), n = function(x){ const v = Number(x); return isFinite(v) ? v : -Infinity; };
+  let src = e.hoja ? algInsDosisPrevias(e.hoja, mt, c) : null;
+  const loc = _algInsDosisLocal()[mt];
+  if(loc && loc.params && typeof loc.params === "object" && String(loc.corrida) !== c && (!src || n(loc.corrida) > n(src.corrida))) src = { corrida: String(loc.corrida), params: loc.params };
+  const ex = Object.prototype.hasOwnProperty.call(ALG_INS_DOSIS_MOD, mt) ? ALG_INS_DOSIS_MOD[mt] : null;
+  e.m.params = src ? Object.assign(algInsParamsDef(), src.params) : algInsParamsExcel(mt);
+  e.dosisDe = src ? "de la corrida " + src.corrida + " (módulos " + mt + ")" : "del Excel" + (ex ? " (corrida " + ex.corrida + ", módulos " + mt + ")" : "");
+  document.querySelectorAll("#fp-insalgas [data-ains-par]").forEach(function(inp){ inp.value = e.m.params[inp.getAttribute("data-ains-par")]; });
+  _algInsBorrGuardar(); _algInsPintarCalc();
+  if(!e.hoja && !e.dosisLeida){
+    e.dosisLeida = true;   // la hoja se lee UNA vez por corrida: con ella, las de otro dispositivo también cuentan
+    _madHojaFresca(ALG_INS_SHEET).then(function(h){
+      if(!h || _algInsEst !== e) return;
+      e.hoja = h; _algInsPintarComparar();
+      if(e.dosisAuto) _algInsDosisPorModulos();   // con los módulos marcados AHORA (pudieron cambiar mientras se leía)
+    });
+  }
 }
 function renderAlgInsumos(){
   const fp = document.getElementById("fp-insalgas"); if(!fp) return;
@@ -6788,7 +6857,7 @@ function renderAlgInsumos(){
 }
 function algInsAgregarDia(){
   _algInsTomarPantalla();
-  _algInsEst.m.dias.push({ veces: String(ALG_INS_VECES_DEF) });
+  _algInsEst.m.dias.push({});
   const tb = document.getElementById("ains-dias"); if(tb) tb.innerHTML = _algInsDiasHTML();
   _algInsEst.sucio = true; _algInsBorrGuardar(); _algInsPintarCalc(); _algInsPintarOrigen();
 }
@@ -6803,11 +6872,24 @@ function algInsQuitarDia(i){
   _algInsEst.sucio = true; _algInsBorrGuardar(); _algInsPintarCalc(); _algInsPintarOrigen();
 }
 function algInsDosisExcel(){
-  if(!confirm("¿Volver a poner TODAS las dosis de esta corrida como en el Excel?")) return;
+  if(!confirm("¿Volver a poner TODAS las dosis de esta corrida como en el Excel (las de los módulos marcados)?")) return;
   _algInsTomarPantalla();
-  _algInsEst.m.params = algInsParamsDef();
+  const mt = algInsModulosTxt(_algInsEst.m.modulos);
+  _algInsEst.m.params = algInsParamsExcel(mt);
+  _algInsEst.dosisAuto = false; _algInsEst.dosisDe = "del Excel" + (mt ? " (módulos " + mt + ")" : "");
   document.querySelectorAll("#fp-insalgas [data-ains-par]").forEach(function(inp){ inp.value = _algInsEst.m.params[inp.getAttribute("data-ains-par")]; });
   _algInsEst.sucio = true; _algInsBorrGuardar(); _algInsPintarCalc(); _algInsPintarOrigen();
+}
+/** 🧹 Vaciar: borra lo escrito en los días y en el PBR; la corrida, el técnico, los módulos y las dosis se quedan. */
+function algInsVaciar(){
+  _algInsTomarPantalla();
+  const m = _algInsEst.m;
+  const hay = algInsDiasUsados(m).length || ALG_INS_DATOS.some(function(f){ return String(m[f.k] == null ? "" : m[f.k]).trim() !== ""; });
+  if(hay && !confirm("¿Vaciar los días de entrega y el PBR? La corrida, el técnico, los módulos y las dosis se quedan.")) return;
+  m.dias = []; for(let i = 0; i < ALG_INS_DIAS_DEF; i++) m.dias.push({});
+  ALG_INS_DATOS.forEach(function(f){ m[f.k] = ""; });
+  _algInsEst.sucio = true; _algInsBorrGuardar();
+  _algInsMontar();
 }
 function algInsNueva(){
   _algInsTomarPantalla();
@@ -6833,6 +6915,7 @@ function _algInsCargar(m, origen){
   const hoja = _algInsEst ? _algInsEst.hoja : null;
   _algInsEst = _algInsEstNuevo(m);
   _algInsEst.cargadaDe = algInsTxt(m.corrida, 20); _algInsEst.origen = origen; _algInsEst.hoja = hoja;
+  _algInsEst.dosisDe = "las guardadas con la corrida " + _algInsEst.cargadaDe;
   _algInsBorrGuardar();
   _algInsMontar();
 }
@@ -6870,7 +6953,7 @@ function _algInsPintarComparar(){
   const box = document.getElementById("ains-comp"), e = _algInsEst; if(!box || !e || !e.hoja) return;
   const res = algInsResumenHoja(e.hoja).slice(0, ALG_INS_COMPARA);
   if(!res.length){ box.innerHTML = '<div style="font-size:11px;color:#64748b">La hoja no tiene ninguna corrida guardada todavía.</div>'; return; }
-  const prods = ALG_INS_PRODUCTOS.filter(function(p){ return res.some(function(r){ return r.total[p.k] > 0 || r.real[p.k] !== undefined; }); });
+  const prods = ALG_INS_PRODUCTOS.filter(function(p){ return res.some(function(r){ return r.total[p.k] > 0; }); });
   box.innerHTML = '<div class="tw"><table class="ft" style="font-size:11px"><thead><tr><th>Producto</th>'
     + res.map(function(r){ return '<th style="text-align:right">'+escapeHtml(r.corrida)+'<div style="font-weight:400;color:#64748b">'+escapeHtml(algInsFechaDmy(r.fecha))+'</div>'
         + '<button class="btn" type="button" data-c="'+escapeHtml(r.corrida)+'" onclick="algInsCargarDeHoja(this.getAttribute(\'data-c\'))" title="Traer esta corrida a la ficha" style="font-size:10px;padding:1px 5px">⬇ Cargar</button></th>'; }).join("")
@@ -6878,12 +6961,12 @@ function _algInsPintarComparar(){
     + prods.map(function(p){
         return '<tr><td>'+escapeHtml(p.p)+' <span style="color:#64748b">('+p.u+')</span></td>'
           + res.map(function(r){
-              const t = r.total[p.k], re = r.real[p.k];
-              return '<td style="text-align:right">'+(t > 0 ? _algInsFmt(t) : "·")+(re !== undefined ? '<div style="color:#1e40af" title="Real">'+_algInsFmt(re)+'</div>' : "")+'</td>';
+              const t = r.total[p.k];
+              return '<td style="text-align:right">'+(t > 0 ? _algInsFmt(t) : "·")+'</td>';
             }).join("")
           + '</tr>';
       }).join("")
-    + '</tbody></table></div><div style="font-size:10px;color:#64748b;margin-top:4px">Arriba lo calculado; en azul, el Real anotado. Las ' + res.length + ' corridas más altas de la hoja.</div>';
+    + '</tbody></table></div><div style="font-size:10px;color:#64748b;margin-top:4px">Lo calculado de las ' + res.length + ' corridas más altas de la hoja.</div>';
 }
 function algInsCargarDeHoja(c){
   const e = _algInsEst; if(!e || !e.hoja) return;
@@ -6957,6 +7040,7 @@ async function algInsGuardar(){ return _madGridBloqueada("fp-insalgas", async fu
   const ok = await _madPostConSello(payload, _gas, _t);
   if(ok || _t.outcome === "queued"){
     algInsLogAnota(c, payload.rows.length, ok ? "ok" : "cola", _envio);
+    _algInsDosisAnota(m);
     _algInsPintaLog();
     if(_algInsEst === e){ e.sucio = false; e.cargadaDe = c; e.origen = ok ? "enviado" : "cola"; if(ok) e.hoja = null; _algInsBorrGuardar(); _algInsPintarOrigen(); }
     if(ok){ toast("✅ Corrida " + c + " guardada · " + payload.rows.length + " filas", "ok", 5000); return; }

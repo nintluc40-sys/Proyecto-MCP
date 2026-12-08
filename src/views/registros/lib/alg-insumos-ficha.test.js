@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /* LAB. ALGAS · 🧪 INSUMOS · la ficha en el monolito (2026-12-04, usuario): pestaña al lado de la Bitácora; se teclean los días
-   y lo calculado se actualiza EN SU SITIO; el Real da la diferencia; guardar manda la corrida ENTERA y pregunta si ya existe;
-   «Traer lo guardado» y «⬇ Cargar» la reabren; lo tecleado sobrevive a recargar; dos Excel. Cifras y nombres INVENTADOS. */
+   y lo calculado se actualiza EN SU SITIO; guardar manda la corrida ENTERA y pregunta si ya existe; «Traer lo guardado» y
+   «⬇ Cargar» la reabren; lo tecleado sobrevive a recargar; dos Excel. 07-12: sin Real; PBR (toneladas y fotobiorreactores)
+   por corrida; KPI de fundas de producción; 🧹 Vaciar; las dosis llegan al marcar los módulos. Cifras INVENTADAS. */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['renderAlgInsumos', 'algInsGuardar', 'algInsAgregarDia', 'algInsQuitarDia', 'algInsTraerCorrida', 'algInsTraerHoja',
   'algInsCargarDeHoja', 'algInsNueva', 'algInsDosisExcel', 'algInsExcelPantalla', 'algInsExcelVariasBtn', 'algInsRevisar',
-  'LAB_TABS', 'TAB_META', '_madHojaPideGasNuevo', 'ALG_INS_SHEET', '_gasVersionLocal', '_loadSyncQueue', 'ALG_INS_TECNICOS'];
+  'LAB_TABS', 'TAB_META', '_madHojaPideGasNuevo', 'ALG_INS_SHEET', '_gasVersionLocal', '_loadSyncQueue', 'ALG_INS_TECNICOS', 'algInsVaciar'];
 const H = {};
 const avisos = [];
 const envios = [];
@@ -87,14 +88,16 @@ function cabecera(c = '577') {
 }
 function dias577() {
   [['150', '2', '40'], ['120', '2', '40'], ['150', '3', '75'], ['120', '2', '40']].forEach(([p, tw, tn], i) => { dia(i, 'prod', p); dia(i, 'tw', tw); dia(i, 'tn', tn); });
-  dia(4, 'prod', '90'); dia(4, 'veces', '1'); dia(4, 'tw', '1'); dia(4, 'tt', '1'); dia(4, 'fundasTt', '48'); dia(4, 'tn', '40');
+  dia(4, 'prod', '90'); dia(4, 'tw', '1'); dia(4, 'tt', '1'); dia(4, 'tn', '40');
 }
+const pbr = (tn, n) => { teclea(q('#ains-pbrTn'), tn); teclea(q('#ains-pbrN'), n); };
 /** La 577 como la guardaría la ficha, en filas-objeto de la hoja. */
 function hojaCon(corrida, ajustes = {}) {
   const m = algInsNuevo('2026-11-30');
   m.corrida = corrida; m.modulos = ['4', '5']; m.tecnico = ajustes.tecnico || 'Daniel Panchana - Michael Roca';
-  m.dias = [{ prod: '150', veces: '2', tw: '2', tn: '40' }, { prod: '90', veces: '1', tw: '1', tt: '1', fundasTt: '48', tn: '40' }];
-  Object.assign(m.real, ajustes.real || {});
+  m.dias = [{ prod: '150', tw: '2', tn: '40' }, { prod: '90', tw: '1', tt: '1', tn: '40' }];
+  m.pbrTn = ajustes.pbrTn || '45'; m.pbrN = '6';
+  Object.assign(m.params, ajustes.params || {});
   return algInsBuildRows(m).map((r) => Object.fromEntries(ALG_INS_HEADERS.map((h, i) => [h, r[i]])));
 }
 async function montar() {
@@ -105,7 +108,7 @@ async function montar() {
 }
 
 beforeEach(async () => {
-  for (const x of ['larv4_gas_sello_ok', 'larv4_syncqueue', 'larv4_alg_ins_log', 'larv4_alg_ins_borr']) localStorage.removeItem(x);
+  for (const x of ['larv4_gas_sello_ok', 'larv4_syncqueue', 'larv4_alg_ins_log', 'larv4_alg_ins_borr', 'larv4_alg_ins_dosis']) localStorage.removeItem(x);
   avisos.length = 0; envios.length = 0; excels.length = 0; preguntas.length = 0;
   respuestaVer = { ok: true, version: H._gasVersionLocal() };
   hoja = [];
@@ -121,11 +124,17 @@ describe('Lab. Algas · 🧪 Insumos · la pestaña', () => {
     expect(document.getElementById('fp-insalgas')).not.toBe(null);
     expect(H._madHojaPideGasNuevo(H.ALG_INS_SHEET)).toBe(true);
   });
-  it('abre con 5 días, «veces» en 2 y las dosis del Excel', () => {
+  it('abre con 5 días (sólo fundas de producción, masivos y toneladas), el PBR de la corrida y las dosis del Excel', () => {
     expect(qa('#ains-dias tr[data-ains-dia]')).toHaveLength(5);
-    expect(q('tr[data-ains-dia="0"] [data-ains-dk="veces"]').value).toBe('2');
+    expect(qa('tr[data-ains-dia="0"] [data-ains-dk]').map((x) => x.getAttribute('data-ains-dk'))).toEqual(['prod', 'tw', 'tt', 'tn']);
+    expect(q('#ains-pbrTn').value).toBe('');
+    expect(q('#ains-pbrN').value).toBe('');
     expect(q('[data-ains-par="cep.vol1"]').value).toBe('0.75');
-    expect(q('[data-ains-par="pbr.tnDes"]').value).toBe('3');
+    expect(q('[data-ains-par="mas.nitrato"]').value).toBe('50');
+    expect(q('[data-ains-par="pbr.prolineA"]').value).toBe('2');
+    expect(q('[data-ains-par="pbr.tnDes"]')).toBe(null);
+    expect(q('[data-ains-real]')).toBe(null);
+    expect(qa('#ains-tot').length && document.querySelector('#fp-insalgas thead').textContent).not.toContain('Real');
     expect(qa('[data-ains-mod]').map((x) => x.getAttribute('data-ains-mod'))).toEqual(['CIO', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
   });
 });
@@ -135,7 +144,10 @@ describe('Lab. Algas · 🧪 Insumos · lo calculado, en su sitio', () => {
     const inp = q('tr[data-ains-dia="0"] [data-ains-dk="prod"]');
     dia(0, 'prod', '150'); dia(0, 'tw', '2'); dia(0, 'tn', '40');
     expect(txt('ains-mat-0')).toBe('22');
-    expect(txt('ains-fun-0')).toBe('194');
+    expect(txt('ains-fun-0')).toBe('172');   // es el único día, o sea el último: matrices 1 vez
+    dia(1, 'prod', '120');
+    expect(txt('ains-fun-0')).toBe('194');   // ya no es el último: 2 veces
+    expect(txt('ains-fun-1')).toBe('138');
     expect(txt('ains-t-' + k('Cloro') + '-Masivos')).toBe((2800).toLocaleString('es-EC'));
     expect(q('tr[data-ains-dia="0"] [data-ains-dk="prod"]')).toBe(inp);   // la casilla no se repinta (no pierde el foco)
     expect(q('#ains-tarjetas').textContent).toContain('Cultivo de cepas');
@@ -145,16 +157,34 @@ describe('Lab. Algas · 🧪 Insumos · lo calculado, en su sitio', () => {
     teclea(q('[data-ains-par="mas.cloro"]'), '80');
     expect(txt('ains-t-' + k('Cloro') + '-Masivos')).toBe('800');
   });
-  it('el Real da la diferencia con su color', () => {
-    dia(0, 'tn', '10');   // Trilon B: 15 g/Tn × 10 + 3 × 15 del PBR = 195 g
-    teclea(q('[data-ains-real="' + k('Trilon B') + '"]'), '200');
-    expect(document.getElementById('ains-t-' + k('Trilon B') + '-dif').getAttribute('data-ains-nivel')).toBe('ok');
-    teclea(q('[data-ains-real="' + k('Trilon B') + '"]'), '230');   // +18 %: ámbar (más de 10, hasta 25)
-    expect(document.getElementById('ains-t-' + k('Trilon B') + '-dif').getAttribute('data-ains-nivel')).toBe('medio');
-    teclea(q('[data-ains-real="' + k('Trilon B') + '"]'), '300');
-    const el = document.getElementById('ains-t-' + k('Trilon B') + '-dif');
-    expect(el.getAttribute('data-ains-nivel')).toBe('alto');
-    expect(el.textContent).toContain('+105');
+  it('el PBR de la corrida: toneladas × todas las dosis y Proline por fotobiorreactor; y las tarjetas', () => {
+    dia(0, 'prod', '100'); dia(1, 'prod', '96');
+    pbr('45', '6');
+    expect(txt('ains-t-' + k('Trilon B') + '-PBR')).toBe('900');                  // 20 g/Tn × 45 Tn
+    expect(txt('ains-t-' + k('Proline A') + '-PBR')).toBe('12');                  // 2 L × 6
+    expect(txt('ains-t-' + k('Proline B') + '-calc')).toBe('12');
+    const tj = q('#ains-tarjetas').textContent;
+    expect(tj).toContain('Fundas de producción196');
+    expect(tj).toContain('45 Tn');
+    expect(tj).toContain('6 fotobiorreactores');
+    expect(tj).not.toContain('Real');
+  });
+  it('🧹 Vaciar borra los días y el PBR (preguntando) y deja la corrida, el técnico, los módulos y las dosis', async () => {
+    cabecera('600'); await espera(); dias577(); pbr('45', '6');
+    teclea(q('[data-ains-par="fun.ml1"]'), '13');
+    confirmar = false; H.algInsVaciar();
+    expect(q('tr[data-ains-dia="0"] [data-ains-dk="prod"]').value).toBe('150');
+    confirmar = true; H.algInsVaciar();
+    expect(preguntas).toHaveLength(2);
+    expect(qa('#ains-dias tr[data-ains-dia]')).toHaveLength(5);
+    expect(qa('#ains-dias [data-ains-dk]').every((x) => x.value === '')).toBe(true);
+    expect(q('#ains-pbrTn').value).toBe('');
+    expect(q('#ains-corrida').value).toBe('600');
+    expect(q('#ains-tecnico').value).toBe('John Muñoz - Nelson de la Cruz');
+    expect(q('[data-ains-mod="5"]').checked).toBe(true);
+    expect(q('[data-ains-par="fun.ml1"]').value).toBe('13');
+    H.algInsVaciar();   // ya vacía: no pregunta
+    expect(preguntas).toHaveLength(2);
   });
   it('➕ agrega un día y 🗑 lo quita (preguntando si tiene datos)', () => {
     H.algInsAgregarDia();
@@ -166,10 +196,40 @@ describe('Lab. Algas · 🧪 Insumos · lo calculado, en su sitio', () => {
     expect(qa('#ains-dias tr[data-ains-dia]')).toHaveLength(5);
     expect(preguntas).toHaveLength(2);
   });
-  it('↺ devuelve las dosis del Excel', () => {
+  it('↺ devuelve las dosis del Excel de los módulos marcados', async () => {
     teclea(q('[data-ains-par="cep.vol2"]'), '1.8');
+    mod('9'); mod('10'); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('70');   // tocada una dosis, marcar módulos ya no las cambia
     H.algInsDosisExcel();
     expect(q('[data-ains-par="cep.vol2"]').value).toBe('1.6');
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('40');
+  });
+  it('dosis al marcar los módulos: sin nada guardado, las del Excel para esos módulos', async () => {
+    mod('4'); mod('5'); await espera();
+    expect(q('[data-ains-par="mas.vitc"]').value).toBe('9');
+    expect(q('[data-ains-par="pbr.cloro"]').value).toBe('500');
+    expect(txt('ains-dosis-de')).toContain('del Excel (corrida 607, módulos 4, 5)');
+  });
+  it('dosis al marcar los módulos: las de la corrida guardada más alta de esos módulos en la hoja', async () => {
+    hoja = [...hojaCon('600', { params: { 'mas.cloro': '55' } }), ...hojaCon('590', { params: { 'mas.cloro': '66' } })];
+    teclea(q('#ains-corrida'), '612');
+    mod('4'); mod('5'); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('55');
+    expect(txt('ains-dosis-de')).toContain('de la corrida 600');
+  });
+  it('dosis al marcar los módulos: las de la última guardada DESDE ESTE DISPOSITIVO, aunque la hoja no responda', async () => {
+    cabecera('601'); await espera(); dias577();
+    teclea(q('[data-ains-par="mas.cloro"]'), '40');
+    await H.algInsGuardar(); await espera();
+    expect(envios).toHaveLength(1);
+    hoja = null;
+    H.algInsNueva(); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('70');
+    mod('4'); mod('5'); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('40');
+    expect(txt('ains-dosis-de')).toContain('de la corrida 601');
+    mod('3');   // otros módulos: «3, 4, 5» no tiene nada guardado ni en el Excel
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('70');
   });
   it('Técnico es una lista cerrada con las 6 duplas; se elige y vuelve con el borrador', async () => {
     expect(q('#ains-tecnico').tagName).toBe('SELECT');
@@ -208,7 +268,8 @@ describe('Lab. Algas · 🧪 Insumos · guardar', () => {
     expect(envios).toHaveLength(1);
     expect(envios[0].sheetName).toBe('Insumos Algas');
     expect(envios[0].rows.every((r) => r[0] === '577' && r[1] === '4, 5')).toBe(true);
-    expect(envios[0].rows.find((r) => r[4] === 'Resultado' && r[5] === 'Total' && r[6] === 'Cloro')[8]).toBe(20910);
+    expect(envios[0].rows.find((r) => r[4] === 'Resultado' && r[5] === 'Total' && r[6] === 'Cloro')[8]).toBe(3750 + 16450 + 500);   // sin toneladas de PBR
+    expect(envios[0].rows.every((r) => r[9] === '')).toBe(true);
     expect(q('#ains-origen').textContent).toContain('guardada en la hoja');
     expect(q('#ains-log').textContent).toContain('577');
   });
@@ -251,8 +312,8 @@ describe('Lab. Algas · 🧪 Insumos · guardar', () => {
 });
 
 describe('Lab. Algas · 🧪 Insumos · reabrir, tablero y borrador', () => {
-  it('«Traer lo guardado» rellena la ficha desde la hoja: módulos, días, dosis y Real', async () => {
-    hoja = hojaCon('577', { real: { [k('Cloro')]: '4000' } });
+  it('«Traer lo guardado» rellena la ficha desde la hoja: módulos, días, PBR y dosis', async () => {
+    hoja = hojaCon('577', { params: { 'mas.cloro': '44' } });
     teclea(q('#ains-corrida'), '577');
     confirmar = true;
     await H.algInsTraerCorrida(); await espera();
@@ -260,9 +321,15 @@ describe('Lab. Algas · 🧪 Insumos · reabrir, tablero y borrador', () => {
     expect(q('[data-ains-mod="4"]').checked).toBe(true);
     expect(q('[data-ains-mod="3"]').checked).toBe(false);
     expect(qa('#ains-dias tr[data-ains-dia]')).toHaveLength(2);
-    expect(q('tr[data-ains-dia="1"] [data-ains-dk="fundasTt"]').value).toBe('48');
-    expect(q('[data-ains-real="' + k('Cloro') + '"]').value).toBe('4000');
+    expect(q('tr[data-ains-dia="1"] [data-ains-dk="tt"]').value).toBe('1');
+    expect(q('#ains-pbrTn').value).toBe('45');
+    expect(q('#ains-pbrN').value).toBe('6');
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('44');
+    expect(txt('ains-dosis-de')).toContain('guardadas con la corrida 577');
     expect(q('#ains-origen').textContent).toContain('traída de la hoja');
+    mod('3'); await espera();   // reabierta: sus dosis son las suyas, marcar módulos no las cambia
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('44');
+    teclea(q('[data-ains-mod="3"]'), false);
     // traída: guardarla otra vez ya no pregunta
     await H.algInsGuardar(); await espera();
     expect(preguntas.filter((p) => p.includes('YA está guardada'))).toHaveLength(0);
@@ -276,15 +343,16 @@ describe('Lab. Algas · 🧪 Insumos · reabrir, tablero y borrador', () => {
     expect(q('tr[data-ains-dia="0"] [data-ains-dk="prod"]').value).toBe('33');
   });
   it('el tablero compara las corridas de la hoja y ⬇ Cargar trae una', async () => {
-    hoja = [...hojaCon('577'), ...hojaCon('580', { real: { [k('Cloro')]: '5000' } })];
+    hoja = [...hojaCon('577'), ...hojaCon('580', { pbrTn: '90' })];
     await H.algInsTraerHoja(); await espera();
     const cab = qa('#ains-comp thead th').map((th) => th.textContent);
     expect(cab[1]).toContain('580');
     expect(cab[2]).toContain('577');
-    expect(q('#ains-comp').textContent).toContain('5.000');
+    expect(q('#ains-comp').textContent).toContain('Proline A');
+    expect(q('#ains-comp').textContent).not.toContain('Real');
     H.algInsCargarDeHoja('580'); await espera();
     expect(q('#ains-corrida').value).toBe('580');
-    expect(q('[data-ains-real="' + k('Cloro') + '"]').value).toBe('5000');
+    expect(q('#ains-pbrTn').value).toBe('90');
   });
   it('lo tecleado sobrevive a recargar (borrador del dispositivo)', async () => {
     cabecera('612'); dia(0, 'prod', '140');
