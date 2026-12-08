@@ -18,7 +18,7 @@ const RES = (tq, quien, extra = {}) => ({ _SheetOrigin: 'Camaronera Reservas', F
 function ENC(tq, fecha, quien, si = [], extra = {}) {
   const e = camEncuestaVacia();
   CAM_ITEMS.forEach((it) => { e.r[it.k] = si.includes(it.k) ? 'Sí' : 'No'; if (si.includes(it.k)) e.p[it.k] = '7'; });
-  e.revisoMicro = 'Sí'; e.obs.estres = extra.obs || '';
+  e.revisoMicro = 'Sí'; e.firma = '10,20 30,40 50,60;100,50 120,55'; e.obs.estres = extra.obs || '';
   const f = camEncuestaFila(e, { fecha, hora: '08:00', chequeador: quien, modulo: extra.modulo || 'M01', corrida: extra.corrida || '573', tanque: tq });
   return { _SheetOrigin: 'Camaronera Encuestas', ...Object.fromEntries(CAM_ENC_HEADERS.map((h, i) => [h, f[i]])) };
 }
@@ -62,6 +62,7 @@ describe('Chequeador · la capa pura', () => {
     expect(div.textContent).toContain('Sí 7 %');
     expect(div.textContent).toContain('Estrés: algo raro');
     expect(div.textContent).toContain('soltada el 2026-06-02 por Laura Conde');
+    expect(div.querySelectorAll('svg[aria-label="Firma"]').length).toBe(2);
   });
   it('sin nadie, lo dice', () => {
     expect(chequeadorCuerpoHTML([], {})).toContain('Ningún chequeador');

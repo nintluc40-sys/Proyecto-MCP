@@ -12,6 +12,7 @@ import { store } from '../../core/store.js';
 import { esc } from '../../core/format.js';
 import { bindModal } from '../../ui/modal.js';
 import {
+  camFirmaSVG,
   CAM_SHEET_RES, CAM_SHEET_ENC, CAM_ITEMS, CAM_BLOQUES, CAM_ESTADO,
   camModLbl, camCorr, camTqLbl, camReservas, camEncuestaDesdeFila, camEncResumen,
 } from '../registros/lib/camaronera.model.js';
@@ -86,9 +87,9 @@ function detalleHTML(t) {
   if (!t.encuestas.length) return '<div class="muted" style="font-size:12px">Sin encuestas.</div>';
   const filas = t.encuestas.slice().reverse().map((x) => {
     const obs = CAM_BLOQUES.map((b) => (x.e.obs[b.b] ? `${esc(b.t.replace(/^\d+\.\s*/, ''))}: ${esc(x.e.obs[b.b])}` : '')).filter(Boolean).join(' · ');
-    return `<tr><td style="white-space:nowrap">${esc(x.fecha)} ${esc(x.hora)}</td>${CAM_ITEMS.map((it) => `<td>${celdaResp(x.e, it)}</td>`).join('')}<td>${esc(x.e.revisoMicro || '—')}</td><td>${obs || '—'}</td></tr>`;
+    return `<tr><td style="white-space:nowrap">${esc(x.fecha)} ${esc(x.hora)}</td>${CAM_ITEMS.map((it) => `<td>${celdaResp(x.e, it)}</td>`).join('')}<td>${esc(x.e.revisoMicro || '—')}</td><td>${obs || '—'}</td><td>${camFirmaSVG(x.e.firma, 30) || '—'}</td></tr>`;
   }).join('');
-  return `<div style="overflow-x:auto"><table class="sv-table" style="font-size:11px"><thead><tr><th>Fecha</th>${CAM_ITEMS.map((it) => `<th title="${esc(it.t)}">${esc(it.c)}</th>`).join('')}<th>Revisó micro.</th><th>Observaciones</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+  return `<div style="overflow-x:auto"><table class="sv-table" style="font-size:11px"><thead><tr><th>Fecha</th>${CAM_ITEMS.map((it) => `<th title="${esc(it.t)}">${esc(it.c)}</th>`).join('')}<th>Revisó micro.</th><th>Observaciones</th><th>Firma</th></tr></thead><tbody>${filas}</tbody></table></div>`;
 }
 
 /** Cuerpo del modal para el estado elegido (chequeador y tanque). */

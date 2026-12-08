@@ -8,12 +8,14 @@
 //  · Un tanque es de UN chequeador, no se transfiere; se reserva por módulo + corrida + tanque y termina al DESPACHARSE
 //    (una fila de despacho de ese tanque en esa corrida). El dueño puede soltarlo SÓLO el día que lo marcó y sin
 //    encuestas; después, sólo el supervisor lo libera.
-//  · Nombre de la lista + clave de 4 dígitos que cada uno crea la primera vez; el GAS la guarda (con sal) en sus
-//    propiedades, NO en el libro, y la comprueba en cada escritura. Reservar, soltar y la encuesta van SIEMPRE por el GAS.
+//  · Se entra SÓLO con el nombre de la lista (08-12, ronda 5: «quita el tema de contraseña… la información se fijaría
+//    por nombres»), también el supervisor. Reservar, soltar y la encuesta van SIEMPRE por el GAS, que comprueba que el
+//    tanque sea de ese nombre.
+//  · Al final de la encuesta, la FIRMA dibujada con el dedo, obligatoria; con «copiar», una firma vale para todas.
 //  · Encuesta: una por tanque y día (volver a guardarla ese día la reemplaza), fecha y hora las pone la app; todo ítem
 //    respondido «Sí» pide su % (0–100), salvo la confirmación de microbiología.
 const CAM_CHEQUEADORES = ["Jesús Delgado","Darwin Rodríguez","Laura Conde","Luis Méndez","Angel Tómala"];
-// Quien libera tanques de otros (después del día en que se marcaron). Crea su clave igual que los chequeadores.
+// Quien libera tanques de otros (después del día en que se marcaron). Entra con su nombre, como los chequeadores.
 const CAM_SUPERVISOR = "Supervisor";
 const CAM_SHEET_RES = "Camaronera Reservas";
 const CAM_SHEET_ENC = "Camaronera Encuestas";
@@ -49,7 +51,10 @@ const CAM_ENC_HEADERS = ["Fecha","Hora","Chequeador","Módulo","Corrida","Tanque
   .concat(CAM_ITEMS.reduce(function(a, it){ return a.concat([it.c, it.c + " %"]); }, []))
   .concat(["Revisé microbiología"])
   .concat(CAM_BLOQUES.map(function(b){ return "Obs. " + b.t.replace(/^\d+\.\s*/, ""); }))
-  .concat(["ID"]);
+  .concat(["Firma", "ID"]);
+// La firma: trazos sobre un lienzo de CAM_FIRMA_W × CAM_FIRMA_H, en enteros: «x,y x,y;x,y …» («;» separa trazos). Así
+// cabe en una celda (tope CAM_FIRMA_MAX), sólo lleva cifras y se vuelve a dibujar como SVG en cualquier sitio.
+const CAM_FIRMA_W = 300, CAM_FIRMA_H = 120, CAM_FIRMA_MAX = 8000, CAM_FIRMA_MIN_PUNTOS = 5;
 const CAM_MODULOS = ["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","CIO"];
 const CAM_TANQUES = 12;
 
@@ -68,7 +73,6 @@ function camModLbl(v){
 }
 function camCorr(v){ return camTxt(v).replace(/\.0+$/, ""); }
 function camEsNombre(n){ return CAM_CHEQUEADORES.indexOf(n) !== -1; }
-function camClaveValida(c){ return /^\d{4}$/.test(camTxt(c)); }
 /** Fecha de una celda (texto «aaaa-mm-dd», «dd/mm/aaaa» o Date) → «aaaa-mm-dd»; si no se entiende, "". */
 function camIso(v){
   if(v instanceof Date && !isNaN(v)) return v.getFullYear() + "-" + String(v.getMonth() + 1).padStart(2, "0") + "-" + String(v.getDate()).padStart(2, "0");
@@ -87,7 +91,28 @@ function camEncuestaVacia(){
   const r = {}, p = {}, obs = {};
   CAM_ITEMS.forEach(function(it){ r[it.k] = ""; p[it.k] = ""; });
   CAM_BLOQUES.forEach(function(b){ obs[b.b] = ""; });
-  return { r: r, p: p, obs: obs, revisoMicro: "" };
+  return { r: r, p: p, obs: obs, revisoMicro: "", firma: "" };
+}
+/** Los trazos de una firma ([[[x,y],…],…]); si el texto no es una firma bien formada, null. */
+function camFirmaTrazos(s){
+  const t = camTxt(s);
+  if(!t || t.length > CAM_FIRMA_MAX || !/^\d{1,3},\d{1,3}( \d{1,3},\d{1,3})*(;\d{1,3},\d{1,3}( \d{1,3},\d{1,3})*)*$/.test(t)) return null;
+  const trazos = t.split(";").map(function(tr){ return tr.split(" ").map(function(p){ const xy = p.split(","); return [Number(xy[0]), Number(xy[1])]; }); });
+  const fuera = trazos.some(function(tr){ return tr.some(function(p){ return p[0] > CAM_FIRMA_W || p[1] > CAM_FIRMA_H; }); });
+  return fuera ? null : trazos;
+}
+/** Firma válida: bien formada y con trazo de verdad (CAM_FIRMA_MIN_PUNTOS puntos; un toque no es una firma). */
+function camFirmaValida(s){
+  const tr = camFirmaTrazos(s);
+  return !!tr && tr.reduce(function(n, x){ return n + x.length; }, 0) >= CAM_FIRMA_MIN_PUNTOS;
+}
+/** La firma como SVG (sólo cifras: nada que escapar); vacía si no es válida. */
+function camFirmaSVG(s, alto){
+  const tr = camFirmaTrazos(s);
+  if(!tr) return "";
+  return '<svg viewBox="0 0 ' + CAM_FIRMA_W + " " + CAM_FIRMA_H + '" height="' + (alto || 40) + '" style="background:#fff;border:1px solid #e2e8f0;border-radius:4px" role="img" aria-label="Firma">'
+    + tr.map(function(x){ return '<polyline fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="' + x.map(function(p){ return p[0] + "," + p[1]; }).join(" ") + '"/>'; }).join("")
+    + "</svg>";
 }
 function camPct(v){
   const s = camTxt(v).replace(",", ".").replace(/%$/, "").trim();
@@ -107,6 +132,7 @@ function camValidarEncuesta(e){
   });
   if(CAM_SN.indexOf(camTxt(e.revisoMicro)) === -1) errores.push("Falta la confirmación: «" + CAM_BLOQUES[1].confirma.t + "».");
   CAM_BLOQUES.forEach(function(b){ if(camTxt(e.obs && e.obs[b.b]).length > CAM_OBS_MAX) errores.push("La observación de «" + b.t + "» pasa de " + CAM_OBS_MAX + " caracteres."); });
+  if(!camFirmaValida(e.firma)) errores.push("Falta la firma al final de la encuesta.");
   return errores;
 }
 /** La fila de la hoja (en el orden de CAM_ENC_HEADERS). `c` = { fecha, hora, chequeador, modulo, corrida, tanque }. */
@@ -119,6 +145,7 @@ function camEncuestaFila(e, c){
   });
   fila.push(camTxt(e.revisoMicro));
   CAM_BLOQUES.forEach(function(b){ fila.push(camTxt(e.obs && e.obs[b.b]).slice(0, CAM_OBS_MAX)); });
+  fila.push(camFirmaValida(e.firma) ? camTxt(e.firma) : "");
   fila.push(camEncId(c.fecha, c.modulo, c.corrida, c.tanque));
   return fila;
 }
@@ -132,6 +159,7 @@ function camEncuestaDesdeFila(o){
   });
   e.revisoMicro = camTxt(o["Revisé microbiología"]);
   CAM_BLOQUES.forEach(function(b){ e.obs[b.b] = camTxt(o["Obs. " + b.t.replace(/^\d+\.\s*/, "")]); });
+  e.firma = camTxt(o.Firma);
   return { fecha: camIso(o.Fecha), hora: camTxt(o.Hora), chequeador: camTxt(o.Chequeador), modulo: camModLbl(o["Módulo"]),
     corrida: camCorr(o.Corrida), tanque: camTqNum(o.Tanque), id: camTxt(o.ID), e: e };
 }
@@ -238,8 +266,9 @@ function camMicroNiveles(r){
 // ── fin del modelo de Camaronera ──
 export {
   CAM_CHEQUEADORES, CAM_SUPERVISOR, CAM_SHEET_RES, CAM_SHEET_ENC, CAM_RES_HEADERS, CAM_ESTADO, CAM_SN, CAM_SNX, CAM_BLOQUES,
-  CAM_ITEMS, CAM_OBS_MAX, CAM_ENC_HEADERS, CAM_MODULOS, CAM_TANQUES, CAM_DESPACHO_COLS,
-  camTxt, camTqNum, camTqLbl, camModLbl, camCorr, camEsNombre, camClaveValida, camIso, camClaveTanque, camEncId,
+  CAM_ITEMS, CAM_OBS_MAX, CAM_ENC_HEADERS, CAM_FIRMA_W, CAM_FIRMA_H, CAM_FIRMA_MAX, CAM_FIRMA_MIN_PUNTOS,
+  camFirmaTrazos, camFirmaValida, camFirmaSVG, CAM_MODULOS, CAM_TANQUES, CAM_DESPACHO_COLS,
+  camTxt, camTqNum, camTqLbl, camModLbl, camCorr, camEsNombre, camIso, camClaveTanque, camEncId,
   camEncuestaVacia, camPct, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila, camEncResumen,
   camEsDespacho, camNum, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
   camMicroDelTanque, camMicroNiveles,

@@ -5,12 +5,13 @@ import {
   CAM_CHEQUEADORES, CAM_ENC_HEADERS, CAM_ITEMS, CAM_BLOQUES, CAM_RES_HEADERS, CAM_ESTADO,
   camModLbl, camTqNum, camIso, camEncId, camEncuestaVacia, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila,
   camEncResumen, camPct, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
-  camMicroDelTanque, camMicroNiveles, camClaveValida, camEsNombre,
+  camMicroDelTanque, camMicroNiveles, camEsNombre, camFirmaValida, camFirmaTrazos, camFirmaSVG,
 } from './camaronera.model.js';
 
 const larv = (f, corr, tq, extra = {}) => Object.assign({ Fecha: f, Corrida: corr, 'Módulo': 'M01', Tanque: 'TQ ' + tq,
   'Población': '', Lote: '', 'Estadío': '', Toneladas: '', Destino: '', Biomasa: '', 'Densidad cosechada': '', 'Cajas/Tinas': '' }, extra);
-const llena = (v = 'No') => { const e = camEncuestaVacia(); CAM_ITEMS.forEach((it) => { e.r[it.k] = v; if (v === 'Sí') e.p[it.k] = '5'; }); e.revisoMicro = 'Sí'; return e; };
+const llena = (v = 'No') => { const e = camEncuestaVacia(); CAM_ITEMS.forEach((it) => { e.r[it.k] = v; if (v === 'Sí') e.p[it.k] = '5'; }); e.revisoMicro = 'Sí'; e.firma = FIRMA; return e; };
+const FIRMA = '10,20 30,40 50,60;100,50 120,55 140,60';
 const objDe = (fila) => Object.fromEntries(CAM_ENC_HEADERS.map((h, i) => [h, fila[i]]));
 
 describe('Camaronera · la lista y las preguntas', () => {
@@ -23,16 +24,13 @@ describe('Camaronera · la lista y las preguntas', () => {
     expect(CAM_BLOQUES.map((b) => b.items.length)).toEqual([2, 2, 3, 3, 2]);
     expect(CAM_ITEMS.filter((it) => it.op.includes('No se analizó')).map((it) => it.k)).toEqual(['cargas', 'signos']);
   });
-  it('la hoja: cabecera, una columna de % por ítem, confirmación, 5 observaciones y el ID AL FINAL', () => {
+  it('la hoja: cabecera, una columna de % por ítem, confirmación, 5 observaciones, la firma y el ID AL FINAL', () => {
     expect(CAM_ENC_HEADERS.slice(0, 6)).toEqual(['Fecha', 'Hora', 'Chequeador', 'Módulo', 'Corrida', 'Tanque']);
-    expect(CAM_ENC_HEADERS.length).toBe(6 + 12 * 2 + 1 + 5 + 1);
+    expect(CAM_ENC_HEADERS.length).toBe(6 + 12 * 2 + 1 + 5 + 1 + 1);
+    expect(CAM_ENC_HEADERS[CAM_ENC_HEADERS.length - 2]).toBe('Firma');
     expect(CAM_ENC_HEADERS[CAM_ENC_HEADERS.length - 1]).toBe('ID');
     expect(new Set(CAM_ENC_HEADERS).size).toBe(CAM_ENC_HEADERS.length);
     expect(CAM_RES_HEADERS[CAM_RES_HEADERS.length - 1]).toBe('ID');
-  });
-  it('la clave son 4 dígitos exactos', () => {
-    expect(camClaveValida('0420')).toBe(true);
-    for (const x of ['420', '12345', '12a4', '', null]) expect(camClaveValida(x)).toBe(false);
   });
 });
 
@@ -50,9 +48,10 @@ describe('Camaronera · nombres de módulo, tanque y fecha', () => {
 });
 
 describe('Camaronera · la encuesta', () => {
-  it('vacía no se puede guardar: pide las 12 respuestas y la confirmación', () => {
+  it('vacía no se puede guardar: pide las 12 respuestas, la confirmación y la firma', () => {
     const err = camValidarEncuesta(camEncuestaVacia());
-    expect(err.length).toBe(13);
+    expect(err.length).toBe(14);
+    expect(err[13]).toBe('Falta la firma al final de la encuesta.');
     expect(err[0]).toBe('Falta responder «Cromatóforos expandidos».');
     expect(err[12]).toContain('Revisé el análisis de microbiología');
   });
@@ -99,6 +98,39 @@ describe('Camaronera · la encuesta', () => {
     expect(v.e.p.necrosis).toBe('12');
     expect(v.e.p.nado).toBe('');
     expect(camEncResumen(v.e)).toEqual({ si: 1, max: 12 });
+    expect(o.Firma).toBe(FIRMA);
+    expect(v.e.firma).toBe(FIRMA);
+  });
+});
+
+describe('Camaronera · la firma', () => {
+  it('🔴 sin firma no se guarda; con firma, sí', () => {
+    const e = llena('No'); e.firma = '';
+    expect(camValidarEncuesta(e)).toEqual(['Falta la firma al final de la encuesta.']);
+    e.firma = FIRMA;
+    expect(camValidarEncuesta(e)).toEqual([]);
+  });
+  it('trazos: «x,y x,y;…» en enteros dentro del lienzo 300 × 120', () => {
+    expect(camFirmaTrazos('1,2 3,4;5,6')).toEqual([[[1, 2], [3, 4]], [[5, 6]]]);
+    expect(camFirmaTrazos('300,120 0,0')).toEqual([[[300, 120], [0, 0]]]);
+    for (const x of ['301,5 1,1', '5,121 1,1', '1.5,2 3,4', '1,2;', '1,2  3,4', '<svg>', '-1,2 3,4', '', null]) expect(camFirmaTrazos(x), String(x)).toBe(null);
+  });
+  it('🔴 un toque no es firma: hacen falta 5 puntos; y tiene un tope de largo', () => {
+    expect(camFirmaValida('1,1 2,2 3,3 4,4')).toBe(false);
+    expect(camFirmaValida('1,1 2,2;3,3 4,4 5,5')).toBe(true);
+    expect(camFirmaValida(Array(1700).fill('100,100').join(' '))).toBe(false);
+  });
+  it('la fila no lleva una firma mala (se queda vacía)', () => {
+    const e = llena('No'); e.firma = '<b>x</b>';
+    const o = objDe(camEncuestaFila(e, { fecha: '2026-12-08', hora: '07:15', chequeador: 'Laura Conde', modulo: 'M01', corrida: '910', tanque: 4 }));
+    expect(o.Firma).toBe('');
+  });
+  it('se dibuja como SVG con un trazo por línea; mala, nada', () => {
+    const svg = camFirmaSVG(FIRMA, 50);
+    expect((svg.match(/<polyline/g) || []).length).toBe(2);
+    expect(svg).toContain('points="10,20 30,40 50,60"');
+    expect(svg).toContain('height="50"');
+    expect(camFirmaSVG('<script>')).toBe('');
   });
 });
 

@@ -15,7 +15,7 @@ const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['CAM_MOD', 'CAM_TABS', 'TAB_META', 'PINS', 'CAM_ENC_HEADERS', 'CAM_ITEMS', 'CAM_BORR_KEY', 'CAM_CHEQUEADORES',
   'buildGrid', 'pickMod', 'goBack', 'selTab', 'isValidMod', 'isStdMod', 'mLabel', 'updateDots', '_pendientesDelModulo', 'today',
-  'renderCamChequeador', 'camEntrar', 'camSalir', 'camModoCrear', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
+  'renderCamChequeador', 'camEntrar', 'camSalir', 'camFirmaEmpezar', 'camFirmaPunto', 'camFirmaTerminar', 'camFirmaBorrar', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
   'camSoltar', 'camLiberar', 'camSoltarEl', 'camLiberarEl', 'camEscogerEncTq', 'camEncCambio', 'camCopiarMarca', 'camEnviarEncuesta', 'camAbrirSeguimiento',
   'camCerrarSeguimiento', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
 const H = {};
@@ -44,7 +44,7 @@ beforeAll(async () => {
     + '\ntry{ H.setLeer=function(f){_madHojaFresca=f;}; }catch(_){}'
     + '\ntry{ H.setVista=function(m,t){ curMod=m; curTab=t; }; }catch(_){}'
     + '\ntry{ H.ses=function(){ return _camSes; }; }catch(_){}'
-    + '\ntry{ H.olvidar=function(){ _camSes=null; _camDat={ res:null, enc:null, larv:{}, mic:null, error:"" }; _camUi={ mod:"", sel:{}, tq:"", copiar:{}, creando:false, ocupado:false }; }; }catch(_){}\n})();';
+    + '\ntry{ H.olvidar=function(){ _camSes=null; _camDat={ res:null, enc:null, larv:{}, mic:null, error:"" }; _camUi={ mod:"", sel:{}, tq:"", copiar:{}, ocupado:false }; }; }catch(_){}\n})();';
   globalThis.__ENG = H;
   new Function('window', 'document', 'localStorage', 'globalThis', readFileSync(ENGINE, 'utf8') + epilogo)(
     window, document, globalThis.localStorage, globalThis,
@@ -57,8 +57,9 @@ let hojas, envios, respuesta;
 const HOY = () => H.today();
 const larv = (f, tq, extra = {}) => Object.assign({ Fecha: f, Corrida: '920', 'Módulo': 'M03', Tanque: 'TQ ' + tq, 'Población': '', Lote: '', 'Estadío': '', Toneladas: '', Destino: '' }, extra);
 const res = (tq, quien, extra = {}) => Object.assign({ Fecha: HOY(), Hora: '07:00', Chequeador: quien, 'Módulo': 'M03', Corrida: '920', Tanque: 'TQ ' + tq, Estado: 'Activa', 'Fecha de cierre': '', 'Cerrada por': '', ID: 'R|M03|920|' + tq + '|x' }, extra);
+const FIRMA_HOJA = '10,20 30,40 50,60;100,50 120,55';
 const encHoja = (tq, fecha, v = 'No', hora = '07:30') => {
-  const e = H.camEncuestaVacia(); H.CAM_ITEMS.forEach((it) => { e.r[it.k] = v; if (v === 'Sí') e.p[it.k] = '4'; }); e.revisoMicro = 'Sí';
+  const e = H.camEncuestaVacia(); H.CAM_ITEMS.forEach((it) => { e.r[it.k] = v; if (v === 'Sí') e.p[it.k] = '4'; }); e.revisoMicro = 'Sí'; e.firma = FIRMA_HOJA;
   const f = H.camEncuestaFila(e, { fecha, hora, chequeador: 'Laura Conde', modulo: 'M03', corrida: '920', tanque: tq });
   return Object.fromEntries(H.CAM_ENC_HEADERS.map((h, i) => [h, f[i]]));
 };
@@ -92,12 +93,17 @@ beforeEach(() => {
 
 const $ = (s) => document.querySelector(s);
 const fp = () => $('#fp-chequeador');
-async function entrar(nombre = 'Laura Conde', clave = '2468') {
-  $('#cam-nombre').value = nombre; $('#cam-clave').value = clave;
-  await H.camEntrar(false);
+async function entrar(nombre = 'Laura Conde') {
+  $('#cam-nombre').value = nombre;
+  await H.camEntrar();
+}
+/* Firma con el «dedo»: eventos de puntero sobre el recuadro (en happy-dom el recuadro mide 0: el puntero va 1:1 al lienzo). */
+const puntero = (tipo, x, y) => $('#cam-firma').dispatchEvent(new window.PointerEvent(tipo, { clientX: x, clientY: y, pointerId: 1, bubbles: true, cancelable: true }));
+function firmar(trazos = [[[10, 10], [40, 30], [70, 20]], [[100, 60], [140, 90], [180, 70]]]) {
+  for (const t of trazos) { puntero('pointerdown', ...t[0]); t.slice(1).forEach((q) => puntero('pointermove', ...q)); puntero('pointerup', ...t[t.length - 1]); }
 }
 const marcar = (k, v) => { const r = fp().querySelector(`input[name="cam-r-${k}"][value="${v}"]`); expect(r, k + ' ' + v).not.toBeNull(); r.checked = true; H.camEncCambio(r); return r; };
-const todoNo = () => { H.CAM_ITEMS.forEach((it) => marcar(it.k, 'No')); marcar('revisoMicro', 'Sí'); };
+const todoNo = (conFirma = true) => { H.CAM_ITEMS.forEach((it) => marcar(it.k, 'No')); marcar('revisoMicro', 'Sí'); if (conFirma) firmar(); };
 
 describe('Camaronera · la baldosa, el PIN y la pestaña', () => {
   it('🔴 la carátula tiene «🦐 Camaronera»; módulo 17, PIN 2028, no es larvicultura; una sola pestaña', () => {
@@ -122,32 +128,18 @@ describe('Camaronera · entrar', () => {
     const ops = [...fp().querySelectorAll('#cam-nombre option')].map((o) => o.value).filter(Boolean);
     expect(ops).toEqual([...H.CAM_CHEQUEADORES, 'Supervisor']);
   });
-  it('🔴 entra con el GAS; la clave NO queda en el dispositivo', async () => {
+  it('🔴 entra sólo con el nombre: sin clave y sin preguntar al servidor', async () => {
+    expect(fp().querySelector('input[type="password"]')).toBe(null);
+    expect(fp().textContent).not.toMatch(/clave/i);
     await entrar();
-    expect(envios[0]).toEqual({ cam: 'entrar', nombre: 'Laura Conde', clave: '2468' });
-    expect(H.ses()).toEqual({ nombre: 'Laura Conde', clave: '2468' });
+    expect(envios.filter((e) => e.cam)).toEqual([]);
+    expect(H.ses()).toEqual({ nombre: 'Laura Conde' });
     expect(fp().textContent).toContain('👤 Laura Conde');
-    for (let i = 0; i < localStorage.length; i++) expect(localStorage.getItem(localStorage.key(i))).not.toContain('2468');
   });
-  it('clave mala: se queda fuera y dice por qué', async () => {
-    respuesta = () => ({ status: 'error', message: 'Clave equivocada.' });
-    await entrar();
+  it('sin nombre no entra', async () => {
+    await entrar('');
     expect(H.ses()).toBe(null);
-    expect(H.avisos.join(' ')).toContain('Clave equivocada.');
-    expect($('#cam-nombre')).not.toBeNull();
-  });
-  it('sin 4 dígitos ni se pregunta al servidor', async () => {
-    await entrar('Laura Conde', '12');
-    expect(envios).toEqual([]);
-  });
-  it('crear la clave pide repetirla igual', async () => {
-    H.camModoCrear(true);
-    $('#cam-nombre').value = 'Luis Méndez'; $('#cam-clave').value = '1357'; $('#cam-clave2').value = '1358';
-    await H.camEntrar(true);
-    expect(envios).toEqual([]);
-    $('#cam-clave2').value = '1357';
-    await H.camEntrar(true);
-    expect(envios[0]).toEqual({ cam: 'crearClave', nombre: 'Luis Méndez', clave: '1357' });
+    expect(H.avisos.pop()).toContain('Escoge tu nombre');
   });
 });
 
@@ -172,7 +164,7 @@ describe('Camaronera · escoger tanques', () => {
     const cb = fp().querySelector('[data-cam-tq="3"]'); cb.checked = true; H.camMarcarTanque(cb);
     await H.camReservar();
     const r = envios.find((e) => e.cam === 'reservar');
-    expect(r).toEqual({ cam: 'reservar', nombre: 'Laura Conde', clave: '2468', tanques: [{ modulo: 'M03', corrida: '920', tanque: 3 }] });
+    expect(r).toEqual({ cam: 'reservar', nombre: 'Laura Conde', tanques: [{ modulo: 'M03', corrida: '920', tanque: 3 }] });
   });
   it('si no confirma, no se manda nada', async () => {
     await entrar();
@@ -194,7 +186,7 @@ describe('Camaronera · mis tanques', () => {
     expect(botones.length).toBe(1);
     expect(botones[0].getAttribute('data-cam-id')).toBe('R|M03|920|1|x');
     await H.camSoltarEl(botones[0]);
-    expect(envios.find((e) => e.cam === 'soltar')).toEqual({ cam: 'soltar', nombre: 'Laura Conde', clave: '2468', id: 'R|M03|920|1|x' });
+    expect(envios.find((e) => e.cam === 'soltar')).toEqual({ cam: 'soltar', nombre: 'Laura Conde', id: 'R|M03|920|1|x' });
   });
   it('un tanque mío ya despachado sale como terminado y sin encuesta', async () => {
     hojas['Camaronera Reservas'] = [res(4, 'Laura Conde')];
@@ -264,6 +256,64 @@ describe('Camaronera · la encuesta', () => {
   });
 });
 
+describe('Camaronera · ✍️ la firma', () => {
+  beforeEach(() => { hojas['Camaronera Reservas'] = [res(1, 'Laura Conde'), res(3, 'Laura Conde', { ID: 'R|M03|920|3|x' })]; });
+  const valor = () => $('#cam-firma-val').value;
+  it('🔴 el recuadro está al final de la encuesta, antes de «Guardar»; sin firma no sale', async () => {
+    await entrar();
+    const svg = $('#cam-firma');
+    expect(svg).not.toBeNull();
+    const html = fp().innerHTML;
+    expect(html.indexOf('id="cam-firma"')).toBeGreaterThan(html.indexOf('data-cam-obs="calidad"'));
+    expect(html.indexOf('id="cam-firma"')).toBeLessThan(html.indexOf('Guardar encuesta'));
+    todoNo(false);
+    await H.camEnviarEncuesta();
+    expect(envios.some((e) => e.cam === 'encuesta')).toBe(false);
+    expect(H.avisos.pop()).toContain('Falta la firma');
+  });
+  it('🔴 dibujar con el dedo deja trazos en el recuadro, el valor y el borrador', async () => {
+    await entrar();
+    firmar();
+    expect(valor()).toBe('10,10 40,30 70,20;100,60 140,90 180,70');
+    expect($('#cam-firma').querySelectorAll('polyline').length).toBe(2);
+    expect($('#cam-firma-vacia').hidden).toBe(true);
+    expect(H.camPendientes()).toBe(1);
+  });
+  it('🔴 la firma va en la fila; con «copiar», la MISMA en cada tanque', async () => {
+    respuesta = (b) => (b.cam === 'encuesta' ? { status: 'ok', fecha: HOY(), hora: '08:00', resultados: [] } : { status: 'ok' });
+    await entrar();
+    todoNo();
+    const cp = fp().querySelector('[data-cam-copiar]'); cp.checked = true; H.camCopiarMarca(cp);
+    await H.camEnviarEncuesta();
+    const e = envios.find((x) => x.cam === 'encuesta');
+    const iF = H.CAM_ENC_HEADERS.indexOf('Firma');
+    expect(e.rows.map((f) => f[iF])).toEqual(['10,10 40,30 70,20;100,60 140,90 180,70', '10,10 40,30 70,20;100,60 140,90 180,70']);
+  });
+  it('🔴 sobrevive a un repintado (va en el borrador) y «Borrar firma» la quita', async () => {
+    await entrar();
+    todoNo();
+    H.renderCamChequeador();
+    expect(valor()).toBe('10,10 40,30 70,20;100,60 140,90 180,70');
+    expect($('#cam-firma').querySelectorAll('polyline').length).toBe(2);
+    H.camFirmaBorrar();
+    expect(valor()).toBe('');
+    expect($('#cam-firma').querySelectorAll('polyline').length).toBe(0);
+    await H.camEnviarEncuesta();
+    expect(H.avisos.pop()).toContain('Falta la firma');
+  });
+  it('puntos casi iguales no se apuntan y nada se sale del lienzo', async () => {
+    await entrar();
+    firmar([[[5, 5], [5, 6], [900, -40], [901, -40]]]);
+    expect(valor()).toBe('5,5 300,0');
+  });
+  it('la de hoy ya enviada se carga con su firma', async () => {
+    hojas['Camaronera Encuestas'] = [encHoja(1, HOY())];
+    await entrar();
+    expect(valor()).toBe(FIRMA_HOJA);
+    expect($('#cam-firma').querySelectorAll('polyline').length).toBe(2);
+  });
+});
+
 describe('Camaronera · 📈 Seguimiento', () => {
   it('🔴 siembra, sembrado, toneladas, lote, sus encuestas y la microbiología del tanque', async () => {
     hojas['Camaronera Reservas'] = [res(1, 'Laura Conde')];
@@ -280,6 +330,7 @@ describe('Camaronera · 📈 Seguimiento', () => {
     expect(t).toContain('Sí 4 %');
     expect(t).toContain('Microbiología (1)');
     expect(t).toContain('Elevado');
+    expect($('#cam-ov-b').querySelector('svg[aria-label="Firma"] polyline')).not.toBeNull();
   });
   it('🔴 sólo enseña MIS tanques', async () => {
     hojas['Camaronera Reservas'] = [res(1, 'Laura Conde'), res(3, 'Luis Méndez')];
@@ -294,7 +345,7 @@ describe('Camaronera · 📈 Seguimiento', () => {
 describe('Camaronera · el Supervisor', () => {
   it('🔴 ve todas las reservas activas con su dueño y libera por ID; no escoge ni encuesta', async () => {
     hojas['Camaronera Reservas'] = [res(1, 'Laura Conde'), res(3, 'Luis Méndez'), res(2, 'Laura Conde', { Estado: 'Soltada' })];
-    await entrar('Supervisor', '9090');
+    await entrar('Supervisor');
     const t = fp().textContent;
     expect(t).toContain('Liberar tanques');
     expect(t).toContain('Luis Méndez');
@@ -302,6 +353,6 @@ describe('Camaronera · el Supervisor', () => {
     expect(lib.map((b) => b.getAttribute('data-cam-id'))).toEqual(['R|M03|920|1|x', 'R|M03|920|3|x']);
     expect(fp().querySelector('[data-cam-tq]')).toBe(null);
     await H.camLiberarEl(lib[1]);
-    expect(envios.find((e) => e.cam === 'liberar')).toEqual({ cam: 'liberar', nombre: 'Supervisor', clave: '9090', id: 'R|M03|920|3|x' });
+    expect(envios.find((e) => e.cam === 'liberar')).toEqual({ cam: 'liberar', nombre: 'Supervisor', id: 'R|M03|920|3|x' });
   });
 });
