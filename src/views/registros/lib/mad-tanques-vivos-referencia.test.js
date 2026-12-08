@@ -95,7 +95,8 @@ describe('Tanques · los vivos quedan como referencia local', () => {
     expect(g && g.ts).toBeGreaterThan(0);
     // `lotes` vacío: este fixture no trae composición (el lote se prueba en su bloque, abajo). `piscinas`, igual
     // (2026-11-09; se prueba en mad-tanques-vivos-piscinas.test.js).
-    expect(g.tanques['Sala 1|1']).toEqual({ machos: 12, hembras: 34, lotes: '', piscinas: '' });
+    // `relojes` (2026-12-08, la Edad): sin composición, ninguno (se prueba en mad-tanques-edad.test.js).
+    expect(g.tanques['Sala 1|1']).toEqual({ machos: 12, hembras: 34, lotes: '', piscinas: '', relojes: [] });
   });
 
   it('🔴 la referencia cubre TODAS las salas, no sólo la que estaba en pantalla', () => {
@@ -188,7 +189,9 @@ describe('Tanques · la referencia guarda también el LOTE (punto 2)', () => {
     H._madTanquesPintaVivos(libroConLotes());
     const g = JSON.parse(localStorage.getItem(H.MAD_TQ_VIVOS_KEY));
     // `piscinas` vacío: este fixture no trae filas de Ingreso (la piscina se prueba en mad-tanques-vivos-piscinas.test.js).
-    expect(g.tanques['Sala 1|1']).toEqual({ machos: 12, hembras: 34, lotes: 'AB', piscinas: '' });
+    // `relojes` (2026-12-08): el del lote, aquí sin reloj conocido porque el fixture no trae `lotes` (ver mad-tanques-edad.test.js).
+    expect(g.tanques['Sala 1|1']).toEqual({ machos: 12, hembras: 34, lotes: 'AB', piscinas: '',
+      relojes: [{ lote: 'AB', ingreso: '', copulaDesde: null, cerrado: null }] });
     expect(g.tanques['Sala 1|2'].lotes).toBe('BA+BC');
   });
 

@@ -63,7 +63,6 @@ const conDosTanques = () => {
     tr.querySelector('.mi-hembras').value = '12';
   }
 };
-const G = MAD_INGRESO_HEADERS.indexOf('Guía de ingreso');
 const PO = MAD_INGRESO_HEADERS.indexOf('Piscina origen');
 
 beforeEach(() => { H.madIngReiniciar(); });

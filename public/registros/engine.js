@@ -20729,6 +20729,7 @@ function renderMadTanques(){
       <td class="tqc" style="font-size:10px;min-width:44px;text-align:center">${tank}</td>
       <td style="font-size:10px;text-align:center">${st}</td>
       <td class="tq-vivos" data-tq="${tank}" data-vivos="" style="font-size:10px;text-align:center;color:#94a3b8;white-space:nowrap">—</td>
+      <td class="tq-edad" data-tq="${tank}" style="font-size:10px;text-align:center;color:#94a3b8;white-space:nowrap">—</td>
       ${cells}
     </tr>`;
   }).join("");
@@ -20753,6 +20754,7 @@ function renderMadTanques(){
             <th class="tqh" style="min-width:44px">Tanque</th>
             <th style="min-width:28px">St</th>
             <th>Vivos</th>
+            <th title="Días en producción del lote en ESTE tanque (su sala). En cuarentena: «0 (10 C)» = 0 de producción y 10 de cuarentena.">Edad</th>
             <th>Machos<br>Muertos</th>
             <th>Hembras<br>Muertas</th>
             <th>Machos<br>Descarte</th>
@@ -20812,7 +20814,8 @@ function _madTqVivosGuardar(libro, ingresos){
   Object.keys(libro.tanques || {}).forEach(function(k){
     const T = libro.tanques[k];
     if(T) tanques[k] = { machos: Number(T.machos) || 0, hembras: Number(T.hembras) || 0, lotes: madNombreComposicion(T),
-      piscinas: madPiscinasDeTanque(T, ingresos) };   // 2026-11-09 · la piscina de origen (ver madPiscinasDeTanque)
+      piscinas: madPiscinasDeTanque(T, ingresos),   // 2026-11-09 · la piscina de origen (ver madPiscinasDeTanque)
+      relojes: madRelojesDeTanque(T, libro.lotes) };   // 2026-12-08 · la Edad (ver madRelojesDeTanque)
   });
   /* 2026-11-14 (punto 25; usuario: «No, sólo lo necesario») · la referencia es comodidad: si no cabe, no se guarda y no suelta
      nada (antes, sin espacio, se hacía sitio con las copias para Editar y la mitad del 📜 Historial de Maduración). */
@@ -20826,6 +20829,43 @@ function _madTqVivosGuardar(libro, ingresos){
    _madTqVivosCelda. La que el Ingreso no conoce sale «?» (p. ej., un código escrito distinto en un movimiento). Sin
    ninguna fila de Ingreso no se sabe ninguna y no se dice nada: "". Sólo los lotes con animales VIVOS, como el nombre
    de madNombreComposicion, y en su mismo orden. Pura: sin DOM. */
+/* 2026-12-08 (usuario) · LA EDAD, al lado de «Vivos»: «el sistema referenciará los días en producción de los animales con
+   dicho lote que están en dicho tanque. En caso de que esté en cuarentena saldrá tipo: 0 (10 C)». Con el MISMO reloj del
+   libro y del 📋 Resumen («Días de cuarentena · producción»): el de ese lote EN LA SALA del tanque (la cuarentena es de cada
+   sala), que acaba a los MAD_CUARENTENA_DIAS del ingreso o con la primera cópula, si es antes. Decisiones del usuario: en
+   producción, sólo los días («12»); con dos lotes, uno por lote en el orden de «Vivos» («BA 12 · BC 0 (5 C)»); con uno,
+   sin nombre. El día es el de hoy, como los vivos. Sin reloj conocido, «?». Puras: sin DOM. */
+function madRelojesDeTanque(T, lotesLibro){
+  const vivos=((T&&T.composicion)||[]).filter(function(c){ return c.machos>0||c.hembras>0; });
+  const nombres=[];
+  vivos.forEach(function(c){ if(nombres.indexOf(c.lote)===-1) nombres.push(c.lote); });
+  return nombres.sort().map(function(n){
+    const L=(lotesLibro||{})[n]||{};
+    const S=(L.salas||[]).filter(function(x){ return x.sala===T.sala; })[0]||{};
+    return { lote:n, ingreso:S.ingreso||"", copulaDesde:S.copulaDesde||null, cerrado:L.cerrado||null };
+  });
+}
+function madEdadDeReloj(r, hoy){
+  if(!r || !r.ingreso || !hoy) return "?";
+  const estado=madEstadoDeLote({ ingreso:r.ingreso, copulaDesde:r.copulaDesde, cerrado:r.cerrado }, hoy);
+  if(estado===MAD_EST_CUAR) return "0 (" + madResDiasEntre(r.ingreso, hoy) + " C)";
+  if(estado!==MAD_EST_PROD) return "?";
+  const q=madSumarDias(r.ingreso, MAD_CUARENTENA_DIAS), fin=(r.copulaDesde && r.copulaDesde<q) ? r.copulaDesde : q;
+  return String(madResDiasEntre(fin, hoy));
+}
+function madEdadTexto(relojes, hoy){
+  const rs=relojes||[];
+  if(rs.length===1) return madEdadDeReloj(rs[0], hoy);
+  return rs.map(function(r){ return r.lote + " " + madEdadDeReloj(r, hoy); }).join(" · ");
+}
+/** Pinta la celda «Edad» de la fila del tanque `tq` con estos relojes (null = no se sabe: «—»). */
+function _madTqEdadCelda(tq, relojes){
+  const c = document.querySelector('.tq-edad[data-tq="' + String(tq).replace(/"/g, "") + '"]');
+  if(!c) return;
+  const t = relojes && relojes.length ? madEdadTexto(relojes, today()) : "—";
+  c.textContent = t;
+  c.style.color = t === "—" ? "#94a3b8" : t.indexOf(" C)") !== -1 ? "#b45309" : "#0369a1";
+}
 function madPiscinasDeTanque(T, ingresos){
   if(!ingresos || !ingresos.length) return "";
   const vivos=((T&&T.composicion)||[]).filter(function(c){ return c.machos>0||c.hembras>0; });
@@ -20923,6 +20963,8 @@ function _madTanquesPintaVivos(libro){
     const tq = c.getAttribute("data-tq");
     if(!sala || !tq){ c.textContent = "—"; return; }
     _madTqVivosCelda(c, libro.tanques[madUbicKey(sala, tq)], roto ? "?" : "sin ingreso", _ing);
+    const T = libro.tanques[madUbicKey(sala, tq)];
+    _madTqEdadCelda(tq, T ? madRelojesDeTanque(T, libro.lotes) : null);
   });
   _madTqAplicarBloqueo(!roto);   // con el libro incompleto no se bloquea nada
   _madTqDiaTrasLeer(libro);      // 2026-10-13 · 📊 partes del día, con las mismas filas
@@ -20936,6 +20978,8 @@ function _madTanquesPintaVivosGuardados(){
     const tq = c.getAttribute("data-tq");
     if(!tq) return;
     _madTqVivosCelda(c, g.tanques[madUbicKey(sala, tq)], "sin ingreso");
+    const G = g.tanques[madUbicKey(sala, tq)];
+    _madTqEdadCelda(tq, G && Array.isArray(G.relojes) ? G.relojes : null);   // una referencia de antes no los trae: «—»
   });
   const nota = document.getElementById("tq-vivos-nota");
   if(nota) nota.innerHTML = _madTqVivosNotaRef(g);
