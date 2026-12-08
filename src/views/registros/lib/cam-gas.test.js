@@ -41,7 +41,7 @@ function hojaFalsa(filas = []) {
   return h;
 }
 
-function gas({ hojas = {}, ahora = '2026-12-08T08:30:00' } = {}) {
+function gas({ hojas = {}, ahora = '2026-12-08T08:30:00', fijas = false } = {}) {
   const props = new Map();
   const cache = new Map();
   const reloj = { ms: Date.parse(ahora + 'Z') };
@@ -74,6 +74,8 @@ function gas({ hojas = {}, ahora = '2026-12-08T08:30:00' } = {}) {
   // El reloj del servidor: `new Date()` sin argumentos es «ahora» según la prueba.
   new Script('(function(){ var D = Date; globalThis.Date = function(){ return arguments.length ? new (Function.prototype.bind.apply(D, [null].concat([].slice.call(arguments))))() : new D(globalThis.__ahora()); }; globalThis.Date.prototype = D.prototype; globalThis.Date.now = function(){ return globalThis.__ahora(); }; })();').runInContext(Object.assign(ctx, { __ahora: () => reloj.ms }));
   new Script(gasSrc + '\n;globalThis.__doPost = doPost;').runInContext(ctx);
+  // Las pruebas de la clave que crea cada uno corren con el modo pruebas APAGADO; el modo pruebas tiene las suyas.
+  ctx.CAM_CLAVES_FIJAS = fijas;
   let n = 0;
   const post = (payload) => ctx.__doPost({ postData: { contents: JSON.stringify(payload) }, parameter: { z: 'disp-' + (n++) } });
   return { post, props, cache, hojas, reloj, avanzar: (iso) => { reloj.ms = Date.parse(iso + 'Z'); } };
@@ -89,7 +91,7 @@ const reservas = (g) => g.hojas['Camaronera Reservas'].filas.slice(1).map((f) =>
 describe('Camaronera · GAS · la clave', () => {
   it('primero no hay clave; se crea una vez; con sal y sin la clave en claro', () => {
     const g = gas();
-    expect(g.post({ cam: 'estado', nombre: LAURA })).toEqual({ status: 'ok', tieneClave: false });
+    expect(g.post({ cam: 'estado', nombre: LAURA })).toEqual({ status: 'ok', tieneClave: false, fijas: false });
     expect(g.post({ cam: 'crearClave', nombre: LAURA, clave: '0420' }).status).toBe('ok');
     expect(g.post({ cam: 'estado', nombre: LAURA }).tieneClave).toBe(true);
     const guardada = g.props.get('CAM_CLAVE_2');
@@ -277,5 +279,39 @@ describe('Camaronera · GAS · la ruta genérica no toca sus hojas', () => {
   });
   it('pero se pueden LEER (están en la lista de hojas)', () => {
     expect(gasSrc).toMatch(/\n {2}"Camaronera Reservas", "Camaronera Encuestas"\n\];/);
+  });
+});
+
+describe('Camaronera · GAS · 🧪 modo pruebas (claves fijas, 2026-12-08)', () => {
+  it('🔴 el Code.gs que se despliega lo trae ENCENDIDO (pedido del usuario para probar el circuito)', () => {
+    expect(gasSrc).toMatch(/^var CAM_CLAVES_FIJAS = true;$/m);
+  });
+  it('cada nombre entra con su número ×4 y con otra no; sin crear nada', () => {
+    const g = gas({ fijas: true });
+    const tabla = [['Jesús Delgado', '1111'], ['Darwin Rodríguez', '2222'], ['Laura Conde', '3333'], ['Luis Méndez', '4444'], ['Angel Tómala', '5555'], ['Supervisor', '6666']];
+    for (const [nombre, clave] of tabla) {
+      const e = g.post({ cam: 'estado', nombre });
+      expect(e.tieneClave).toBe(true);
+      expect(e.fijas).toBe(true);
+      expect(g.post({ cam: 'entrar', nombre, clave }).status, nombre).toBe('ok');
+    }
+    expect(g.post({ cam: 'entrar', nombre: 'Laura Conde', clave: '1111' }).message).toBe('Clave equivocada.');
+    expect(g.post({ cam: 'crearClave', nombre: 'Laura Conde', clave: '0420' }).message).toContain('Modo pruebas');
+    expect(g.props.size).toBe(0);
+  });
+  it('🔴 la clave fija sirve para todo el circuito: reservar y encuestar', () => {
+    const g = gas({ fijas: true });
+    const r = g.post({ cam: 'reservar', nombre: 'Laura Conde', clave: '3333', tanques: [{ modulo: 'M01', corrida: '910', tanque: 4 }] });
+    expect(r.status).toBe('ok');
+    expect(g.post({ cam: 'reservar', nombre: 'Luis Méndez', clave: '3333', tanques: [{ modulo: 'M01', corrida: '910', tanque: 5 }] }).status).toBe('error');
+  });
+  it('🔴 los 5 fallos siguen bloqueando, también con claves fijas', () => {
+    const g = gas({ fijas: true });
+    for (let i = 0; i < 5; i++) g.post({ cam: 'entrar', nombre: 'Luis Méndez', clave: '0000' });
+    expect(g.post({ cam: 'entrar', nombre: 'Luis Méndez', clave: '4444' }).message).toContain('espera 15 minutos');
+  });
+  it('apagado, las fijas no abren nada', () => {
+    const g = gas({ fijas: false });
+    expect(g.post({ cam: 'entrar', nombre: 'Jesús Delgado', clave: '1111' }).status).toBe('error');
   });
 });

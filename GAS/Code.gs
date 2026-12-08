@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "0fde88bc6b66";
+const GAS_VERSION = "f308faf022bc";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -754,6 +754,12 @@ var CAM_HOJAS = [CAM_HOJA_RES, CAM_HOJA_ENC];
 var CAM_RES_CAB = ["Fecha", "Hora", "Chequeador", "Módulo", "Corrida", "Tanque", "Estado", "Fecha de cierre", "Cerrada por", "ID"];
 var CAM_FALLOS_MAX = 5;          // claves equivocadas seguidas por nombre antes de bloquear 15 minutos
 var CAM_RESERVAR_MAX = 24;       // tanques por envío
+/* 🧪 MODO PRUEBAS (2026-12-08, pedido del usuario: «solo para ver el funcionamiento y circuito de trabajo»): con true,
+   la clave de cada nombre es FIJA: su número en CAM_NOMBRES repetido 4 veces (Jesús Delgado 1111, Darwin Rodríguez 2222,
+   Laura Conde 3333, Luis Méndez 4444, Angel Tómala 5555, Supervisor 6666) y «crear mi clave» no se usa. ⚠ El repo es
+   PÚBLICO: así cualquiera las conoce. Para el uso real, poner false: cada uno crea la suya, como se decidió. */
+var CAM_CLAVES_FIJAS = true;
+function camClaveFija_(nombre) { var i = CAM_NOMBRES.indexOf(nombre); return i < 0 ? "" : String(i + 1) + String(i + 1) + String(i + 1) + String(i + 1); }
 
 function camHoy_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); }
 function camHora_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm"); }
@@ -783,6 +789,12 @@ function camComprobar_(nombre, clave) {
   var cache = CacheService.getScriptCache(), kF = "cam_fallos_" + CAM_NOMBRES.indexOf(nombre);
   var fallos = Number(cache.get(kF) || 0);
   if (fallos >= CAM_FALLOS_MAX) return "Demasiadas claves equivocadas: espera 15 minutos.";
+  if (CAM_CLAVES_FIJAS) {
+    if (clave === camClaveFija_(nombre)) { cache.put(kF, "0", 900); return ""; }
+    cache.put(kF, String(fallos + 1), 900);
+    Utilities.sleep(800);
+    return "Clave equivocada.";
+  }
   var guardada = PropertiesService.getScriptProperties().getProperty(camProp_(nombre));
   if (!guardada) return "Todavía no tienes clave: créala primero.";
   var partes = String(guardada).split(":");
@@ -827,13 +839,14 @@ function camAccion_(payload) {
   var op = camTxt_(payload.cam), nombre = camTxt_(payload.nombre), clave = camTxt_(payload.clave);
   if (CAM_NOMBRES.indexOf(nombre) === -1) return respond({ status: "error", message: "Chequeador no reconocido" });
   var props = PropertiesService.getScriptProperties();
-  if (op === "estado") return respond({ status: "ok", tieneClave: !!props.getProperty(camProp_(nombre)) });
+  if (op === "estado") return respond({ status: "ok", tieneClave: CAM_CLAVES_FIJAS || !!props.getProperty(camProp_(nombre)), fijas: CAM_CLAVES_FIJAS });
   if (!/^[0-9]{4}$/.test(clave)) return respond({ status: "error", message: "La clave son 4 dígitos." });
   var lock = LockService.getScriptLock();
   try { lock.waitLock(25000); }
   catch (eLock) { return respond({ status: "error", message: "Servidor ocupado, reintenta" }); }
   try {
     if (op === "crearClave") {
+      if (CAM_CLAVES_FIJAS) return respond({ status: "error", message: "Modo pruebas: las claves son fijas; entra con la tuya." });
       if (props.getProperty(camProp_(nombre))) return respond({ status: "error", message: "Ya tienes clave: entra con ella." });
       var sal = Utilities.getUuid();
       props.setProperty(camProp_(nombre), sal + ":" + camHash_(sal, clave));
