@@ -56,16 +56,20 @@ describe('Ingreso a Maduración · la hoja y sus columnas', () => {
     expect(MAD_INGRESO_HEADERS).toEqual(MAD_INGRESO_COLUMNS.map((c) => c.h));
   });
 
-  it('son 19 columnas: el ID en la 18 y, DETRÁS, «Guía de ingreso» (2026-10-02)', () => {
+  it('son 20 columnas: el ID en la 18 y, DETRÁS, «Guía de ingreso» (2026-10-02) y «Piscina origen» (2026-12-08)', () => {
     /* Eran 16 hasta el 2026-09-08; entró «Grupo». El 2026-09-13 «Camarones por m2» se cambió
        por «Crecimiento semanal promedio» y entró «Libras por hectárea promedio». El 2026-10-02
        entró «Guía de ingreso» AL FINAL, detrás del ID (decisión del usuario): así la hoja de
        producción no se migra —el GAS alarga la cabecera solo— y el ID NO se mueve de la 18. El
        ID ya no es la última: el GAS lo localiza por su CABECERA y, si ésta faltara, por la del
        ENVÍO (no por «la última columna», que ahora sería la guía: en AsT eso ya costó caro). */
-    expect(MAD_INGRESO_HEADERS).toHaveLength(19);
+    expect(MAD_INGRESO_HEADERS).toHaveLength(20);
     expect(col('ID')).toBe(17);
-    expect(MAD_INGRESO_HEADERS[MAD_INGRESO_HEADERS.length - 1]).toBe('Guía de ingreso');
+    expect(col('Guía de ingreso')).toBe(18);
+    expect(MAD_INGRESO_HEADERS[MAD_INGRESO_HEADERS.length - 1]).toBe('Piscina origen');
+    const po = MAD_INGRESO_COLUMNS.find((x) => x.h === 'Piscina origen');
+    expect(po.grain, 'una por composición, como la Camaronera origen').toBe('composicion');
+    expect(po.num, 'texto libre: «19-20»').toBeFalsy();
     const g = MAD_INGRESO_COLUMNS.find((x) => x.h === 'Guía de ingreso');
     expect(g.grain, 'una guía por ingreso, como la Fecha y el Lote').toBe('lote');
     expect(g.num, 'texto libre: ceros a la izquierda y guiones').toBeFalsy();

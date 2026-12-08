@@ -94,7 +94,8 @@ describe('detectSheetName · las hojas de Maduración cuya cabecera declara el c
       expect(cab.length, n + ' sin cabeceras').toBeGreaterThan(0);
       if (SIN_ID.indexOf(n) !== -1) expect(cab.slice(0, 2), n + ' no empieza por su llave').toEqual(['Fecha de corte', 'Piscina']);
       // 2026-10-02 · Ingreso lleva DETRÁS del ID su «Guía de ingreso» (añadida al final para no migrar la hoja).
-      else if (n === MAD_INGRESO_SHEET) expect(cab.slice(-2), n + ': el ID y, detrás, la guía').toEqual(['ID', 'Guía de ingreso']);
+      // 2026-12-08 · y detrás de la guía, su «Piscina origen» (lo mismo: al final).
+      else if (n === MAD_INGRESO_SHEET) expect(cab.slice(-3), n + ': el ID y, detrás, la guía y la piscina de origen').toEqual(['ID', 'Guía de ingreso', 'Piscina origen']);
       // 2026-10-04 · y Mortalidad Desove, su «Temperatura tanque desove» (lo mismo: al final para no migrar la hoja).
       else if (n === MAD_MORT_SHEET) expect(cab.slice(-2), n + ': el ID y, detrás, la temperatura').toEqual(['ID', 'Temperatura tanque desove']);
       else expect(cab[cab.length - 1], n + ' no acaba en ID').toBe('ID');

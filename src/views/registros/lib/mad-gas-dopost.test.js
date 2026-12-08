@@ -93,6 +93,7 @@ function hojaFalsa(filasIniciales, opts = {}) {
   const texto = [];                                   // rangos con formato «@»: [r, c, nR, nC]
   const formatos = [];                                // TODOS los setNumberFormat, en orden: [r, c, nR, nC, formato]
   let maxRows = opts.maxRows || 1000;
+  let maxCols = opts.maxCols || 60;   // 2026-12-08 · se ensancha con insertColumnsAfter, como en Apps Script
   const esTexto = (fila, col) => texto.some(([r, c, nR, nC]) => fila >= r && fila < r + nR && col >= c && col < c + nC);
   const comoGuardaSheets = (fila, col, v) => {
     if (!opts.comoSheets || typeof v !== 'string' || esTexto(fila, col)) return v;
@@ -108,16 +109,16 @@ function hojaFalsa(filasIniciales, opts = {}) {
     filas, escrituras, texto, formatos,
     getLastRow: () => filas.length,
     getLastColumn: () => filas.reduce((m, f) => Math.max(m, f.length), 0),
-    getMaxColumns: () => opts.maxCols || 60,
+    getMaxColumns: () => maxCols,
     getMaxRows: () => maxRows,
     insertRowsAfter(_despues, n) { escrituras.push('insertRows+' + n); maxRows += n; },
-    insertColumnsAfter() {},
+    insertColumnsAfter(_despues, n) { maxCols += n; },
     setFrozenRows() {},
     appendRow(v) { escrituras.push('appendRow'); filas.push(v.slice()); },
     deleteRows(r, n) { escrituras.push('deleteRows@' + r + 'x' + n); filas.splice(r - 1, n); },
     getDataRange: () => ({ getValues: () => filas.map((f) => f.slice()) }),
     getRange(r, c, nR = 1, nC = 1) {
-      if (opts.maxCols && c + nC - 1 > opts.maxCols) throw new Error('rango fuera de la hoja: columna ' + (c + nC - 1));
+      if (opts.maxCols && c + nC - 1 > maxCols) throw new Error('rango fuera de la hoja: columna ' + (c + nC - 1));
       const rango = {
         getValues: () => {
           const out = [];
@@ -1316,8 +1317,8 @@ describe('GAS · Maduración Ingreso con Crecimiento y Libras: la hoja en uso no
   const filaVieja = INGRESO_PRODUCCION_0913.map((h) => ({ Fecha: '2026-08-29', Lote: 'BP', 'Camarones por m2': 21.4,
     'Densidad de siembra': 214000, Agua: 'Agua de playa', ID: 'BP-OLF5.F2-S4-t1' })[h] ?? '');
 
-  it('el fixture ejerce algo: el cliente manda más columnas (18; 19 desde la guía del 2026-10-02) y la hoja de producción tiene 17', () => {
-    expect(MAD_INGRESO_HEADERS).toHaveLength(19);
+  it('el fixture ejerce algo: el cliente manda más columnas (18; 19 desde la guía del 2026-10-02; 20 desde la piscina de origen del 2026-12-08) y la hoja de producción tiene 17', () => {
+    expect(MAD_INGRESO_HEADERS).toHaveLength(20);
     expect(INGRESO_PRODUCCION_0913).toHaveLength(17);
   });
 
@@ -1854,6 +1855,39 @@ describe('GAS · Maduración Ingreso con «Guía de ingreso» detrás del ID (20
     expect(post(g, ING19, [fila(ING19, { 'Guía de ingreso': '000123' }),
       fila(ING19, { Tanque: 2, ID: 'ING-BQ-2', 'Guía de ingreso': '3-5' })]).status).toBe('ok');
     expect(hoja.filas.slice(1).map((f) => f[GUIA])).toEqual(['000123', '3-5']);
+  });
+});
+
+/* 2026-12-08 (usuario) · «Piscina origen» de Ingreso, AL FINAL (detrás de la guía) y como TEXTO: «19-20» no puede volverse
+   una fecha. La hoja de producción tiene hoy 19 columnas (hasta la guía) y su ancho real acaba ahí: el GAS tiene que
+   ensancharla ANTES de darle formato, o el formato no llega a la columna nueva y la primera escritura ya se convierte. */
+describe('GAS · Maduración Ingreso con «Piscina origen» al final (2026-12-08)', () => {
+  const ING20 = MAD_INGRESO_HEADERS;
+  const ING19 = ING20.slice(0, ING20.indexOf('Piscina origen'));
+  const PO = ING20.indexOf('Piscina origen');
+  const fila = (cab, v) => conValores(cab, Object.assign({ Fecha: '2026-12-08', Lote: 'BR', 'Código genético': 'CG9',
+    Sala: 'Sala 4', Tanque: 1, Machos: 10, Hembras: 12, ID: 'ING-BR-1' }, v));
+  const post = (g, cab, filas) => g.post({ sheetName: 'Maduración Ingreso', headers: cab, rows: filas });
+
+  it('el fixture ejerce algo: la columna es la 20, la última, detrás de la guía', () => {
+    expect(PO).toBe(19);
+    expect(ING19[ING19.length - 1]).toBe('Guía de ingreso');
+  });
+  it('🔴 la hoja de 19 (y 19 de ancho) recibe 20: se ensancha y «19-20» y «555» se guardan como TEXTO', () => {
+    const hoja = hojaFalsa([ING19], { comoSheets: true, maxCols: 19 });
+    const g = gas({ 'Maduración Ingreso': hoja });
+    const r = post(g, ING20, [fila(ING20, { 'Piscina origen': '19-20' }), fila(ING20, { Tanque: 2, ID: 'ING-BR-2', 'Piscina origen': '555' })]);
+    expect(r.status, r.message).toBe('ok');
+    expect(hoja.filas[0]).toEqual(ING20);
+    expect(hoja.filas.slice(1).map((f) => f[PO])).toEqual(['19-20', '555']);
+  });
+  it('un equipo SIN actualizar (19) en una hoja de 20 actualiza su fila y CONSERVA la piscina de origen', () => {
+    const hoja = hojaFalsa([ING20, fila(ING20, { Machos: 5, 'Piscina origen': '19-20' })]);
+    const g = gas({ 'Maduración Ingreso': hoja });
+    expect(post(g, ING19, [fila(ING19, { Machos: 7 })]).status).toBe('ok');
+    expect(hoja.filas).toHaveLength(2);
+    expect(hoja.filas[1][ING20.indexOf('Machos')]).toBe(7);
+    expect(hoja.filas[1][PO]).toBe('19-20');
   });
 });
 

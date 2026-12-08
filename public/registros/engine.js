@@ -11498,7 +11498,11 @@ const MAD_ING_COLUMNS = [
   { h:"Agua", k:"agua" },
   { h:"ID", k:"id" },
   // 2026-10-02: la guía del ingreso, texto y una por ingreso, DETRÁS del ID (ver el módulo).
-  { h:"Guía de ingreso", k:"guiaIngreso" }
+  { h:"Guía de ingreso", k:"guiaIngreso" },
+  /* 2026-12-08 (usuario) · la PISCINA DE ORIGEN de la composición en la camaronera, texto libre («555», «19-20»), opcional.
+     En la ficha va junto a «Camaronera origen»; en la hoja, AL FINAL (decisión del usuario): así la hoja de producción no se
+     migra y el GAS la guarda como TEXTO (sin eso, «19-20» se volvería una fecha). Distinta de «Piscina Broodstock». */
+  { h:"Piscina origen", k:"piscinaOrigen" }
 ];
 const MAD_ING_HEADERS = MAD_ING_COLUMNS.map(function(c){ return c.h; });
 
@@ -11584,7 +11588,8 @@ function madIngBuildRows(model){
         supervivencia: madIngNum(c.supervivencia), crecimientoSemanal: madIngNum(c.crecimientoSemanal), librasHectarea: madIngNum(c.librasHectarea),
         densidad: madIngNum(c.densidad), agua: sanitizeStr(r.agua,20),
         id: madIngRowId(fecha, lote, cg, sala, tanque, m.envio),
-        guiaIngreso: guiaIngreso
+        guiaIngreso: guiaIngreso,
+        piscinaOrigen: sanitizeStr(c.piscinaOrigen,60)
       };
       filas.push(MAD_ING_COLUMNS.map(function(col){ return v[col.k]; }));
     });
@@ -11815,6 +11820,7 @@ function _madIngCompHTML(){
     +   '<label style="'+_MAD_ING_LBL+'">Código genético<input class="mi-cg" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Piscina Broodstock<input class="mi-piscina" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Camaronera origen<select class="mi-camaronera" style="'+_MAD_ING_INP+';width:160px">'+madIngCamaroneraOpts("")+'</select></label>'
+    +   '<label style="'+_MAD_ING_LBL+'">Piscina origen<input class="mi-piscina-origen" maxlength="60" autocomplete="off" placeholder="555 o 19-20" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<button class="btn" type="button" onclick="madIngDelComp(this)" style="font-size:11px">✕ Quitar composición</button>'
     + '</div>'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">'
@@ -12027,7 +12033,7 @@ function madIngCollect(){
       reparto.push({ sala:tr.getAttribute("data-sala")||"", tanque:tr.getAttribute("data-tanque")||"", machos:g(tr,".mi-machos"), hembras:g(tr,".mi-hembras"), agua:g(tr,".mi-agua") });
     });
     comps.push({
-      codigoGenetico:g(c,".mi-cg"), piscina:g(c,".mi-piscina"), camaronera:g(c,".mi-camaronera"),
+      codigoGenetico:g(c,".mi-cg"), piscina:g(c,".mi-piscina"), camaronera:g(c,".mi-camaronera"), piscinaOrigen:g(c,".mi-piscina-origen"),
       grupo:g(c,".mi-grupo"),
       machos:g(c,".mi-tmachos"), hembras:g(c,".mi-thembras"),
       pesoMachos:g(c,".mi-pmachos"), pesoHembras:g(c,".mi-phembras"),
@@ -33512,7 +33518,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "d16a9679b0b2";
+const GAS_VERSION = "5c3ef6cb85df";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -34038,12 +34044,16 @@ function doPost(e) {
     // formato, Sheets guardaría «000123» como 123 y «3-5» como una fecha. Se localiza por la cabecera del ENVÍO, no por
     // un número de columna (la lección de P12), y un cliente anterior, que no la trae, no toca nada. Como la Ubicación:
     // si la hoja se queda corta se amplía primero, y las celdas ya escritas conservan su valor.
-    var _guiaCol = payload.sheetName === "Maduración Ingreso" ? (payload.headers || []).indexOf("Guía de ingreso") : -1;
-    if (_guiaCol >= 0) {
-      var _filasIg = lastRow(ws) + rows.length;
-      if (_filasIg > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasIg - ws.getMaxRows());
-      if (ws.getMaxRows() > 1 && ws.getMaxColumns() > _guiaCol) ws.getRange(2, _guiaCol + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
-    }
+    // 2026-12-08 · y su «Piscina origen» (al final; «19-20» se volvería una fecha), por lo mismo y del mismo modo. La hoja
+    // ya tiene el ancho: ensureHeaders, más arriba, la ensancha hasta la cabecera del envío.
+    ["Guía de ingreso", "Piscina origen"].forEach(function (cabTxt) {
+      var _guiaCol = payload.sheetName === "Maduración Ingreso" ? (payload.headers || []).indexOf(cabTxt) : -1;
+      if (_guiaCol >= 0) {
+        var _filasIg = lastRow(ws) + rows.length;
+        if (_filasIg > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasIg - ws.getMaxRows());
+        if (ws.getMaxRows() > 1 && ws.getMaxColumns() > _guiaCol) ws.getRange(2, _guiaCol + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
+      }
+    });
     // 2026-10-02 · Registro_Score: la «Corrida» como TEXTO, por lo mismo (una «0598» perdería el cero), localizada
     // por la cabecera del envío.
     var _corrSc = isScore ? (payload.headers || []).indexOf("Corrida") : -1;

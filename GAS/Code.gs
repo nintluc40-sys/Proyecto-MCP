@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "d16a9679b0b2";
+const GAS_VERSION = "5c3ef6cb85df";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -548,12 +548,16 @@ function doPost(e) {
     // formato, Sheets guardaría «000123» como 123 y «3-5» como una fecha. Se localiza por la cabecera del ENVÍO, no por
     // un número de columna (la lección de P12), y un cliente anterior, que no la trae, no toca nada. Como la Ubicación:
     // si la hoja se queda corta se amplía primero, y las celdas ya escritas conservan su valor.
-    var _guiaCol = payload.sheetName === "Maduración Ingreso" ? (payload.headers || []).indexOf("Guía de ingreso") : -1;
-    if (_guiaCol >= 0) {
-      var _filasIg = lastRow(ws) + rows.length;
-      if (_filasIg > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasIg - ws.getMaxRows());
-      if (ws.getMaxRows() > 1 && ws.getMaxColumns() > _guiaCol) ws.getRange(2, _guiaCol + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
-    }
+    // 2026-12-08 · y su «Piscina origen» (al final; «19-20» se volvería una fecha), por lo mismo y del mismo modo. La hoja
+    // ya tiene el ancho: ensureHeaders, más arriba, la ensancha hasta la cabecera del envío.
+    ["Guía de ingreso", "Piscina origen"].forEach(function (cabTxt) {
+      var _guiaCol = payload.sheetName === "Maduración Ingreso" ? (payload.headers || []).indexOf(cabTxt) : -1;
+      if (_guiaCol >= 0) {
+        var _filasIg = lastRow(ws) + rows.length;
+        if (_filasIg > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasIg - ws.getMaxRows());
+        if (ws.getMaxRows() > 1 && ws.getMaxColumns() > _guiaCol) ws.getRange(2, _guiaCol + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
+      }
+    });
     // 2026-10-02 · Registro_Score: la «Corrida» como TEXTO, por lo mismo (una «0598» perdería el cero), localizada
     // por la cabecera del envío.
     var _corrSc = isScore ? (payload.headers || []).indexOf("Corrida") : -1;

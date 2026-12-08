@@ -149,6 +149,10 @@ export const MAD_INGRESO_COLUMNS = [
      DETRÁS del ID a propósito: añadida al final, la hoja de producción no se migra (el GAS alarga la cabecera solo).
      ⚠ Así el ID deja de ser la última columna: el GAS lo localiza por su cabecera (ver upsertAstRows en Code.gs). */
   { h: 'Guía de ingreso', k: 'guiaIngreso', grain: 'lote' },
+  /* 2026-12-08 (usuario) · la PISCINA DE ORIGEN de la composición en la camaronera, texto libre («555», «19-20»), opcional.
+     En la ficha va junto a «Camaronera origen»; en la hoja, AL FINAL (decisión del usuario): así la hoja de producción no se
+     migra y el GAS la guarda como TEXTO (sin eso, «19-20» se volvería una fecha). Distinta de «Piscina Broodstock». */
+  { h: 'Piscina origen', k: 'piscinaOrigen', grain: 'composicion' },
 ];
 
 /** Cabeceras de la hoja. DERIVADAS de las columnas — nunca tecleadas aparte. */
@@ -284,6 +288,7 @@ export function buildIngresoRows(model) {
         agua: sanitizeStr(r.agua, 20),
         id: ingresoRowId(fecha, lote, codigoGenetico, sala, tanque, m.envio),
         guiaIngreso,
+        piscinaOrigen: sanitizeStr(c.piscinaOrigen, 60),
       };
       filas.push(MAD_INGRESO_COLUMNS.map((col) => valores[col.k]));
     });

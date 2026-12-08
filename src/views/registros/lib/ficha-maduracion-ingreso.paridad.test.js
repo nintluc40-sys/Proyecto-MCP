@@ -214,7 +214,7 @@ describe('Ingreso · el monolito y el módulo declaran lo mismo', () => {
     expect(api.MAD_ING_COLUMNS.map((c) => c.k)).toEqual(
       ['fecha', 'lote', 'codigoGenetico', 'piscina', 'camaronera', 'grupo', 'sala', 'tanque',
         'machos', 'hembras', 'pesoMachos', 'pesoHembras', 'supervivencia', 'crecimientoSemanal',
-        'librasHectarea', 'densidad', 'agua', 'id', 'guiaIngreso'],
+        'librasHectarea', 'densidad', 'agua', 'id', 'guiaIngreso', 'piscinaOrigen'],
     );
   });
 
