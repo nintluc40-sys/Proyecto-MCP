@@ -11811,6 +11811,11 @@ function _madIngRepHTML(sala, tanque){
     + '<td><button class="btn" type="button" onclick="madIngQuitarTanque(this)" style="font-size:11px">✕</button></td>'
     + '</tr>';
 }
+/* 2026-12-08 · el campo «Piscina origen» de una composición: lo pintan la composición nueva y la adaptación de un borrador
+   de antes (_madBorrAdaptar), así que se escribe en UN sitio. */
+function _madIngPiscOrigenHTML(){
+  return '<label style="'+_MAD_ING_LBL+'">Piscina origen<input class="mi-piscina-origen" maxlength="60" autocomplete="off" placeholder="555 o 19-20" style="'+_MAD_ING_INP+';width:120px"></label>';
+}
 function _madIngCompHTML(){
   return '<div class="mi-comp" style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:10px;background:#fff">'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">'
@@ -11820,7 +11825,7 @@ function _madIngCompHTML(){
     +   '<label style="'+_MAD_ING_LBL+'">Código genético<input class="mi-cg" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Piscina Broodstock<input class="mi-piscina" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Camaronera origen<select class="mi-camaronera" style="'+_MAD_ING_INP+';width:160px">'+madIngCamaroneraOpts("")+'</select></label>'
-    +   '<label style="'+_MAD_ING_LBL+'">Piscina origen<input class="mi-piscina-origen" maxlength="60" autocomplete="off" placeholder="555 o 19-20" style="'+_MAD_ING_INP+';width:120px"></label>'
+    +   _madIngPiscOrigenHTML()
     +   '<button class="btn" type="button" onclick="madIngDelComp(this)" style="font-size:11px">✕ Quitar composición</button>'
     + '</div>'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">'
@@ -13538,6 +13543,15 @@ function _madBorrAdaptar(ficha, fp, dia){
     fp.querySelectorAll(".mf-mbsf").forEach(function(el){ if(el.value && el.value!==reg && el.getAttribute("data-fijo")!=="1"){ el.setAttribute("data-fijo","1"); el.style.background="#fef9c3"; } });
     // · 2026-10-09 (usuario): sin «Sala». Un borrador (o un envío del 📜 Historial) de antes la trae: fuera, que no se lee.
     fp.querySelectorAll(".mf-sala").forEach(function(el){ const l=el.closest("label"); (l || el).remove(); });
+  }
+  /* · ingreso (2026-12-08, «Piscina origen»): un borrador (o un envío del 📜 Historial) de antes no la trae y la ficha se
+       quedaría sin el campo hasta 🗑 vaciar. Se le DEVUELVE, vacío, detrás de «Camaronera origen» de cada composición. */
+  if(ficha === "ingreso"){
+    fp.querySelectorAll(".mi-comp").forEach(function(comp){
+      if(comp.querySelector(".mi-piscina-origen")) return;
+      const cam=comp.querySelector(".mi-camaronera"), hueco=cam ? cam.closest("label") : null;
+      if(hueco) hueco.insertAdjacentHTML("afterend", _madIngPiscOrigenHTML());
+    });
   }
 }
 /** Asa del campo Fecha. Sin nada tecleado, guarda el día que se deja y trae el que se elige (2026-09-15). Con algo

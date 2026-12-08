@@ -13,7 +13,7 @@ import { MAD_INGRESO_HEADERS } from './ficha-maduracion-ingreso.schema.js';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['madIngReiniciar', '_madIngRepHTML', 'madIngCollect', 'buildMadIngresoPayload', 'MAD_ING_HEADERS'];
+const EXPORTAR = ['madIngReiniciar', '_madIngRepHTML', 'madIngCollect', 'buildMadIngresoPayload', 'MAD_ING_HEADERS', '_madBorrAdaptar'];
 const H = {};
 
 beforeAll(async () => {
@@ -98,5 +98,30 @@ describe('Ingreso · «Piscina origen»', () => {
     q('.mi-piscina-origen').value = '555';
     H.madIngReiniciar();
     expect(q('.mi-piscina-origen').value).toBe('');
+  });
+});
+
+/* Auditoría del 08-12 · un borrador (o un envío del 📜 Historial) guardado ANTES de esta versión trae el HTML de la ficha
+   sin el campo: al restaurarlo, _madBorrAdaptar se lo devuelve, vacío, en cada composición y detrás de la camaronera. */
+describe('Ingreso · un borrador de ANTES recupera el campo', () => {
+  it('🔴 sin el campo, se le añade uno por composición, detrás de «Camaronera origen», y se puede llenar y enviar', () => {
+    conDosTanques();
+    const fp = document.getElementById('fp-ingreso');
+    fp.querySelectorAll('.mi-piscina-origen').forEach((el) => el.closest('label').remove());   // como un borrador viejo
+    expect(q('.mi-piscina-origen')).toBeNull();
+    H._madBorrAdaptar('ingreso', fp, '2026-12-08');
+    const campos = fp.querySelectorAll('.mi-comp .mi-piscina-origen');
+    expect(campos.length).toBe(fp.querySelectorAll('.mi-comp').length);
+    expect(campos[0].closest('label').previousElementSibling.textContent).toContain('Camaronera origen');
+    campos[0].value = '19-20';
+    expect(H.buildMadIngresoPayload(H.madIngCollect()).rows.map((r) => r[PO])).toEqual(['19-20', '19-20']);
+  });
+  it('un borrador que YA lo trae no se toca (ni se duplica ni pierde lo tecleado)', () => {
+    conDosTanques();
+    q('.mi-piscina-origen').value = '555';
+    const fp = document.getElementById('fp-ingreso');
+    H._madBorrAdaptar('ingreso', fp, '2026-12-08');
+    expect(fp.querySelectorAll('.mi-piscina-origen').length).toBe(fp.querySelectorAll('.mi-comp').length);
+    expect(q('.mi-piscina-origen').value).toBe('555');
   });
 });
