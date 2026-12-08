@@ -108,6 +108,7 @@ describe('Camaronera · GAS · reservar', () => {
     const g = gas(); const laura = como(g, LAURA);
     const r = laura({ cam: 'reservar', tanques: [tq(1), tq('TQ 2'), tq(3, 1)] });
     expect(r.resultados.map((x) => x.estado)).toEqual(['reservado', 'reservado', 'reservado']);
+    expect(r).toMatchObject({ fecha: '2026-12-08', hora: '08:30' });   // la app lo pone en pantalla sin releer (ronda 6)
     expect(g.hojas['Camaronera Reservas'].filas[0]).toEqual(CAM_RES_HEADERS);
     expect(reservas(g)[0]).toMatchObject({ Fecha: '2026-12-08', Hora: '08:30', Chequeador: LAURA, 'Módulo': 'M01', Corrida: '910', Tanque: 'TQ 1', Estado: 'Activa' });
     expect(reservas(g)[2]['Módulo']).toBe('M01');

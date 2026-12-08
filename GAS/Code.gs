@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "2597ddb20a19";
+const GAS_VERSION = "d16a9679b0b2";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -856,7 +856,7 @@ function camReservar_(ss, nombre, tanques) {
     activas[k] = nombre;
     res.push({ modulo: mod, corrida: corr, tanque: tq, estado: "reservado", id: id });
   });
-  return respond({ status: "ok", resultados: res });
+  return respond({ status: "ok", fecha: hoy, hora: hora, resultados: res });
 }
 
 function camSoltar_(ss, nombre, id, op) {

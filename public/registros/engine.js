@@ -6912,10 +6912,31 @@ function camMicroNiveles(r){
    el nombre sea de la lista, que el tanque sea de quien escribe y que la encuesta lleve firma. Sin conexión no se guarda
    nada en la hoja; la encuesta tecleada (con la firma) se queda como BORRADOR en el dispositivo hasta que salga.
    La firma se dibuja con el dedo en un SVG (#cam-firma) y se guarda como trazos en enteros (camFirmaTrazos).
+   ⚡ RAPIDEZ (ronda 6, 08-12: «sale preguntándole a google y el proceso se demora… y luego otra vez»). Medido: cada hoja
+   de Larvicultura son ~1,4 s de descarga + su lectura (XLSX de 2 000 filas), y la ficha lo leía TODO una tras otra al
+   entrar, otra vez al escoger el módulo y otra vez tras reservar o guardar. Ahora:
+    · al abrir el módulo se enseña LO ÚLTIMO LEÍDO en esta tablet (CAM_CACHE_KEY) y se empieza a leer Reservas y Encuestas
+      mientras la persona busca su nombre; al escogerlo, ya se piden sus módulos (camNombreCambio);
+    · las lecturas van A LA VEZ (Promise.all) y una que ya está en camino no se repite (_camVuelo);
+    · escoger un módulo leído hace menos de CAM_LARV_FRESCA_MS no lo relee; Larvicultura se lee sólo con CAM_LARV_COLS;
+    · reservar, soltar, liberar y la encuesta ponen en pantalla la RESPUESTA del GAS (_camLocal) y sólo releen Reservas
+      y Encuestas por detrás; lo propio recién escrito no se pierde aunque la hoja aún no lo traiga (5 min);
+    · nada de esto bloquea la pantalla: «🔄 Actualizando…» sale en la cabecera (#cam-act) y se repinta al llegar, salvo si
+      se está escribiendo o firmando (entonces al soltar el campo: _camRepintar);
+    · Microbiología (2 MB) se lee por detrás tras lo demás, para que 📈 Seguimiento abra al instante.
 ══════════════════════════════════════════ */
 const CAM_BORR_KEY = "larv4_cam_borr";     // { "<M01|610|4>": { fecha, e } } · borradores de encuesta, uno por tanque
 let _camSes = null;                         // { nombre }
-let _camDat = { res: null, enc: null, larv: {}, mic: null, error: "" };
+let _camDat = { res: null, enc: null, larv: {}, larvTs: {}, mic: null, error: "", baseTs: 0, cacheTs: 0 };
+const CAM_CACHE_KEY = "larv4_cam_cache";    // lo último leído: { v, ts, res, enc (sin firmas, sólo tanques activos), larv: { mod: { ts, f } } }
+const CAM_CACHE_DIAS = 7;                    // más viejo que esto no se enseña
+const CAM_LARV_FRESCA_MS = 120000;           // un módulo leído hace menos de 2 min no se relee al escogerlo
+const CAM_LOCAL_MS = 300000;                 // lo recién escrito se mantiene 5 min aunque la hoja leída aún no lo traiga
+const CAM_MIC_ESPERA_MS = 1500;              // Microbiología, por detrás, un rato después de lo demás
+const CAM_LARV_COLS = ["Fecha","Corrida","Módulo","Tanque","Población","Lote","Estadío","Toneladas"].concat(CAM_DESPACHO_COLS);
+let _camVuelo = { base: null, larv: {}, mic: null };   // lecturas en camino (no se repiten)
+let _camLocal = [];                          // [{ ts, tipo: "res"|"enc"|"cierre", obj }] · lo escrito desde aquí
+let _camActualizando = 0, _camRepintarLuego = false, _camGen = 0;
 let _camUi = { mod: "", sel: {}, tq: "", copiar: {}, ocupado: false };
 
 function _camBorrLeer(){ try{ const o = JSON.parse(localStorage.getItem(CAM_BORR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; }catch(_){ return {}; } }
@@ -6949,17 +6970,129 @@ async function _camPost(cuerpo){
 }
 
 /* ── Lectura de las hojas (sólo lectura; _madHojaFresca: la exportación de Google o, si falla, el GAS) ── */
-async function _camLeerBase(){
-  const res = await _madHojaFresca(CAM_SHEET_RES), enc = await _madHojaFresca(CAM_SHEET_ENC);
-  _camDat.res = res ? camReservas(res) : null;
-  _camDat.enc = enc ? enc.map(camEncuestaDesdeFila).filter(function(x){ return x.modulo && x.tanque; }) : null;
-  _camDat.error = (!res || !enc) ? "No se pudieron leer las hojas de Camaronera (¿sin conexión?)." : "";
+function _camCacheCargar(){
+  if(_camDat.res !== null || _camDat.cacheTs) return;
+  let o = null;
+  try{ o = JSON.parse(localStorage.getItem(CAM_CACHE_KEY) || "null"); }catch(_){ o = null; }
+  if(!o || o.v !== 1 || !(Date.now() - o.ts < CAM_CACHE_DIAS * 864e5)) return;
+  _camDat.res = Array.isArray(o.res) ? o.res : null;
+  _camDat.enc = Array.isArray(o.enc) ? o.enc : null;
+  Object.keys(o.larv || {}).forEach(function(m){ const x = o.larv[m]; if(x && Array.isArray(x.f)){ _camDat.larv[m] = x.f; _camDat.larvTs[m] = x.ts || 0; } });
+  _camDat.cacheTs = o.ts;
 }
-async function _camLarv(mod, fresca){
-  if(!fresca && _camDat.larv[mod]) return _camDat.larv[mod];
-  const f = await _madHojaFresca("Datos Larvicultura - " + mod);
-  if(f) _camDat.larv[mod] = f;
-  return f;
+/** Guarda lo último leído: reservas, encuestas de los tanques activos SIN firma (pesan) y la corrida en curso de cada módulo. */
+function _camCacheGuardar(){
+  if(!_camDat.baseTs) return;   // sólo tras una lectura de verdad
+  try{
+    const activas = {};
+    (_camDat.res || []).forEach(function(r){ if(r.estado === CAM_ESTADO.activa) activas[_camK(r)] = 1; });
+    const enc = (_camDat.enc || []).filter(function(x){ return activas[_camK(x)]; })
+      .map(function(x){ return Object.assign({}, x, { e: Object.assign({}, x.e, { firma: "" }) }); });
+    const larv = {};
+    Object.keys(_camDat.larv).forEach(function(m){
+      const f = _camDat.larv[m] || [], c = camCorridaEnCurso(f);
+      larv[m] = { ts: _camDat.larvTs[m] || 0, f: c ? f.filter(function(r){ return camCorr(r.Corrida) === c; }) : [] };
+    });
+    localStorage.setItem(CAM_CACHE_KEY, JSON.stringify({ v: 1, ts: Date.now(), res: _camDat.res || [], enc: enc, larv: larv }));
+  }catch(_){}
+}
+/** Lo escrito desde aquí, encima de lo leído: la hoja puede tardar en traerlo. Se olvida a los CAM_LOCAL_MS. */
+function _camAplicarLocales(){
+  const ahora = Date.now();
+  _camLocal = _camLocal.filter(function(x){ return ahora - x.ts < CAM_LOCAL_MS; });
+  _camLocal.forEach(function(x){
+    if(x.tipo === "res"){
+      if(!(_camDat.res || []).some(function(r){ return r.id === x.obj.id; })) _camDat.res = (_camDat.res || []).concat([x.obj]);
+    } else if(x.tipo === "cierre"){
+      (_camDat.res || []).forEach(function(r){ if(r.id === x.obj.id && r.estado === CAM_ESTADO.activa){ r.estado = x.obj.estado; r.cierre = x.obj.cierre; r.cerradaPor = x.obj.cerradaPor; } });
+    } else if(x.tipo === "enc"){
+      const lista = _camDat.enc || [];
+      const i = lista.findIndex(function(e){ return e.id === x.obj.id; });
+      if(i < 0) _camDat.enc = lista.concat([x.obj]);
+      else if(lista[i].hora < x.obj.hora) lista[i] = x.obj;   // la hoja trae la de antes de corregirla
+    }
+  });
+}
+function _camApuntar(tipo, obj){ _camLocal.push({ ts: Date.now(), tipo: tipo, obj: obj }); _camAplicarLocales(); }
+/** Reservas y Encuestas, A LA VEZ; si ya están en camino, la misma promesa. true si llegaron las dos. */
+function _camCargarBase(){
+  if(_camVuelo.base) return _camVuelo.base;
+  const gen = _camGen;
+  const p = Promise.all([_madHojaFresca(CAM_SHEET_RES), _madHojaFresca(CAM_SHEET_ENC)]).then(function(par){
+    if(gen !== _camGen) return false;
+    const res = par[0], enc = par[1];
+    if(res) _camDat.res = camReservas(res);
+    if(enc) _camDat.enc = enc.map(camEncuestaDesdeFila).filter(function(x){ return x.modulo && x.tanque; });
+    const ok = !!(res && enc);
+    if(ok) _camDat.baseTs = Date.now();
+    _camDat.error = ok ? "" : "No se pudieron leer las hojas de Camaronera (¿sin conexión?)" + (_camDat.cacheTs ? ": se ve lo guardado en este dispositivo." : ".");
+    _camAplicarLocales();
+    return ok;
+  }).finally(function(){ if(_camVuelo.base === p) _camVuelo.base = null; });
+  _camVuelo.base = p;
+  return p;
+}
+/** «Datos Larvicultura - Mxx», sólo CAM_LARV_COLS; si ya está en camino, la misma promesa. */
+function _camCargarLarv(mod){
+  if(_camVuelo.larv[mod]) return _camVuelo.larv[mod];
+  const gen = _camGen;
+  const p = _madHojaFresca("Datos Larvicultura - " + mod, CAM_LARV_COLS).then(function(f){
+    if(gen !== _camGen) return false;
+    if(f){ _camDat.larv[mod] = f; _camDat.larvTs[mod] = Date.now(); }
+    return !!f;
+  }).finally(function(){ if(_camVuelo.larv[mod] === p) delete _camVuelo.larv[mod]; });
+  _camVuelo.larv[mod] = p;
+  return p;
+}
+function _camLarvFresca(mod){ return !!_camDat.larv[mod] && Date.now() - (_camDat.larvTs[mod] || 0) < CAM_LARV_FRESCA_MS; }
+/** Una lectura por detrás: cuenta para «🔄 Actualizando…». */
+function _camTrabajo(p){
+  _camActualizando++; _camIndicador();
+  return Promise.resolve(p).catch(function(){ return false; }).then(function(v){ _camActualizando--; _camIndicador(); return v; });
+}
+function _camIndicadorTexto(){
+  if(_camActualizando) return "🔄 Actualizando con Google…" + (_camDat.cacheTs && !_camDat.baseTs ? " (mientras tanto, lo guardado en este dispositivo)" : "");
+  return "";
+}
+function _camIndicador(){ const el = document.getElementById("cam-act"); if(el) el.textContent = _camIndicadorTexto(); }
+/** Repinta con lo que llegó, salvo si se está escribiendo o firmando: entonces al soltar el campo (ver renderCamChequeador). */
+function _camRepintar(){
+  if(!_camSes){ _camIndicador(); return; }
+  const fp = document.getElementById("fp-chequeador"), a = document.activeElement;
+  const escribiendo = !!fp && !!a && fp.contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio"));
+  if(escribiendo || _camFirmaDibujando){ _camRepintarLuego = true; _camIndicador(); return; }
+  _camRepintarLuego = false;
+  renderCamChequeador();
+}
+/** Microbiología por detrás (2 MB): para que 📈 Seguimiento abra al instante. */
+function _camCargarMic(){
+  if(_camDat.mic !== null) return Promise.resolve(true);
+  if(_camVuelo.mic) return _camVuelo.mic;
+  const gen = _camGen;
+  const p = _madHojaFresca(MIC_SHEET).then(function(m){
+    if(gen !== _camGen) return false;
+    if(m) _camDat.mic = m;
+    return !!m;
+  }).finally(function(){ if(_camVuelo.mic === p) _camVuelo.mic = null; });
+  _camVuelo.mic = p;
+  return p;
+}
+/** Al abrir el módulo (aún sin nombre): lo guardado al instante y Reservas/Encuestas en camino. */
+function _camPrecargar(){
+  _camCacheCargar();
+  if(_camVuelo.base || Date.now() - _camDat.baseTs < 60000) return;
+  _camTrabajo(_camCargarBase()).then(_camRepintar);
+}
+function _camModsDe(nombre){
+  const mods = {};
+  (_camDat.res || []).forEach(function(r){ if(r.chequeador === nombre && r.estado === CAM_ESTADO.activa) mods[r.modulo] = 1; });
+  return Object.keys(mods);
+}
+/** Al escoger el nombre (antes de «Entrar»): sus módulos ya en camino. */
+function camNombreCambio(sel){
+  _camUi.nombre = sel.value;
+  if(!sel.value || sel.value === CAM_SUPERVISOR) return;
+  _camModsDe(sel.value).forEach(function(m){ if(!_camLarvFresca(m)) _camTrabajo(_camCargarLarv(m)); });
 }
 /** Mis reservas ACTIVAS, con lo que se sabe de cada tanque (si ya se despachó, la reserva terminó). */
 function _camMias(){
@@ -6974,16 +7107,27 @@ function _camEncDe(r){ return (_camDat.enc || []).filter(function(x){ return x.m
 function _camEncHoy(r){ return _camEncDe(r).filter(function(x){ return x.fecha === today(); })[0] || null; }
 function _camK(r){ return camClaveTanque(r.modulo, r.corrida, r.tanque); }
 
+/** Pone al día lo que la pantalla necesita, por detrás y A LA VEZ. `forzar` (🔄): relee también lo recién leído. */
+async function camActualizar(forzar){
+  const gen = _camGen;
+  const fresco = function(m){ return !forzar && _camLarvFresca(m); };
+  const yo = _camSes ? _camSes.nombre : "";
+  const antes = _camModsDe(yo).concat(_camUi.mod ? [_camUi.mod] : []).filter(function(m, i, a){ return a.indexOf(m) === i && !fresco(m); });
+  const larvAntes = antes.map(function(m){ return _camTrabajo(_camCargarLarv(m)); });
+  const okBase = await _camTrabajo(forzar || Date.now() - _camDat.baseTs >= 60000 ? _camCargarBase() : Promise.resolve(true));
+  if(gen !== _camGen) return;
+  _camRepintar();
+  const nuevos = _camModsDe(yo).filter(function(m){ return antes.indexOf(m) === -1 && !fresco(m); });
+  await Promise.all(larvAntes.concat(nuevos.map(function(m){ return _camTrabajo(_camCargarLarv(m)); })));
+  if(gen !== _camGen) return;
+  _camRepintar();
+  if(okBase) _camCacheGuardar();
+  if(_camSes && _camSes.nombre !== CAM_SUPERVISOR && _camDat.mic === null) setTimeout(function(){ if(gen === _camGen && _camSes) _camCargarMic(); }, CAM_MIC_ESPERA_MS);
+}
+/** 🔄 Actualizar: todo de nuevo (también Microbiología, si no está ya en camino). */
 async function camRefrescar(){
-  if(_camUi.ocupado) return;
-  _camUi.ocupado = true; renderCamChequeador();
-  try{
-    await _camLeerBase();
-    const mods = {};
-    (_camDat.res || []).forEach(function(r){ if(_camSes && r.chequeador === _camSes.nombre && r.estado === CAM_ESTADO.activa) mods[r.modulo] = 1; });
-    if(_camUi.mod) mods[_camUi.mod] = 1;
-    for(const m of Object.keys(mods)) await _camLarv(m, true);
-  } finally { _camUi.ocupado = false; renderCamChequeador(); }
+  if(!_camVuelo.mic) _camDat.mic = null;
+  await camActualizar(true);
 }
 
 /* ── Entrar: sólo el nombre (ronda 5) ── */
@@ -6992,15 +7136,21 @@ async function camEntrar(){
   if(!nombre){ toast("Escoge tu nombre", "warn"); return; }
   _camSes = { nombre: nombre };
   _camUi = { mod: "", sel: {}, tq: "", copiar: {}, ocupado: false };
-  await camRefrescar();
+  renderCamChequeador();          // al instante, con lo que ya hay (lo guardado o lo leído mientras escogía el nombre)
+  await camActualizar(false);
 }
-function camSalir(){ _camSes = null; _camDat = { res: null, enc: null, larv: {}, mic: null, error: "" }; _camUi = { mod: "", sel: {}, tq: "", copiar: {}, ocupado: false }; renderCamChequeador(); }
+/** Salir deja los datos leídos (son del libro, no de la persona): el siguiente entra al instante. */
+function camSalir(){ _camSes = null; _camUi = { mod: "", sel: {}, tq: "", copiar: {}, ocupado: false }; renderCamChequeador(); }
 
 /* ── Escoger tanques ── */
 async function camEscogerModulo(sel){
   _camUi.mod = camModLbl(sel.value); _camUi.sel = {};
-  if(_camUi.mod){ _camUi.ocupado = true; renderCamChequeador(); await _camLarv(_camUi.mod, true); _camUi.ocupado = false; }
-  renderCamChequeador();
+  renderCamChequeador();                       // con lo que haya de ese módulo (lo guardado o lo leído)
+  if(!_camUi.mod || _camLarvFresca(_camUi.mod)) return;
+  const mod = _camUi.mod;
+  const ok = await _camTrabajo(_camCargarLarv(mod));
+  if(_camUi.mod === mod) _camRepintar();
+  if(ok) _camCacheGuardar();
 }
 function camMarcarTanque(cb){ const n = Number(cb.getAttribute("data-cam-tq")); if(cb.checked) _camUi.sel[n] = 1; else delete _camUi.sel[n]; }
 async function camReservar(){
@@ -7019,8 +7169,19 @@ async function camReservar(){
   const ok = (r.resultados || []).filter(function(x){ return x.estado === "reservado" || x.estado === "ya-tuyo"; }).length;
   const ocup = (r.resultados || []).filter(function(x){ return x.estado === "ocupado"; }).map(function(x){ return camTqLbl(x.tanque); });
   toast("✅ " + ok + " tanque(s) a tu nombre" + (ocup.length ? " · ⚠ ya los había escogido otra persona: " + ocup.join(", ") : ""), ocup.length ? "warn" : "ok", 7000);
+  const yo = _camSes.nombre;
+  (r.resultados || []).forEach(function(x){
+    if(x.estado === "reservado" && x.id) _camApuntar("res", { fecha: camIso(r.fecha) || today(), hora: r.hora || nowT(), chequeador: yo, modulo: camModLbl(x.modulo),
+      corrida: camCorr(x.corrida), tanque: camTqNum(x.tanque), estado: CAM_ESTADO.activa, cierre: "", cerradaPor: "", id: String(x.id) });
+  });
   _camUi.sel = {};
-  await camRefrescar();
+  _camTrasEscribir();
+}
+/** Tras escribir: la pantalla ya, el dispositivo al día y, por detrás, Reservas y Encuestas para ver lo de los demás. */
+function _camTrasEscribir(){
+  renderCamChequeador();
+  _camCacheGuardar();
+  return _camTrabajo(_camCargarBase()).then(function(ok){ _camRepintar(); if(ok) _camCacheGuardar(); });
 }
 async function camSoltar(id){
   const r0 = _camMias().filter(function(x){ return x.id === id; })[0];
@@ -7030,7 +7191,8 @@ async function camSoltar(id){
   _camUi.ocupado = false;
   if(r.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (r.message || "No se pudo soltar"), "err", 7000); return; }
   toast("Tanque soltado", "ok");
-  await camRefrescar();
+  _camApuntar("cierre", { id: id, estado: CAM_ESTADO.soltada, cierre: today(), cerradaPor: _camSes.nombre });
+  _camTrasEscribir();
 }
 function camSoltarEl(b){ return camSoltar(b.getAttribute("data-cam-id")); }
 function camLiberarEl(b){ return camLiberar(b.getAttribute("data-cam-id")); }
@@ -7042,7 +7204,8 @@ async function camLiberar(id){
   _camUi.ocupado = false;
   if(r.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (r.message || "No se pudo liberar"), "err", 7000); return; }
   toast("Tanque liberado", "ok");
-  await camRefrescar();
+  _camApuntar("cierre", { id: id, estado: CAM_ESTADO.liberada, cierre: today(), cerradaPor: _camSes.nombre });
+  _camTrasEscribir();
 }
 
 /* ── La encuesta ── */
@@ -7160,8 +7323,13 @@ async function camEnviarEncuesta(){
   bien.forEach(function(x){ _camBorrPoner(camClaveTanque(x.modulo, x.corrida, x.tanque), null); });
   const mal = (res.resultados || []).length - bien.length;
   toast("✅ Encuesta guardada en " + bien.length + " tanque(s) · " + (res.fecha || "") + " " + (res.hora || "") + (mal ? " · ⚠ " + mal + " ya no son tuyos" : ""), mal ? "warn" : "ok", 7000);
+  const fecha = camIso(res.fecha) || today(), hora = res.hora || nowT();
+  bien.forEach(function(x){
+    _camApuntar("enc", { fecha: fecha, hora: hora, chequeador: _camSes.nombre, modulo: camModLbl(x.modulo), corrida: camCorr(x.corrida), tanque: camTqNum(x.tanque),
+      id: camEncId(fecha, x.modulo, x.corrida, x.tanque), e: JSON.parse(JSON.stringify(e)) });
+  });
   _camUi.copiar = {};
-  await camRefrescar();
+  _camTrasEscribir();
 }
 
 /* ── 📈 Seguimiento (modal) ── */
@@ -7181,9 +7349,8 @@ async function camAbrirSeguimiento(){
   const cuerpo = document.getElementById("cam-ov-b");
   if(_camDat.mic === null){
     cuerpo.innerHTML = '<div style="padding:14px;color:#64748b">Leyendo Microbiología…</div>';
-    const m = await _madHojaFresca(MIC_SHEET);
-    _camDat.mic = m || [];
-    if(!m) toast("No se pudo leer Microbiología: el seguimiento sale sin ella", "warn", 6000);
+    const ok = await _camTrabajo(_camCargarMic());
+    if(!ok) toast("No se pudo leer Microbiología: el seguimiento sale sin ella", "warn", 6000);
   }
   cuerpo.innerHTML = _camSeguimientoHTML();
 }
@@ -7235,12 +7402,18 @@ function renderCamChequeador(){
   const fp = document.getElementById("fp-chequeador");
   if(!fp) return;
   const v = function(x){ return escapeHtml(x == null ? "" : String(x)); };
-  const espera = _camUi.ocupado ? '<div style="font-size:12px;color:#0e7490;margin:6px 0">⏳ Hablando con Google…</div>' : "";
+  const espera = (_camUi.ocupado ? '<div style="font-size:12px;color:#0e7490;margin:6px 0">⏳ Guardando en Google…</div>' : "")
+    + '<div id="cam-act" style="font-size:11px;color:#0e7490;min-height:14px">' + v(_camIndicadorTexto()) + '</div>';
+  if(!fp._camFo){   // lo que llegó mientras se escribía se pinta al soltar el campo
+    fp._camFo = true;
+    fp.addEventListener("focusout", function(){ setTimeout(function(){ if(_camRepintarLuego) _camRepintar(); }, 0); });
+  }
   const dis = _camUi.ocupado ? " disabled" : "";
   if(!_camSes){
-    const opc = ['<option value="">— Escoge tu nombre —</option>'].concat(CAM_CHEQUEADORES.concat([CAM_SUPERVISOR]).map(function(n){ return '<option>' + v(n) + '</option>'; })).join("");
+    _camPrecargar();
+    const opc = ['<option value="">— Escoge tu nombre —</option>'].concat(CAM_CHEQUEADORES.concat([CAM_SUPERVISOR]).map(function(n){ return '<option' + (_camUi.nombre === n ? ' selected' : '') + '>' + v(n) + '</option>'; })).join("");
     fp.innerHTML = _mntCaja("🦐 Chequeador · entrar", CAM_SHEET_RES,
-      '<div class="meta"><div class="mf"><label>Nombre</label><select id="cam-nombre">' + opc + '</select></div>'
+      '<div class="meta"><div class="mf"><label>Nombre</label><select id="cam-nombre" onchange="camNombreCambio(this)">' + opc + '</select></div>'
       + '</div>' + espera
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn bp" type="button" onclick="camEntrar()"' + dis + '>➡ Entrar</button></div>'
       + '<div style="font-size:11px;color:#64748b;margin-top:8px">Entras con tu nombre: los tanques que escojas y las encuestas quedan a tu nombre, y cada encuesta lleva tu firma.</div>');
@@ -7282,7 +7455,7 @@ function renderCamChequeador(){
   let rejilla = "";
   if(_camUi.mod){
     const f = _camDat.larv[_camUi.mod];
-    if(!f) rejilla = '<div style="font-size:12px;color:#64748b">' + (_camUi.ocupado ? 'Leyendo ' + v(_camUi.mod) + '…' : 'No se pudo leer ' + v(_camUi.mod) + '.') + '</div>';
+    if(!f) rejilla = '<div style="font-size:12px;color:#64748b">' + (_camVuelo.larv[_camUi.mod] ? 'Leyendo ' + v(_camUi.mod) + '…' : 'No se pudo leer ' + v(_camUi.mod) + '.') + '</div>';
     else {
       const est = camEstadoTanques(_camUi.mod, f, _camDat.res || [], yo);
       const rot = { libre: "Libre", mio: "Tuyo", ocupado: "De otra persona", despachado: "Despachado", sin: "Sin registros" };
@@ -7296,11 +7469,12 @@ function renderCamChequeador(){
               + '<b>' + camTqLbl(t.tanque) + '</b><br><span style="color:' + col[t.estado] + '">' + rot[t.estado] + '</span>'
               + (t.info && t.info.estadio ? ' · ' + v(t.info.estadio) : '') + '</label>';
           }).join("") + '</div>'
-          + '<button class="btn bp" type="button" style="margin-top:8px" onclick="camReservar()"' + dis + '>✅ Escoger los marcados</button>'
+          + '<button class="btn bp" type="button" style="margin-top:8px" onclick="camReservar()"' + (dis || (_camVuelo.larv[_camUi.mod] ? ' disabled' : '')) + '>'
+          + (_camVuelo.larv[_camUi.mod] ? '⏳ Comprobando ' + v(_camUi.mod) + '…' : '✅ Escoger los marcados') + '</button>'
         : '<div style="font-size:12px;color:#64748b">' + v(_camUi.mod) + ' no tiene registros en Datos Larvicultura.</div>';
     }
   }
-  const cajaEscoger = '<div style="' + _MNT_SUBT + '">Escoger tanques</div><div class="meta"><div class="mf"><label>Módulo</label><select onchange="camEscogerModulo(this)"' + dis + '>' + opMod + '</select></div></div>' + rejilla;
+  const cajaEscoger = '<div style="' + _MNT_SUBT + '">Escoger tanques</div><div class="meta"><div class="mf"><label>Módulo</label><select onchange="camEscogerModulo(this)">' + opMod + '</select></div></div>' + rejilla;
   // Encuesta
   const vivas = _camMiasVivas();
   if(_camUi.tq && !vivas.some(function(r){ return _camK(r) === _camUi.tq; })) _camUi.tq = "";
@@ -21392,15 +21566,18 @@ function _madTqRondasRepetidas(pendientes, hoja){
  *  2026-10-19 (pauta 2.15) · no mira «truncated» a propósito: el GAS recortado se queda con las filas MÁS RECIENTES, que
  *  son las que comparan estos avisos (el mismo día o ±1); lo que falta, lo más antiguo, no cambia su respuesta. */
 async function _madTqHojaFresca(){ return _madHojaFresca(MAD_SHEET.tanques); }
-async function _madHojaFresca(nombre){
+/* 2026-12-08 (Camaronera, ronda 6) · `cols` opcional: sólo esas columnas (la exportación arma menos objetos; el GAS manda ~4 veces
+   menos: «Datos Larvicultura - M03» 1,7 MB → 0,4 MB, medido). Sin `cols`, como siempre: la hoja entera. */
+async function _madHojaFresca(nombre, cols){
   if(_exportPuede()){
-    try{ const f = await _exportLeerHoja(nombre, null); if(f) return f; }catch(_){}
+    try{ const f = await _exportLeerHoja(nombre, cols && cols.length ? cols : null); if(f) return f; }catch(_){}
   }
   const base = gasUrl();
   if(!isValidGasUrl(base)) return null;
   const tok = gcfg("gas-token","");
   let u = base + (base.indexOf("?") === -1 ? "?" : "&") + "p=rows&sheet=" + encodeURIComponent(nombre);
   if(tok) u += "&t=" + encodeURIComponent(tok);
+  if(cols && cols.length) u += "&cols=" + encodeURIComponent(cols.join(","));
   const ctrl = new AbortController();
   const t = setTimeout(function(){ ctrl.abort(); }, 15000);
   try{
@@ -33113,7 +33290,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "2597ddb20a19";
+const GAS_VERSION = "d16a9679b0b2";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -33947,7 +34124,7 @@ function camReservar_(ss, nombre, tanques) {
     activas[k] = nombre;
     res.push({ modulo: mod, corrida: corr, tanque: tq, estado: "reservado", id: id });
   });
-  return respond({ status: "ok", resultados: res });
+  return respond({ status: "ok", fecha: hoy, hora: hora, resultados: res });
 }
 
 function camSoltar_(ss, nombre, id, op) {

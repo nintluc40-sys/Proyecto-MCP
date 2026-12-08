@@ -15,7 +15,7 @@ const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['CAM_MOD', 'CAM_TABS', 'TAB_META', 'PINS', 'CAM_ENC_HEADERS', 'CAM_ITEMS', 'CAM_BORR_KEY', 'CAM_CHEQUEADORES',
   'buildGrid', 'pickMod', 'goBack', 'selTab', 'isValidMod', 'isStdMod', 'mLabel', 'updateDots', '_pendientesDelModulo', 'today',
-  'renderCamChequeador', 'camEntrar', 'camSalir', 'camFirmaEmpezar', 'camFirmaPunto', 'camFirmaTerminar', 'camFirmaBorrar', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
+  'renderCamChequeador', 'camEntrar', 'camSalir', 'camNombreCambio', 'camActualizar', 'CAM_CACHE_KEY', 'CAM_LARV_COLS', 'camFirmaEmpezar', 'camFirmaPunto', 'camFirmaTerminar', 'camFirmaBorrar', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
   'camSoltar', 'camLiberar', 'camSoltarEl', 'camLiberarEl', 'camEscogerEncTq', 'camEncCambio', 'camCopiarMarca', 'camEnviarEncuesta', 'camAbrirSeguimiento',
   'camCerrarSeguimiento', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
 const H = {};
@@ -41,10 +41,11 @@ beforeAll(async () => {
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     + '\ntry{ H.setCamPost=function(f){_camPost=f;}; }catch(_){}'
+    + '\ntry{ H.madHojaFrescaOrig=_madHojaFresca; }catch(_){}'
     + '\ntry{ H.setLeer=function(f){_madHojaFresca=f;}; }catch(_){}'
     + '\ntry{ H.setVista=function(m,t){ curMod=m; curTab=t; }; }catch(_){}'
     + '\ntry{ H.ses=function(){ return _camSes; }; }catch(_){}'
-    + '\ntry{ H.olvidar=function(){ _camSes=null; _camDat={ res:null, enc:null, larv:{}, mic:null, error:"" }; _camUi={ mod:"", sel:{}, tq:"", copiar:{}, ocupado:false }; }; }catch(_){}\n})();';
+    + '\ntry{ H.olvidar=function(){ _camSes=null; _camDat={ res:null, enc:null, larv:{}, larvTs:{}, mic:null, error:"", baseTs:0, cacheTs:0 }; _camUi={ mod:"", sel:{}, tq:"", copiar:{}, ocupado:false }; _camVuelo={ base:null, larv:{}, mic:null }; _camLocal=[]; _camActualizando=0; _camRepintarLuego=false; _camGen++; }; }catch(_){}\n})();';
   globalThis.__ENG = H;
   new Function('window', 'document', 'localStorage', 'globalThis', readFileSync(ENGINE, 'utf8') + epilogo)(
     window, document, globalThis.localStorage, globalThis,
@@ -53,7 +54,7 @@ beforeAll(async () => {
 });
 
 /* ── Las hojas de mentira ── */
-let hojas, envios, respuesta;
+let hojas, envios, respuesta, leidas;
 const HOY = () => H.today();
 const larv = (f, tq, extra = {}) => Object.assign({ Fecha: f, Corrida: '920', 'Módulo': 'M03', Tanque: 'TQ ' + tq, 'Población': '', Lote: '', 'Estadío': '', Toneladas: '', Destino: '' }, extra);
 const res = (tq, quien, extra = {}) => Object.assign({ Fecha: HOY(), Hora: '07:00', Chequeador: quien, 'Módulo': 'M03', Corrida: '920', Tanque: 'TQ ' + tq, Estado: 'Activa', 'Fecha de cierre': '', 'Cerrada por': '', ID: 'R|M03|920|' + tq + '|x' }, extra);
@@ -85,7 +86,8 @@ beforeEach(() => {
       { 'Fecha muestreo': '2026-11-05', Departamento: 'Larvicultura', 'Módulo/Sala': 3, Corrida: 920, 'TQ/N°': 1, 'Tipo de muestra': 'Animal', 'V.Totales UFC': 2100, 'V.Totales Nivel': 'Elevado' },
     ],
   };
-  H.setLeer(async (n) => (hojas[n] ? hojas[n].map((r) => ({ ...r })) : []));
+  leidas = [];
+  H.setLeer(async (n, cols) => { leidas.push([n, cols]); return hojas[n] ? hojas[n].map((r) => ({ ...r })) : []; });
   H.setCamPost(async (b) => { envios.push(JSON.parse(JSON.stringify(b))); return respuesta(b); });
   H.setVista(H.CAM_MOD, 'chequeador');
   H.renderCamChequeador();
@@ -93,7 +95,9 @@ beforeEach(() => {
 
 const $ = (s) => document.querySelector(s);
 const fp = () => $('#fp-chequeador');
+/* Abre el módulo con las hojas de ESTA prueba (la precarga lee al abrir) y entra. */
 async function entrar(nombre = 'Laura Conde') {
+  H.olvidar(); H.renderCamChequeador();
   $('#cam-nombre').value = nombre;
   await H.camEntrar();
 }
@@ -354,5 +358,155 @@ describe('Camaronera · el Supervisor', () => {
     expect(fp().querySelector('[data-cam-tq]')).toBe(null);
     await H.camLiberarEl(lib[1]);
     expect(envios.find((e) => e.cam === 'liberar')).toEqual({ cam: 'liberar', nombre: 'Supervisor', id: 'R|M03|920|3|x' });
+  });
+});
+
+/* ⚡ RAPIDEZ (ronda 6, 08-12): qué se lee, cuándo y cuántas veces. Medido antes: todo en serie al entrar, otra vez al
+   escoger el módulo y otra vez tras reservar o guardar. */
+describe('Camaronera · ⚡ rapidez', () => {
+  const cuantas = (n) => leidas.filter((x) => x[0] === n).length;
+  const espera = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  beforeEach(() => { hojas['Camaronera Reservas'] = [res(1, 'Laura Conde')]; });
+
+  it('🔴 al abrir el módulo, ANTES del nombre, ya se piden Reservas y Encuestas, las dos a la vez', async () => {
+    const pedidas = []; const sueltas = [];
+    H.setLeer((n) => { pedidas.push(n); return new Promise((ok) => sueltas.push(() => ok(hojas[n] || []))); });
+    H.olvidar(); H.renderCamChequeador();
+    expect(pedidas.sort()).toEqual(['Camaronera Encuestas', 'Camaronera Reservas']);   // las dos, sin esperar a la primera
+    sueltas.forEach((f) => f()); await espera();
+  });
+  it('🔴 al escoger el nombre ya se pide su módulo; «Entrar» no vuelve a pedir nada de lo que está en camino o recién leído', async () => {
+    H.olvidar(); leidas.length = 0; H.renderCamChequeador(); await espera();
+    expect([cuantas('Camaronera Reservas'), cuantas('Camaronera Encuestas'), cuantas('Datos Larvicultura - M03')]).toEqual([1, 1, 0]);
+    const sel = $('#cam-nombre'); sel.value = 'Laura Conde'; H.camNombreCambio(sel);
+    expect(cuantas('Datos Larvicultura - M03')).toBe(1);
+    await H.camEntrar();
+    expect([cuantas('Camaronera Reservas'), cuantas('Camaronera Encuestas'), cuantas('Datos Larvicultura - M03')]).toEqual([1, 1, 1]);
+    expect(fp().textContent).toContain('PL2');
+  });
+  it('🔴 «Entrar» con la precarga todavía en camino no la repite: espera a la misma', async () => {
+    const pedidas = []; const sueltas = [];
+    H.setLeer((n) => { pedidas.push(n); return new Promise((ok) => sueltas.push(() => ok(hojas[n] || []))); });
+    H.olvidar(); H.renderCamChequeador();
+    $('#cam-nombre').value = 'Laura Conde';
+    const p = H.camEntrar();
+    await espera();
+    expect(pedidas.filter((n) => n === 'Camaronera Reservas').length).toBe(1);
+    while (sueltas.length) sueltas.shift()();
+    await espera(); while (sueltas.length) sueltas.shift()();
+    await p;
+    expect(pedidas.filter((n) => n === 'Camaronera Reservas').length).toBe(1);
+    expect(fp().textContent).toContain('TQ 1');
+  });
+  it('Larvicultura se pide sólo con sus columnas', async () => {
+    await entrar();
+    const l = leidas.find((x) => x[0] === 'Datos Larvicultura - M03');
+    expect(l[1]).toEqual(H.CAM_LARV_COLS);
+    expect(H.CAM_LARV_COLS).toEqual(expect.arrayContaining(['Fecha', 'Corrida', 'Tanque', 'Población', 'Lote', 'Estadío', 'Toneladas', 'Destino', 'Biomasa']));
+  });
+  it('🔴 escoger un módulo recién leído NO lo vuelve a pedir y la rejilla sale al instante', async () => {
+    await entrar();
+    const antes = cuantas('Datos Larvicultura - M03');
+    const sel = fp().querySelector('select[onchange="camEscogerModulo(this)"]');
+    sel.value = 'M03';
+    const p = H.camEscogerModulo(sel);
+    expect(fp().textContent).toContain('Corrida en curso: 920');   // antes de esperar nada
+    await p;
+    expect(cuantas('Datos Larvicultura - M03')).toBe(antes);
+  });
+  it('🔴 reservar: el tanque sale ya en «Mis tanques» con la respuesta del GAS; no se relee Larvicultura', async () => {
+    respuesta = (b) => (b.cam === 'reservar' ? { status: 'ok', fecha: HOY(), hora: '09:10', resultados: [{ modulo: 'M03', corrida: '920', tanque: 3, estado: 'reservado', id: 'R|M03|920|3|nuevo' }] } : { status: 'ok' });
+    await entrar();
+    const sel = fp().querySelector('select[onchange="camEscogerModulo(this)"]');
+    sel.value = 'M03'; await H.camEscogerModulo(sel);
+    const larv = cuantas('Datos Larvicultura - M03'), base = cuantas('Camaronera Reservas');
+    const cb = fp().querySelector('[data-cam-tq="3"]'); cb.checked = true; H.camMarcarTanque(cb);
+    const p = H.camReservar();
+    await espera();
+    const tabla = () => [...fp().querySelectorAll('table')][0].textContent;
+    expect(tabla()).toContain('TQ 3');                               // la hoja (de mentira) aún no lo trae
+    await p; await espera();
+    expect(cuantas('Datos Larvicultura - M03')).toBe(larv);
+    expect(cuantas('Camaronera Reservas')).toBe(base + 1);          // sólo Reservas y Encuestas, por detrás
+    expect(tabla()).toContain('TQ 3');                               // y lo propio no se pierde aunque la hoja no lo traiga
+    expect(fp().querySelector('[data-cam-id="R|M03|920|3|nuevo"]'), 'Soltar con su ID').not.toBeNull();
+  });
+  it('🔴 la encuesta guardada sale ya como hecha (con la hora del servidor) sin releer Larvicultura', async () => {
+    respuesta = (b) => (b.cam === 'encuesta' ? { status: 'ok', fecha: HOY(), hora: '08:05', resultados: [{ modulo: 'M03', corrida: '920', tanque: 1, estado: 'guardada' }] } : { status: 'ok' });
+    await entrar();
+    const larv = cuantas('Datos Larvicultura - M03');
+    todoNo();
+    await H.camEnviarEncuesta(); await espera();
+    expect(fp().textContent).toContain('✅ 08:05');
+    expect(fp().textContent).toContain('Ya la llenaste hoy a las 08:05');
+    expect(cuantas('Datos Larvicultura - M03')).toBe(larv);
+  });
+  it('🔴 lo último leído queda en la tablet (sin firmas, sólo la corrida en curso) y la próxima vez se ve AL INSTANTE', async () => {
+    hojas['Camaronera Encuestas'] = [encHoja(1, '2026-11-08')];
+    hojas['Datos Larvicultura - M03'].push(larv('2026-05-01', 1, { Corrida: '880', 'Estadío': 'PL9' }));
+    await entrar();
+    const c = JSON.parse(localStorage.getItem(H.CAM_CACHE_KEY));
+    expect(c.res.length).toBe(1);
+    expect(c.enc[0].e.firma).toBe('');
+    expect(c.larv.M03.f.every((r) => String(r.Corrida) === '920')).toBe(true);
+  });
+  it('🔴 sin respuesta de Google, entrar enseña ya lo guardado y dice que está actualizando', async () => {
+    await entrar();
+    H.olvidar();                                       // la memoria de la página se va; la de la tablet no
+    H.setLeer(() => new Promise(() => {}));            // Google no contesta
+    H.renderCamChequeador();
+    $('#cam-nombre').value = 'Laura Conde';
+    H.camEntrar();                                     // sin esperar
+    await espera();
+    expect(fp().textContent).toContain('TQ 1');
+    expect(fp().textContent).toContain('PL2');
+    expect($('#cam-act').textContent).toContain('Actualizando');
+    expect($('#cam-act').textContent).toContain('lo guardado');
+  });
+  it('🔴 lo que llega mientras se escribe una observación NO repinta (no se pierde el foco); al soltar el campo, sí', async () => {
+    await entrar();
+    let suelta;
+    H.setLeer((n) => (n === 'Camaronera Reservas' ? new Promise((ok) => { suelta = () => ok([res(1, 'Laura Conde'), res(3, 'Laura Conde', { ID: 'R|M03|920|3|x' })]); }) : Promise.resolve(hojas[n] || [])));
+    const p = H.camRefrescar();
+    const obs = fp().querySelector('[data-cam-obs="estres"]');
+    obs.focus(); obs.value = 'escribiendo';
+    suelta(); await espera(); await espera();
+    expect(fp().querySelector('[data-cam-obs="estres"]')).toBe(obs);      // el mismo campo: no se repintó
+    obs.blur(); obs.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }));
+    await espera(5); await p;
+    expect(fp().querySelector('[data-cam-obs="estres"]')).not.toBe(obs);  // ahora sí
+    expect([...fp().querySelectorAll('table')][0].textContent).toContain('TQ 3');
+  });
+  it('🔴 Microbiología se lee por detrás tras entrar; 📈 Seguimiento ya no la pide', async () => {
+    await entrar();
+    expect(cuantas('Microbiología')).toBe(0);
+    await espera(1700);
+    expect(cuantas('Microbiología')).toBe(1);
+    await H.camAbrirSeguimiento();
+    expect(cuantas('Microbiología')).toBe(1);
+    expect($('#cam-ov-b').textContent).toContain('Elevado');
+  }, 8000);
+  it('«🔄 Actualizar» sí lo vuelve a leer todo', async () => {
+    await entrar();
+    const antes = [cuantas('Camaronera Reservas'), cuantas('Datos Larvicultura - M03')];
+    await H.camRefrescar();
+    expect([cuantas('Camaronera Reservas'), cuantas('Datos Larvicultura - M03')]).toEqual([antes[0] + 1, antes[1] + 1]);
+  });
+});
+
+describe('_madHojaFresca · las columnas (ronda 6)', () => {
+  it('🔴 por el GAS pide sólo esas columnas (&cols=); sin ellas, la hoja entera como siempre', async () => {
+    const urls = [];
+    const antes = globalThis.fetch;
+    const falso = async (u) => { urls.push(String(u)); return { ok: true, text: async () => JSON.stringify({ ok: true, rows: [{ Fecha: '2026-11-01' }] }) }; };
+    globalThis.fetch = falso; window.fetch = falso;
+    try {
+      const f = await H.madHojaFrescaOrig('Datos Larvicultura - M03', ['Fecha', 'Tanque']);
+      expect(f).toEqual([{ Fecha: '2026-11-01' }]);
+      await H.madHojaFrescaOrig('Microbiología');
+    } finally { globalThis.fetch = antes; window.fetch = antes; }
+    expect(urls[0]).toContain('p=rows&sheet=Datos%20Larvicultura%20-%20M03');
+    expect(urls[0]).toContain('&cols=Fecha%2CTanque');
+    expect(urls[1]).not.toContain('&cols=');
   });
 });
