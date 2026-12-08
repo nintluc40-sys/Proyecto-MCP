@@ -7709,7 +7709,7 @@ function renderCamChequeador(){
           + '<div style="font-size:12px;color:#64748b;margin-bottom:6px">' + v(b.q) + '</div>'
           + b.items.map(function(it){
             return '<div style="padding:8px 0;border-top:1px solid #f1f5f9"><div style="font-size:13px;margin-bottom:2px">' + v(it.t) + '</div>' + radios("cam-r-" + it.k, b.op, e.r[it.k])
-              + '<span data-cam-pctbox="' + it.k + '"' + (e.r[it.k] === "Sí" ? '' : ' hidden') + '><span style="font-size:12px;color:#b91c1c">¿Qué %? </span><input data-cam-pct="' + it.k + '" inputmode="decimal" maxlength="5" style="width:72px" placeholder="%" value="' + v(e.p[it.k]) + '" oninput="camEncCambio(this)"> %</span></div>';
+              + '<span data-cam-pctbox="' + it.k + '"' + (e.r[it.k] === "Sí" ? '' : ' hidden') + '><span style="font-size:12px;color:#b91c1c">¿Qué porcentaje? </span><input data-cam-pct="' + it.k + '" inputmode="decimal" maxlength="5" style="width:72px" placeholder="%" value="' + v(e.p[it.k]) + '" oninput="camEncCambio(this)"> %</span></div>';
           }).join("")
           + (b.confirma ? '<div style="margin:6px 0;padding:8px;background:#fefce8;border-radius:8px"><div style="font-size:12px"><b>Confirmación (obligatoria):</b> ' + v(b.confirma.t) + '</div>' + radios("cam-r-" + b.confirma.k, CAM_SN, e.revisoMicro) + '</div>' : '')
           + '<input data-cam-obs="' + b.b + '" maxlength="' + CAM_OBS_MAX + '" placeholder="Observación (opcional)" style="width:100%;margin-top:6px" value="' + v(e.obs[b.b]) + '" oninput="camEncCambio(this)">'

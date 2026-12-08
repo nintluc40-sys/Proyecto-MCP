@@ -591,6 +591,10 @@ describe('Camaronera · la encuesta por tarjetas', () => {
     marcar(bloque(0)[0], 'Sí'); marcar(bloque(0)[1], 'No');
     await espera(500);
     expect(visible()).toEqual([0]);
+    const caja = fp().querySelector(`[data-cam-pctbox="${bloque(0)[0]}"]`);
+    expect(caja.hidden).toBe(false);
+    expect(caja.textContent).toContain("¿Qué porcentaje?");                // 2026-12-08: no «¿Qué %?»
+    expect(caja.textContent).not.toContain("¿Qué %?");
     const pc = fp().querySelector(`[data-cam-pct="${bloque(0)[0]}"]`);
     pc.value = '1'; H.camEncCambio(pc);
     await espera(600);
