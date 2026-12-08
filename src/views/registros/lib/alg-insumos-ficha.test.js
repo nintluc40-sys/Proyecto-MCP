@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALG_INS_HEADERS, ALG_INS_PRODUCTOS, algInsNuevo, algInsBuildRows } from './algas-insumos.model.js';
+import { ALG_INS_HEADERS, ALG_INS_PRODUCTOS, algInsNuevo, algInsBuildRows, algInsParamsDef } from './algas-insumos.model.js';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
@@ -392,5 +392,42 @@ describe('Lab. Algas · 🧪 Insumos · Excel', () => {
     const aoa = excels[0].hojas[0][1];
     expect(aoa[0][0]).toBe('Corrida');
     expect(new Set(aoa.slice(1).map((r) => r[0]))).toEqual(new Set(['580']));
+  });
+});
+
+describe('Lab. Algas · 🧪 Insumos · las dosis que se recuerdan (auditoría 07-12)', () => {
+  const CACHE = 'larv4_alg_ins_dosis';
+  const conCloro = (c) => ({ ...algInsParamsDef(), 'mas.cloro': c });
+  const ponCache = (o) => localStorage.setItem(CACHE, JSON.stringify(o));
+  const cache = () => JSON.parse(localStorage.getItem(CACHE) || '{}');
+  it('guardar una corrida más vieja no pisa las dosis recordadas de una más nueva de esos módulos; una más nueva, sí', async () => {
+    ponCache({ '4, 5': { corrida: '610', params: conCloro('33') } });
+    cabecera('600'); await espera(); dias577();
+    await H.algInsGuardar(); await espera();
+    expect(envios).toHaveLength(1);
+    expect(cache()['4, 5'].corrida).toBe('610');
+    expect(cache()['4, 5'].params['mas.cloro']).toBe('33');
+    H.algInsNueva(); await espera();
+    cabecera('620'); await espera(); dias577();
+    teclea(q('[data-ains-par="mas.cloro"]'), '41');
+    await H.algInsGuardar(); await espera();
+    expect(envios).toHaveLength(2);
+    expect(cache()['4, 5']).toMatchObject({ corrida: '620', params: { 'mas.cloro': '41' } });
+  });
+  it('hoja y dispositivo recuerdan corridas distintas: gana la MÁS ALTA (aquí, la del dispositivo)', async () => {
+    hoja = hojaCon('600', { params: { 'mas.cloro': '55' } });
+    ponCache({ '4, 5': { corrida: '605', params: conCloro('33') } });
+    teclea(q('#ains-corrida'), '612');
+    mod('4'); mod('5'); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('33');
+    expect(txt('ains-dosis-de')).toContain('de la corrida 605');
+  });
+  it('hoja y dispositivo recuerdan corridas distintas: gana la MÁS ALTA (aquí, la de la hoja)', async () => {
+    hoja = hojaCon('600', { params: { 'mas.cloro': '55' } });
+    ponCache({ '4, 5': { corrida: '590', params: conCloro('33') } });
+    teclea(q('#ains-corrida'), '612');
+    mod('4'); mod('5'); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('55');
+    expect(txt('ains-dosis-de')).toContain('de la corrida 600');
   });
 });
