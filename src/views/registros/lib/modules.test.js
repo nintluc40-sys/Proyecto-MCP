@@ -14,7 +14,8 @@ describe('isValidMod', () => {
   });
   it('rechaza fuera de rango y no enteros', () => {
     expect(isValidMod(11)).toBe(true); // LAB_MOD es válido
-    expect(isValidMod(17)).toBe(false);
+    expect(isValidMod(17)).toBe(true); // 🦐 Camaronera (2026-12-08)
+    expect(isValidMod(18)).toBe(false);
     expect(isValidMod(-1)).toBe(false);
     expect(isValidMod(2.5)).toBe(false);
     expect(isValidMod('3')).toBe(false);

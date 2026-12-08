@@ -23,6 +23,7 @@ const AST_MOD = 13;  // Módulo As Técnico
 const MIC_MOD = 14;  // Módulo Microbiología
 const BIO_MOD = 15;  // Módulo Biomol
 const MNT_MOD = 16;  // Módulo 🔧 Mantenimiento (2026-10-28)
+const CAM_MOD = 17;  // Módulo 🦐 Camaronera (2026-12-08): la ficha Chequeador
 // Evidencias por QR (Fase 1): carpeta raíz de Drive + token del portal. El
 // token se interpola al código GAS (GAS()) para que SIEMPRE coincidan sin
 // configuración manual. Cambiar ambos = re-desplegar el GAS.
@@ -81,7 +82,8 @@ const PINS = {
   13:"2020", // As Técnico
   14:"2121", // Microbiología
   15:"2023", // Biomol
-  16:"2024"  // 🔧 Mantenimiento (2026-10-28, usuario)
+  16:"2024", // 🔧 Mantenimiento (2026-10-28, usuario)
+  17:"2028"  // 🦐 Camaronera (2026-12-08): la identidad de cada chequeador la da su nombre + clave, dentro de la ficha
 };
 
 // ── Maduración: constantes globales ──
@@ -322,6 +324,7 @@ function isLabMod(m){ return window.__rgLib.isLabMod(m); }
 function isMadMod(m){ return window.__rgLib.isMadMod(m); }
 // ── True para el módulo 🔧 Mantenimiento (2026-10-28) ──
 function isMntMod(m){ return window.__rgLib.isMntMod(m); }
+function isCamMod(m){ return window.__rgLib.isCamMod(m); }
 
 /* ══════════════════════════════════════════
    HERENCIA PEREZOSA ENTRE FICHAS
@@ -1298,6 +1301,7 @@ function _autoguardadoTic(){
     if(isMadMod(curMod)){ try{ if(_madGridDirty) saveMadRecovery(); }catch(_){} return; }   // punto 13 · ídem
     // 🔧 Mantenimiento (2026-10-28): sus fichas se guardan al instante en su borrador; no hay paneles estándar que respaldar.
     if(isMntMod(curMod)) return;
+    if(isCamMod(curMod)) return;   // 🦐 Camaronera (2026-12-08): su borrador de encuesta se guarda al teclear
     _respaldarFichasStd();
 }
 /* El respaldo de las fichas estándar (y la de Lab. Algas). 2026-11-12 (punto 1) · sacado del autoguardado para que «← Cambiar módulo»
@@ -2780,6 +2784,8 @@ async function _syncAllCuerpo(){
   }
   // 🔧 Mantenimiento (2026-10-28): sus rondas y sus trabajos, cada uno a su hoja.
   if(isMntMod(curMod)){ await syncAllPendingMnt(); return; }
+  // 🦐 Camaronera (2026-12-08): cada acción va al GAS en el momento y con clave; una encuesta sin enviar se manda desde su ficha.
+  if(isCamMod(curMod)){ if(camPendientes()) toast("La encuesta sin enviar se manda desde la ficha, con ☁️ Guardar encuesta", "info", 5000); return; }
   if(!syncRateOk()) return;
 
   const url = gasUrl();
@@ -3321,6 +3327,13 @@ function buildGrid(){
     <div class="mc-lbl">Mantenim.</div>
     <span class="mc-dot"></span>
   </div>`;
+  // 🦐 Camaronera tile (2026-12-08) — el punto avisa de encuestas tecleadas sin enviar en este dispositivo.
+  const camCls = camPendientes() ? "pend" : "";
+  h += `<div class="mc mc-cam ${camCls}" id="mc17" onclick="pickMod(17)">
+    <div class="mc-num">🦐</div>
+    <div class="mc-lbl">Camaronera</div>
+    <span class="mc-dot"></span>
+  </div>`;
   // Guarda: el contenedor puede no estar en el DOM. En el proyecto Vite ocurre al
   // cargar el motor y salir de la vista Registros antes de que termine; en el
   // monolito, si algo repinta antes de que exista la rejilla. Sin ella, asignar
@@ -3386,6 +3399,7 @@ function enter(){
    : curMod === MIC_MOD ? " mic"
    : curMod === BIO_MOD ? " bio"
    : curMod === MNT_MOD ? " mnt"
+   : curMod === CAM_MOD ? " cam"
    : "");
   curTab = isLabMod(curMod) ? "algas"
          : isMadMod(curMod) ? "ingreso"   /* decisión del usuario, 2026-09-08 */
@@ -3393,6 +3407,7 @@ function enter(){
          : isAstMod(curMod) ? "ast"
          : isMicMod(curMod) ? "micnuevo"
          : isMntMod(curMod) ? "mntronda"
+         : isCamMod(curMod) ? "chequeador"
          : "calidad";
   if(isMadMod(curMod)){ try{ _madLimpiezaDeEspacio(); }catch(_){} }   // 🧹 2026-11-03 · antes de pintar: las grillas salen de estas listas
   buildTabs();
@@ -3493,6 +3508,8 @@ const BIO_TABS      = ["biomol","fotos"];
 const AST_TABS      = ["ast","traslado","score","auditoria","marea","fotos"];
 // Tabs del módulo 🔧 Mantenimiento (2026-10-28) — la ronda de lecturas y los trabajos
 const MNT_TABS      = ["mntronda","mnttrabajo"];
+// Tabs del módulo 🦐 Camaronera (2026-12-08) — la ficha del chequeador
+const CAM_TABS      = ["chequeador"];
 // Rendered as [id, icon, label]
 const TAB_META = {
   calidad:  ["🔬","Calidad Larvaria"],
@@ -3527,6 +3544,7 @@ const TAB_META = {
   marea:    ["🌊","Mareas"],
   mntronda: ["📋","Ronda"],
   mnttrabajo: ["🔧","Trabajo"],
+  chequeador: ["🦐","Chequeador"],
   blanco:   ["📝","Blanco"],
   insalgas: ["🧪","Insumos"],
   micnuevo: ["🧫","Nuevo análisis"],
@@ -3542,6 +3560,7 @@ function buildTabs(){
              : isAstMod(curMod) ? AST_TABS
              : isMicMod(curMod) ? MIC_TABS
              : isMntMod(curMod) ? MNT_TABS
+             : isCamMod(curMod) ? CAM_TABS
              : STANDARD_TABS;
   const first = tabs[0];
   document.getElementById("ftabs").innerHTML = tabs.map(t => {
@@ -3571,6 +3590,7 @@ function selTab(t){
              : isAstMod(curMod) ? AST_TABS
              : isMicMod(curMod) ? MIC_TABS
              : isMntMod(curMod) ? MNT_TABS
+             : isCamMod(curMod) ? CAM_TABS
              : STANDARD_TABS;
   if(!tabs.includes(t)) return;
   // Al salir del "Nuevo análisis" de Microbiología, vuelca de inmediato el
@@ -3617,6 +3637,7 @@ function selTab(t){
   if(t==="historial") renderHistorial();
   if(t==="blanco") renderBlanco();
   if(t==="bitacora") renderBitacora();
+  if(t==="chequeador") renderCamChequeador();   // 🦐 2026-12-08
   if(t==="insalgas") renderAlgInsumos();   // 2026-12-04 · Lab. Algas · Insumos por corrida
   if(MAD_FICHAS.includes(t)) renderMad(t);
   const _montajes = _madBorrMontajes;
@@ -3652,6 +3673,12 @@ function selTab(t){
 }
 
 function updateDots(){
+  // 🦐 Camaronera (2026-12-08): lo único que puede quedar pendiente son encuestas tecleadas sin enviar.
+  if(isCamMod(curMod)){
+    const el = document.getElementById("dot-chequeador");
+    if(el) el.className = "fdot " + (camPendientes() ? "pend" : "mt");
+    return;
+  }
   // 🔧 Mantenimiento (2026-10-28): sus dos fichas, cada una con su lista.
   if(isMntMod(curMod)){
     [["mntronda", loadMntRondas()], ["mnttrabajo", loadMntTrabajos()]].forEach(function(p){
@@ -3735,6 +3762,7 @@ function _syncUIResumen(p, cosa){
    y el aviso al cerrar contaban cada uno otra cosa. Sin módulo abierto sale 0: `loadE` sólo da registros de ese módulo. */
 function _pendientesDelModulo(){
   if(isMntMod(curMod)) return [mntPendientes(), "registro(s)"];   // 🔧 Mantenimiento (2026-10-28)
+  if(isCamMod(curMod)) return [camPendientes(), "encuesta(s) sin enviar"];   // 🦐 Camaronera (2026-12-08)
   if(isMicMod(curMod)){
     return [loadMic().filter(r=>!r.synced).length + (typeof _calRaw==="function"?_calRaw().filter(r=>!r.synced).length:0) + (typeof _patRaw==="function"?_patRaw().filter(r=>!r.synced).length:0), "muestra(s)"];
   }
@@ -4333,6 +4361,9 @@ function renderAll(){
   } else if(isMntMod(curMod)){
     updateDots();
     selTab("mntronda");     // selTab ya renderiza → sin render doble
+  } else if(isCamMod(curMod)){
+    updateDots();
+    selTab("chequeador");   // 🦐 2026-12-08 · selTab ya renderiza
   } else {
     STD_FICHAS_ALL.forEach(fid => renderFicha(fid));
     updateDots();
@@ -6844,6 +6875,403 @@ function camMicroNiveles(r){
   });
 }
 // ── fin del modelo de Camaronera ──
+
+/* ══════════════════════════════════════════
+   🦐 CAMARONERA · ficha «Chequeador» (2026-12-08, usuario)
+   El modelo (preguntas, cabeceras, reglas) está arriba, en el bloque «modelo de Camaronera». Aquí, la pantalla:
+   entrar con nombre y clave, escoger tanques, la encuesta del día y el 📈 Seguimiento.
+   ⚠ Reservar, soltar, liberar y la encuesta van SIEMPRE al GAS en el momento (camAccion_ en Code.gs): él comprueba la
+   clave y que el tanque sea de quien escribe. Sin conexión no se guarda nada en la hoja; la encuesta tecleada se queda
+   como BORRADOR en el dispositivo hasta que salga.
+   ⚠ La clave NUNCA se guarda en el dispositivo: vive en memoria mientras la ficha está abierta.
+══════════════════════════════════════════ */
+const CAM_BORR_KEY = "larv4_cam_borr";     // { "<M01|610|4>": { fecha, e } } · borradores de encuesta, uno por tanque
+let _camSes = null;                         // { nombre, clave }
+let _camDat = { res: null, enc: null, larv: {}, mic: null, error: "" };
+let _camUi = { mod: "", sel: {}, tq: "", copiar: {}, creando: false, ocupado: false };
+
+function _camBorrLeer(){ try{ const o = JSON.parse(localStorage.getItem(CAM_BORR_KEY) || "{}"); return o && typeof o === "object" ? o : {}; }catch(_){ return {}; } }
+function _camBorrPoner(k, e){
+  const o = _camBorrLeer();
+  if(e) o[k] = { fecha: today(), e: e }; else delete o[k];
+  try{ localStorage.setItem(CAM_BORR_KEY, JSON.stringify(o)); }catch(_){}
+}
+/** Cuántos borradores de encuesta esperan en este dispositivo (los pendientes del módulo). */
+function camPendientes(){ return Object.keys(_camBorrLeer()).length; }
+
+async function _camPost(cuerpo){
+  const base = gasUrl();
+  if(!isValidGasUrl(base)) return { status: "error", message: "La URL del script no es válida (⚙ Config)." };
+  const b = Object.assign({}, cuerpo);
+  const tok = gcfg("gas-token", "");
+  if(tok) b.token = tok;
+  const u = base + (base.indexOf("?") === -1 ? "?" : "&") + "z=" + encodeURIComponent(getSessionId());
+  const ctrl = new AbortController();
+  const t = setTimeout(function(){ ctrl.abort(); }, 40000);
+  try{
+    const r = await fetch(u, { method: "POST", body: JSON.stringify(b), headers: { "Content-Type": "text/plain" }, signal: ctrl.signal });
+    let j = null;
+    try{ j = JSON.parse(await r.text()); }catch(_){ return { status: "error", message: "El servidor no respondió bien: no se sabe si se guardó. Pulsa 🔄 Actualizar antes de repetir." }; }
+    if(j && j.status === "error" && /Parámetro inválido/.test(String(j.message || "")))
+      return { status: "error", message: "El GAS desplegado todavía no conoce Camaronera: hay que desplegar la versión nueva (⚙ Config)." };
+    return j || { status: "error", message: "Respuesta vacía del servidor." };
+  }catch(_){
+    return { status: "error", message: "Sin conexión con Google: no se guardó nada en la hoja. Inténtalo de nuevo con señal." };
+  }finally{ clearTimeout(t); }
+}
+
+/* ── Lectura de las hojas (sólo lectura; _madHojaFresca: la exportación de Google o, si falla, el GAS) ── */
+async function _camLeerBase(){
+  const res = await _madHojaFresca(CAM_SHEET_RES), enc = await _madHojaFresca(CAM_SHEET_ENC);
+  _camDat.res = res ? camReservas(res) : null;
+  _camDat.enc = enc ? enc.map(camEncuestaDesdeFila).filter(function(x){ return x.modulo && x.tanque; }) : null;
+  _camDat.error = (!res || !enc) ? "No se pudieron leer las hojas de Camaronera (¿sin conexión?)." : "";
+}
+async function _camLarv(mod, fresca){
+  if(!fresca && _camDat.larv[mod]) return _camDat.larv[mod];
+  const f = await _madHojaFresca("Datos Larvicultura - " + mod);
+  if(f) _camDat.larv[mod] = f;
+  return f;
+}
+/** Mis reservas ACTIVAS, con lo que se sabe de cada tanque (si ya se despachó, la reserva terminó). */
+function _camMias(){
+  const yo = _camSes ? _camSes.nombre : "";
+  return (_camDat.res || []).filter(function(r){ return r.chequeador === yo && r.estado === CAM_ESTADO.activa; }).map(function(r){
+    const f = _camDat.larv[r.modulo];
+    return Object.assign({}, r, { info: f ? camInfoTanque(f, r.corrida, r.tanque) : null });
+  }).sort(function(a, b){ return a.modulo < b.modulo ? -1 : a.modulo > b.modulo ? 1 : a.tanque - b.tanque; });
+}
+function _camMiasVivas(){ return _camMias().filter(function(r){ return !(r.info && r.info.despachado); }); }
+function _camEncDe(r){ return (_camDat.enc || []).filter(function(x){ return x.modulo === r.modulo && x.corrida === r.corrida && x.tanque === r.tanque; }); }
+function _camEncHoy(r){ return _camEncDe(r).filter(function(x){ return x.fecha === today(); })[0] || null; }
+function _camK(r){ return camClaveTanque(r.modulo, r.corrida, r.tanque); }
+
+async function camRefrescar(){
+  if(_camUi.ocupado) return;
+  _camUi.ocupado = true; renderCamChequeador();
+  try{
+    await _camLeerBase();
+    const mods = {};
+    (_camDat.res || []).forEach(function(r){ if(_camSes && r.chequeador === _camSes.nombre && r.estado === CAM_ESTADO.activa) mods[r.modulo] = 1; });
+    if(_camUi.mod) mods[_camUi.mod] = 1;
+    for(const m of Object.keys(mods)) await _camLarv(m, true);
+  } finally { _camUi.ocupado = false; renderCamChequeador(); }
+}
+
+/* ── Entrar ── */
+async function camEntrar(crear){
+  const nombre = (document.getElementById("cam-nombre") || {}).value || "";
+  const clave = String((document.getElementById("cam-clave") || {}).value || "").trim();
+  if(!nombre){ toast("Escoge tu nombre", "warn"); return; }
+  if(!camClaveValida(clave)){ toast("La clave son 4 dígitos", "warn"); return; }
+  if(crear){
+    const otra = String((document.getElementById("cam-clave2") || {}).value || "").trim();
+    if(otra !== clave){ toast("Las dos claves no coinciden", "warn"); return; }
+  }
+  _camUi.ocupado = true; renderCamChequeador();
+  const r = await _camPost({ cam: crear ? "crearClave" : "entrar", nombre: nombre, clave: clave });
+  _camUi.ocupado = false;
+  if(r.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (r.message || "No se pudo entrar"), "err", 7000); return; }
+  _camSes = { nombre: nombre, clave: clave };
+  _camUi = { mod: "", sel: {}, tq: "", copiar: {}, creando: false, ocupado: false };
+  if(crear) toast("✅ Clave creada. Recuérdala: no se puede ver, sólo cambiar pidiéndolo al administrador.", "ok", 7000);
+  await camRefrescar();
+}
+function camSalir(){ _camSes = null; _camDat = { res: null, enc: null, larv: {}, mic: null, error: "" }; _camUi = { mod: "", sel: {}, tq: "", copiar: {}, creando: false, ocupado: false }; renderCamChequeador(); }
+function camModoCrear(v){ _camUi.creando = !!v; renderCamChequeador(); }
+
+/* ── Escoger tanques ── */
+async function camEscogerModulo(sel){
+  _camUi.mod = camModLbl(sel.value); _camUi.sel = {};
+  if(_camUi.mod){ _camUi.ocupado = true; renderCamChequeador(); await _camLarv(_camUi.mod, true); _camUi.ocupado = false; }
+  renderCamChequeador();
+}
+function camMarcarTanque(cb){ const n = Number(cb.getAttribute("data-cam-tq")); if(cb.checked) _camUi.sel[n] = 1; else delete _camUi.sel[n]; }
+async function camReservar(){
+  const f = _camDat.larv[_camUi.mod];
+  if(!f) return;
+  const est = camEstadoTanques(_camUi.mod, f, _camDat.res || [], _camSes.nombre);
+  const tanques = Object.keys(_camUi.sel).map(Number).filter(function(n){ return est.tanques[n - 1] && est.tanques[n - 1].estado === "libre"; });
+  if(!tanques.length){ toast("Marca uno o más tanques libres", "warn"); return; }
+  if(!confirm("¿Escoger " + tanques.map(camTqLbl).join(", ") + " de " + _camUi.mod + " (corrida " + est.corrida + ")?\n\n"
+    + "Quedan a tu nombre hasta que se despachen y NO se pueden pasar a otra persona. Sólo puedes soltarlos HOY y si aún no llenaste encuestas.")) return;
+  _camUi.ocupado = true; renderCamChequeador();
+  const r = await _camPost({ cam: "reservar", nombre: _camSes.nombre, clave: _camSes.clave,
+    tanques: tanques.map(function(n){ return { modulo: _camUi.mod, corrida: est.corrida, tanque: n }; }) });
+  _camUi.ocupado = false;
+  if(r.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (r.message || "No se pudo reservar"), "err", 7000); return; }
+  const ok = (r.resultados || []).filter(function(x){ return x.estado === "reservado" || x.estado === "ya-tuyo"; }).length;
+  const ocup = (r.resultados || []).filter(function(x){ return x.estado === "ocupado"; }).map(function(x){ return camTqLbl(x.tanque); });
+  toast("✅ " + ok + " tanque(s) a tu nombre" + (ocup.length ? " · ⚠ ya los había escogido otra persona: " + ocup.join(", ") : ""), ocup.length ? "warn" : "ok", 7000);
+  _camUi.sel = {};
+  await camRefrescar();
+}
+async function camSoltar(id){
+  const r0 = _camMias().filter(function(x){ return x.id === id; })[0];
+  if(!r0 || !confirm("¿Soltar " + camTqLbl(r0.tanque) + " de " + r0.modulo + "? Quedará libre para otra persona.")) return;
+  _camUi.ocupado = true; renderCamChequeador();
+  const r = await _camPost({ cam: "soltar", nombre: _camSes.nombre, clave: _camSes.clave, id: id });
+  _camUi.ocupado = false;
+  if(r.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (r.message || "No se pudo soltar"), "err", 7000); return; }
+  toast("Tanque soltado", "ok");
+  await camRefrescar();
+}
+function camSoltarEl(b){ return camSoltar(b.getAttribute("data-cam-id")); }
+function camLiberarEl(b){ return camLiberar(b.getAttribute("data-cam-id")); }
+async function camLiberar(id){
+  const r0 = (_camDat.res || []).filter(function(x){ return x.id === id; })[0];
+  if(!r0 || !confirm("¿Liberar " + camTqLbl(r0.tanque) + " de " + r0.modulo + " (corrida " + r0.corrida + "), escogido por " + r0.chequeador + "?")) return;
+  _camUi.ocupado = true; renderCamChequeador();
+  const r = await _camPost({ cam: "liberar", nombre: _camSes.nombre, clave: _camSes.clave, id: id });
+  _camUi.ocupado = false;
+  if(r.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (r.message || "No se pudo liberar"), "err", 7000); return; }
+  toast("Tanque liberado", "ok");
+  await camRefrescar();
+}
+
+/* ── La encuesta ── */
+function camEscogerEncTq(sel){ _camUi.tq = sel.value; _camUi.copiar = {}; renderCamChequeador(); }
+/** La encuesta que se enseña para el tanque: su borrador de hoy, si hay; si no, la ya enviada hoy (para corregirla); si no, vacía. */
+function _camEncInicial(r){
+  const b = _camBorrLeer()[_camK(r)];
+  if(b && b.fecha === today() && b.e) return { e: b.e, de: "borrador" };
+  const h = _camEncHoy(r);
+  if(h) return { e: h.e, de: "hoja", hora: h.hora };
+  return { e: camEncuestaVacia(), de: "" };
+}
+function _camLeerForm(){
+  const fp = document.getElementById("fp-chequeador");
+  const e = camEncuestaVacia();
+  if(!fp) return e;
+  CAM_ITEMS.forEach(function(it){
+    const r = fp.querySelector('input[name="cam-r-' + it.k + '"]:checked');
+    e.r[it.k] = r ? r.value : "";
+    const p = fp.querySelector('[data-cam-pct="' + it.k + '"]');
+    e.p[it.k] = p ? p.value : "";
+  });
+  const c = fp.querySelector('input[name="cam-r-revisoMicro"]:checked');
+  e.revisoMicro = c ? c.value : "";
+  CAM_BLOQUES.forEach(function(b){ const o = fp.querySelector('[data-cam-obs="' + b.b + '"]'); e.obs[b.b] = o ? o.value : ""; });
+  return e;
+}
+/** Al teclear: el % aparece o se esconde EN SU SITIO (sin repintar: no se pierde el foco) y se guarda el borrador. */
+function camEncCambio(el){
+  const r = _camMiasVivas().filter(function(x){ return _camK(x) === _camUi.tq; })[0];
+  if(!r) return;
+  if(el && el.name && el.name.indexOf("cam-r-") === 0){
+    const k = el.name.slice(6);
+    const caja = document.querySelector('[data-cam-pctbox="' + k + '"]');
+    if(caja) caja.hidden = el.value !== "Sí";
+  }
+  _camBorrPoner(_camK(r), _camLeerForm());
+}
+function camCopiarMarca(cb){ const k = cb.getAttribute("data-cam-copiar"); if(cb.checked) _camUi.copiar[k] = 1; else delete _camUi.copiar[k]; }
+async function camEnviarEncuesta(){
+  const vivas = _camMiasVivas();
+  const r = vivas.filter(function(x){ return _camK(x) === _camUi.tq; })[0];
+  if(!r){ toast("Escoge el tanque", "warn"); return; }
+  const e = _camLeerForm();
+  const err = camValidarEncuesta(e);
+  if(err.length){ toast("⚠ " + err[0] + (err.length > 1 ? " (y " + (err.length - 1) + " más)" : ""), "warn", 7000); return; }
+  const destinos = [r].concat(vivas.filter(function(x){ return _camUi.copiar[_camK(x)] && _camK(x) !== _camK(r); }));
+  const yaHoy = destinos.filter(function(x){ return _camEncHoy(x); });
+  if(yaHoy.length && !confirm("Hoy ya hay encuesta de " + yaHoy.map(function(x){ return x.modulo + " " + camTqLbl(x.tanque); }).join(", ") + ". Guardar la REEMPLAZA. ¿Seguir?")) return;
+  const filas = destinos.map(function(x){
+    return camEncuestaFila(e, { fecha: today(), hora: nowT(), chequeador: _camSes.nombre, modulo: x.modulo, corrida: x.corrida, tanque: x.tanque });
+  });
+  _camUi.ocupado = true; renderCamChequeador();
+  const res = await _camPost({ cam: "encuesta", nombre: _camSes.nombre, clave: _camSes.clave, headers: CAM_ENC_HEADERS, rows: filas });
+  _camUi.ocupado = false;
+  if(res.status !== "ok"){ renderCamChequeador(); toast("⚠ " + (res.message || "No se guardó") + " · lo tecleado sigue aquí como borrador.", "err", 8000); return; }
+  const bien = (res.resultados || []).filter(function(x){ return x.estado === "guardada" || x.estado === "reemplazada"; });
+  bien.forEach(function(x){ _camBorrPoner(camClaveTanque(x.modulo, x.corrida, x.tanque), null); });
+  const mal = (res.resultados || []).length - bien.length;
+  toast("✅ Encuesta guardada en " + bien.length + " tanque(s) · " + (res.fecha || "") + " " + (res.hora || "") + (mal ? " · ⚠ " + mal + " ya no son tuyos" : ""), mal ? "warn" : "ok", 7000);
+  _camUi.copiar = {};
+  await camRefrescar();
+}
+
+/* ── 📈 Seguimiento (modal) ── */
+const _CAM_NIVEL_COL = { "mínimo": "#16a34a", "minimo": "#16a34a", "leve": "#ca8a04", "moderado": "#ea580c", "elevado": "#dc2626", "alto": "#dc2626", "crítico": "#7f1d1d", "critico": "#7f1d1d" };
+function _camNivelCol(n){ return _CAM_NIVEL_COL[String(n || "").trim().toLowerCase()] || "#64748b"; }
+function _camFmtN(v){ return v === null || v === undefined ? "—" : Number(v).toLocaleString("es-EC"); }
+function _camResp(e, it){
+  const v = e.r[it.k];
+  if(v === "Sí") return '<b style="color:#dc2626">Sí' + (e.p[it.k] !== "" ? " " + escapeHtml(e.p[it.k]) + " %" : "") + '</b>';
+  if(v === "No") return '<span style="color:#16a34a">No</span>';
+  return v ? '<span style="color:#64748b">' + escapeHtml(v) + '</span>' : "—";
+}
+async function camAbrirSeguimiento(){
+  const ov = document.getElementById("cam-ov");
+  if(!ov) return;
+  ov.classList.add("open");
+  const cuerpo = document.getElementById("cam-ov-b");
+  if(_camDat.mic === null){
+    cuerpo.innerHTML = '<div style="padding:14px;color:#64748b">Leyendo Microbiología…</div>';
+    const m = await _madHojaFresca(MIC_SHEET);
+    _camDat.mic = m || [];
+    if(!m) toast("No se pudo leer Microbiología: el seguimiento sale sin ella", "warn", 6000);
+  }
+  cuerpo.innerHTML = _camSeguimientoHTML();
+}
+function camCerrarSeguimiento(ev){ if(ev && ev.target && ev.target.id !== "cam-ov" && !ev.target.hasAttribute("data-cam-cerrar")) return; const ov = document.getElementById("cam-ov"); if(ov) ov.classList.remove("open"); }
+function _camSeguimientoHTML(){
+  const mias = _camMias();
+  if(!mias.length) return '<div style="padding:14px;color:#64748b">Todavía no tienes tanques escogidos.</div>';
+  return mias.map(function(r){
+    const i = r.info || {};
+    const encs = _camEncDe(r).slice().sort(function(a, b){ return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; });
+    const datos = '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin:4px 0 8px">'
+      + '<span>🌱 Siembra: <b>' + escapeHtml(i.siembra || "—") + '</b></span>'
+      + '<span>🦐 Sembrado: <b>' + _camFmtN(i.sembrado) + '</b></span>'
+      + '<span>⚖️ Toneladas: <b>' + _camFmtN(i.toneladas) + '</b></span>'
+      + '<span>🏷 Lote: <b>' + escapeHtml(i.lote || "—") + '</b></span>'
+      + '<span>📍 Estadío: <b>' + escapeHtml(i.estadio || "—") + '</b></span>'
+      + (i.despachado ? '<span style="color:#0f766e"><b>✔ Despachado</b></span>' : '')
+      + '</div>';
+    const tabEnc = encs.length
+      ? '<div style="overflow-x:auto"><table class="ft" style="font-size:11px"><thead><tr><th>Fecha</th>'
+        + CAM_ITEMS.map(function(it){ return '<th title="' + escapeHtml(it.t) + '">' + escapeHtml(it.c) + '</th>'; }).join("")
+        + '<th>Revisó micro.</th><th>Observaciones</th></tr></thead><tbody>'
+        + encs.map(function(x){
+          const obs = CAM_BLOQUES.map(function(b){ return x.e.obs[b.b] ? escapeHtml(b.t.replace(/^\d+\.\s*/, "")) + ": " + escapeHtml(x.e.obs[b.b]) : ""; }).filter(Boolean).join(" · ");
+          return '<tr><td style="white-space:nowrap">' + escapeHtml(x.fecha) + ' ' + escapeHtml(x.hora) + '</td>'
+            + CAM_ITEMS.map(function(it){ return '<td>' + _camResp(x.e, it) + '</td>'; }).join("")
+            + '<td>' + escapeHtml(x.e.revisoMicro || "—") + '</td><td>' + (obs || "—") + '</td></tr>';
+        }).join("") + '</tbody></table></div>'
+      : '<div style="font-size:12px;color:#64748b">Sin encuestas todavía.</div>';
+    const mic = camMicroDelTanque(_camDat.mic || [], r.modulo, r.corrida, r.tanque);
+    const tabMic = mic.length
+      ? '<div style="display:flex;flex-direction:column;gap:4px">' + mic.map(function(x){
+          return '<div style="font-size:11px"><b>' + escapeHtml(camIso(x["Fecha muestreo"])) + '</b> · ' + escapeHtml(camTxt(x["Tipo de muestra"]) || "—") + ' · '
+            + camMicroNiveles(x).map(function(n){ return '<span style="display:inline-block;margin:1px 3px;padding:1px 6px;border-radius:9px;color:#fff;background:' + _camNivelCol(n.nivel) + '">'
+              + escapeHtml(n.p) + ' ' + _camFmtN(n.ufc) + ' · ' + escapeHtml(n.nivel) + '</span>'; }).join("") + '</div>';
+        }).join("") + '</div>'
+      : '<div style="font-size:12px;color:#64748b">Sin análisis de microbiología de este tanque en la corrida.</div>';
+    return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:12px">'
+      + '<div style="font-weight:800;color:#0f766e">' + escapeHtml(r.modulo) + ' · ' + camTqLbl(r.tanque) + ' <span style="font-weight:400;color:#64748b">· corrida ' + escapeHtml(r.corrida) + ' · tuyo desde ' + escapeHtml(r.fecha) + '</span></div>'
+      + datos
+      + '<div style="' + _MNT_SUBT + '">Encuestas (' + encs.length + ')</div>' + tabEnc
+      + '<div style="' + _MNT_SUBT + '">Microbiología (' + mic.length + ')</div>' + tabMic
+      + '</div>';
+  }).join("");
+}
+
+/* ── La pantalla ── */
+function renderCamChequeador(){
+  const fp = document.getElementById("fp-chequeador");
+  if(!fp) return;
+  const v = function(x){ return escapeHtml(x == null ? "" : String(x)); };
+  const espera = _camUi.ocupado ? '<div style="font-size:12px;color:#0e7490;margin:6px 0">⏳ Hablando con Google…</div>' : "";
+  const dis = _camUi.ocupado ? " disabled" : "";
+  if(!_camSes){
+    const opc = ['<option value="">— Escoge tu nombre —</option>'].concat(CAM_CHEQUEADORES.concat([CAM_SUPERVISOR]).map(function(n){ return '<option>' + v(n) + '</option>'; })).join("");
+    fp.innerHTML = _mntCaja("🦐 Chequeador · entrar", CAM_SHEET_RES,
+      '<div class="meta"><div class="mf"><label>Nombre</label><select id="cam-nombre">' + opc + '</select></div>'
+      + '<div class="mf"><label>Clave (4 dígitos)</label><input id="cam-clave" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>'
+      + (_camUi.creando ? '<div class="mf"><label>Repite la clave</label><input id="cam-clave2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' : '')
+      + '</div>' + espera
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+      + (_camUi.creando
+        ? '<button class="btn bp" type="button" onclick="camEntrar(true)"' + dis + '>🔑 Crear mi clave</button><button class="btn" type="button" onclick="camModoCrear(false)">Ya tengo clave</button>'
+        : '<button class="btn bp" type="button" onclick="camEntrar(false)"' + dis + '>➡ Entrar</button><button class="btn" type="button" onclick="camModoCrear(true)">Primera vez: crear mi clave</button>')
+      + '</div><div style="font-size:11px;color:#64748b;margin-top:8px">La clave la creas tú la primera vez y la comprueba el servidor en cada envío. No se guarda en este dispositivo.'
+      + ' Si la olvidas, pide al administrador que la borre y crea otra.</div>');
+    return;
+  }
+  const yo = _camSes.nombre;
+  const cab = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>👤 ' + v(yo) + '</b>'
+    + '<button class="btn" type="button" onclick="camRefrescar()"' + dis + '>🔄 Actualizar</button>'
+    + (yo !== CAM_SUPERVISOR ? '<button class="btn bp" type="button" onclick="camAbrirSeguimiento()"' + dis + '>📈 Seguimiento</button>' : '')
+    + '<button class="btn" type="button" onclick="camSalir()">Salir</button></div>' + espera
+    + (_camDat.error ? '<div style="color:#b91c1c;font-size:12px;margin:6px 0">⚠ ' + v(_camDat.error) + '</div>' : '');
+  if(yo === CAM_SUPERVISOR){
+    const act = (_camDat.res || []).filter(function(r){ return r.estado === CAM_ESTADO.activa; })
+      .sort(function(a, b){ return a.chequeador < b.chequeador ? -1 : a.chequeador > b.chequeador ? 1 : a.modulo < b.modulo ? -1 : a.modulo > b.modulo ? 1 : a.tanque - b.tanque; });
+    fp.innerHTML = _mntCaja("🔓 Liberar tanques", CAM_SHEET_RES, cab
+      + (act.length ? '<div style="overflow-x:auto"><table class="ft" style="font-size:12px"><thead><tr><th>Chequeador</th><th>Módulo</th><th>Corrida</th><th>Tanque</th><th>Desde</th><th></th></tr></thead><tbody>'
+        + act.map(function(r){ return '<tr><td>' + v(r.chequeador) + '</td><td>' + v(r.modulo) + '</td><td>' + v(r.corrida) + '</td><td>' + camTqLbl(r.tanque) + '</td><td>' + v(r.fecha)
+          + '</td><td><button class="btn" type="button" data-cam-id="' + v(r.id) + '" onclick="camLiberarEl(this)"' + dis + '>🔓 Liberar</button></td></tr>'; }).join("")
+        + '</tbody></table></div>' : '<div style="font-size:12px;color:#64748b">No hay tanques escogidos.</div>')
+      + '<div style="font-size:11px;color:#64748b;margin-top:6px">Un tanque despachado ya terminó: no hace falta liberarlo. Liberar lo deja libre para cualquiera.</div>');
+    return;
+  }
+  // Mis tanques
+  const mias = _camMias();
+  const hoy = today();
+  const filasMias = mias.map(function(r){
+    const desp = r.info && r.info.despachado;
+    const enc = _camEncHoy(r);
+    return '<tr><td>' + v(r.modulo) + '</td><td>' + v(r.corrida) + '</td><td>' + camTqLbl(r.tanque) + '</td><td>' + v(r.fecha) + '</td>'
+      + '<td>' + (desp ? '✔ Despachado' : r.info ? v(r.info.estadio || "—") : '…') + '</td>'
+      + '<td>' + (desp ? '—' : enc ? '✅ ' + v(enc.hora) : '<span style="color:#b45309">Falta</span>') + '</td>'
+      + '<td>' + (!desp && camPuedeSoltar(r, _camEncDe(r), hoy) ? '<button class="btn" type="button" data-cam-id="' + v(r.id) + '" onclick="camSoltarEl(this)"' + dis + '>Soltar</button>' : '') + '</td></tr>';
+  }).join("");
+  const cajaMias = '<div style="' + _MNT_SUBT + '">Mis tanques</div>'
+    + (mias.length ? '<div style="overflow-x:auto"><table class="ft" style="font-size:12px"><thead><tr><th>Módulo</th><th>Corrida</th><th>Tanque</th><th>Desde</th><th>Estadío</th><th>Encuesta de hoy</th><th></th></tr></thead><tbody>' + filasMias + '</tbody></table></div>'
+      : '<div style="font-size:12px;color:#64748b">Todavía no escogiste tanques.</div>');
+  // Escoger
+  const opMod = ['<option value="">— Módulo —</option>'].concat(CAM_MODULOS.map(function(m){ return '<option' + (m === _camUi.mod ? ' selected' : '') + '>' + m + '</option>'; })).join("");
+  let rejilla = "";
+  if(_camUi.mod){
+    const f = _camDat.larv[_camUi.mod];
+    if(!f) rejilla = '<div style="font-size:12px;color:#64748b">' + (_camUi.ocupado ? 'Leyendo ' + v(_camUi.mod) + '…' : 'No se pudo leer ' + v(_camUi.mod) + '.') + '</div>';
+    else {
+      const est = camEstadoTanques(_camUi.mod, f, _camDat.res || [], yo);
+      const rot = { libre: "Libre", mio: "Tuyo", ocupado: "De otra persona", despachado: "Despachado", sin: "Sin registros" };
+      const col = { libre: "#0f766e", mio: "#1d4ed8", ocupado: "#94a3b8", despachado: "#94a3b8", sin: "#cbd5e1" };
+      rejilla = est.corrida
+        ? '<div style="font-size:12px;margin:6px 0">Corrida en curso: <b>' + v(est.corrida) + '</b></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px">'
+          + est.tanques.map(function(t){
+            const libre = t.estado === "libre";
+            return '<label style="border:1.5px solid ' + col[t.estado] + ';border-radius:8px;padding:6px 8px;font-size:12px;' + (libre ? 'cursor:pointer' : 'opacity:.75') + '">'
+              + (libre ? '<input type="checkbox" data-cam-tq="' + t.tanque + '" onchange="camMarcarTanque(this)"' + (_camUi.sel[t.tanque] ? ' checked' : '') + '> ' : '')
+              + '<b>' + camTqLbl(t.tanque) + '</b><br><span style="color:' + col[t.estado] + '">' + rot[t.estado] + '</span>'
+              + (t.info && t.info.estadio ? ' · ' + v(t.info.estadio) : '') + '</label>';
+          }).join("") + '</div>'
+          + '<button class="btn bp" type="button" style="margin-top:8px" onclick="camReservar()"' + dis + '>✅ Escoger los marcados</button>'
+        : '<div style="font-size:12px;color:#64748b">' + v(_camUi.mod) + ' no tiene registros en Datos Larvicultura.</div>';
+    }
+  }
+  const cajaEscoger = '<div style="' + _MNT_SUBT + '">Escoger tanques</div><div class="meta"><div class="mf"><label>Módulo</label><select onchange="camEscogerModulo(this)"' + dis + '>' + opMod + '</select></div></div>' + rejilla;
+  // Encuesta
+  const vivas = _camMiasVivas();
+  if(_camUi.tq && !vivas.some(function(r){ return _camK(r) === _camUi.tq; })) _camUi.tq = "";
+  if(!_camUi.tq && vivas.length) _camUi.tq = _camK(vivas[0]);
+  let cajaEnc = '<div style="' + _MNT_SUBT + '">Encuesta del día · ' + v(hoy) + '</div>';
+  if(!vivas.length) cajaEnc += '<div style="font-size:12px;color:#64748b">Escoge tanques para poder llenar la encuesta.</div>';
+  else {
+    const r = vivas.filter(function(x){ return _camK(x) === _camUi.tq; })[0];
+    const ini = _camEncInicial(r), e = ini.e;
+    const radios = function(nombre, op, val){
+      return op.map(function(o){ return '<label style="margin-right:10px;white-space:nowrap"><input type="radio" name="' + nombre + '" value="' + v(o) + '"' + (val === o ? ' checked' : '') + ' onchange="camEncCambio(this)"> ' + v(o) + '</label>'; }).join("");
+    };
+    cajaEnc += '<div class="meta"><div class="mf"><label>Tanque</label><select onchange="camEscogerEncTq(this)">'
+      + vivas.map(function(x){ return '<option value="' + v(_camK(x)) + '"' + (_camK(x) === _camUi.tq ? ' selected' : '') + '>' + v(x.modulo) + ' · ' + camTqLbl(x.tanque) + ' (C' + v(x.corrida) + ')</option>'; }).join("")
+      + '</select></div><div class="mf"><label>Fecha y hora</label><input value="Las pone el servidor al guardar" disabled></div></div>'
+      + (ini.de === "hoja" ? '<div style="font-size:12px;color:#0e7490;margin:4px 0">Ya la llenaste hoy a las ' + v(ini.hora) + ': guardar otra vez la reemplaza.</div>'
+        : ini.de === "borrador" ? '<div style="font-size:12px;color:#b45309;margin:4px 0">Borrador sin enviar en este dispositivo.</div>' : '')
+      + CAM_BLOQUES.map(function(b){
+        return '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:8px 0"><div style="font-weight:700">' + v(b.t) + '</div>'
+          + '<div style="font-size:11px;color:#64748b;margin-bottom:4px">' + v(b.q) + '</div>'
+          + b.items.map(function(it){
+            return '<div style="margin:6px 0"><div style="font-size:12px">' + v(it.t) + '</div>' + radios("cam-r-" + it.k, b.op, e.r[it.k])
+              + '<span data-cam-pctbox="' + it.k + '"' + (e.r[it.k] === "Sí" ? '' : ' hidden') + '> <input data-cam-pct="' + it.k + '" inputmode="decimal" maxlength="5" style="width:64px" placeholder="%" value="' + v(e.p[it.k]) + '" oninput="camEncCambio(this)"> %</span></div>';
+          }).join("")
+          + (b.confirma ? '<div style="margin:6px 0;padding:6px;background:#fefce8;border-radius:6px"><div style="font-size:12px"><b>Confirmación (obligatoria):</b> ' + v(b.confirma.t) + '</div>' + radios("cam-r-" + b.confirma.k, CAM_SN, e.revisoMicro) + '</div>' : '')
+          + '<input data-cam-obs="' + b.b + '" maxlength="' + CAM_OBS_MAX + '" placeholder="Observación (opcional)" style="width:100%" value="' + v(e.obs[b.b]) + '" oninput="camEncCambio(this)"></div>';
+      }).join("");
+    const otros = vivas.filter(function(x){ return _camK(x) !== _camUi.tq; });
+    cajaEnc += (otros.length ? '<div style="font-size:12px;margin:6px 0"><b>📋 Copiar las mismas respuestas a:</b> ' + otros.map(function(x){
+        return '<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" data-cam-copiar="' + v(_camK(x)) + '" onchange="camCopiarMarca(this)"' + (_camUi.copiar[_camK(x)] ? ' checked' : '') + '> ' + v(x.modulo) + ' ' + camTqLbl(x.tanque) + '</label>';
+      }).join("") + '</div>' : '')
+      + '<button class="btn bp" type="button" onclick="camEnviarEncuesta()"' + dis + '>☁️ Guardar encuesta</button>';
+  }
+  fp.innerHTML = _mntCaja("🦐 Chequeador", CAM_SHEET_ENC, cab + cajaMias + cajaEscoger + cajaEnc)
+    + '<div class="ov" id="cam-ov" role="dialog" aria-modal="true" onclick="camCerrarSeguimiento(event)"><div class="modal" style="max-width:min(1100px,96vw);width:96vw">'
+    + '<div class="mh"><div class="mtitle">📈 Seguimiento · ' + v(yo) + '</div><button type="button" data-cam-cerrar aria-label="Cerrar" onclick="camCerrarSeguimiento(event)" style="background:rgba(255,255,255,.14);border:none;color:#fff;border-radius:6px;padding:3px 9px;cursor:pointer;font-size:13px">✕</button></div>'
+    + '<div class="mb" id="cam-ov-b" style="max-height:75vh;overflow:auto"></div></div></div>';
+}
 /* ── 🧪 FICHA «INSUMOS» DE LAB. ALGAS (2026-12-04, usuario) ─────────────────────────────────────────────────────────────
    La pestaña va al lado de la 📑 Bitácora. Una corrida por registro: se teclean los días de entrega (fundas de producción,
    masivos y toneladas) y las toneladas de PBR y los fotobiorreactores; la ficha calcula lo previsto por bloque (Cepas, Fundas,
@@ -36674,7 +37102,7 @@ function _markFormDirty(){
   // Sólo módulos estándar (M01–M10, CIO): su modelo es collect()+saveE().
   // Lab/Mad/Bio/AsT tienen sus propios flujos y detección de pendientes.
   if(isLabMod(curMod) || isMadMod(curMod) || isBioMod(curMod) ||
-     isAstMod(curMod) || isMntMod(curMod)) return;
+     isAstMod(curMod) || isMntMod(curMod) || isCamMod(curMod)) return;
   _formDirty = true;
 }
 

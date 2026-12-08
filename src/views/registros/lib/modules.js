@@ -24,6 +24,7 @@ export const AST_MOD = 13; // Asistencia Técnica
 export const MIC_MOD = 14; // Microbiología
 export const BIO_MOD = 15; // Biomol
 export const MNT_MOD = 16; // 🔧 Mantenimiento (2026-10-28)
+export const CAM_MOD = 17; // 🦐 Camaronera (2026-12-08)
 
 /** ¿Es un índice de módulo válido (especial o M01..M10)? */
 export function isValidMod(m) {
@@ -36,6 +37,7 @@ export function isValidMod(m) {
       m === MIC_MOD ||
       m === BIO_MOD ||
       m === MNT_MOD ||
+      m === CAM_MOD ||
       (m >= 1 && m <= MODS))
   );
 }
@@ -46,10 +48,11 @@ export function isAstMod(m) { return m === AST_MOD; }
 export function isLabMod(m) { return m === LAB_MOD; }
 export function isMadMod(m) { return m === MAD_MOD; }
 export function isMntMod(m) { return m === MNT_MOD; }
+export function isCamMod(m) { return m === CAM_MOD; }
 
 /** Larvicultura estándar = ni Lab, ni Maduración, ni Biomol, ni AsT, ni Mic, ni Mantenimiento. */
 export function isStdMod(m) {
-  return !isLabMod(m) && !isMadMod(m) && !isBioMod(m) && !isAstMod(m) && !isMicMod(m) && !isMntMod(m);
+  return !isLabMod(m) && !isMadMod(m) && !isBioMod(m) && !isAstMod(m) && !isMicMod(m) && !isMntMod(m) && !isCamMod(m);
 }
 
 /** Etiqueta corta del módulo: CIO/Lab/MAD/AsT/Mic/Bio/Mnt o "M01".."M10". */
@@ -61,5 +64,6 @@ export function mLabel(m) {
   if (m === MIC_MOD) return 'Mic';
   if (m === BIO_MOD) return 'Bio';
   if (m === MNT_MOD) return 'Mnt';
+  if (m === CAM_MOD) return 'Cam';
   return 'M' + String(m).padStart(2, '0');
 }
