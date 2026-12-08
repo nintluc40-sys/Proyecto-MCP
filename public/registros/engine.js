@@ -6625,18 +6625,33 @@ function _algInsBorrGuardar(){
   const e = _algInsEst; if(!e) return;
   try{ localStorage.setItem(ALG_INS_BORR_KEY, JSON.stringify({ m: e.m, cargadaDe: e.cargadaDe, origen: e.origen, sucio: e.sucio, dosisAuto: !!e.dosisAuto, dosisDe: e.dosisDe || "" })); }catch(_){}
 }
+// Las dosis por defecto de la ficha ANTES del 07-12 que cambiaron ese día (las demás siguen igual). Sirven para reconocer un
+// borrador de antes con las dosis sin tocar: ése pasa a las de ahora; uno con dosis tocadas se respeta y se avisa.
+const _ALG_INS_DOSIS_ANTES = { "mas.thio":9, "mas.vitc":3, "mas.trilon":15, "mas.nitrato":70, "pbr.sodpol":3, "pbr.muriatico":4, "pbr.cloro":500, "pbr.thio":50 };
+/** ¿Un borrador de antes del 07-12 (sin «dosisAuto»), de una corrida no reabierta, con todas sus dosis como venían? */
+function _algInsBorrViejoSinTocar(o){
+  const pr = (o.m && o.m.params && typeof o.m.params === "object") ? o.m.params : {};
+  return ALG_INS_PARAMS.every(function(x){
+    if(!Object.prototype.hasOwnProperty.call(pr, x.k)) return true;
+    const antes = Object.prototype.hasOwnProperty.call(_ALG_INS_DOSIS_ANTES, x.k) ? _ALG_INS_DOSIS_ANTES[x.k] : x.d;
+    return algInsNum(pr[x.k]) === antes;
+  });
+}
 function _algInsBorrLeer(){
   try{
     const o = JSON.parse(localStorage.getItem(ALG_INS_BORR_KEY) || "null");
     if(!o || !o.m || !Array.isArray(o.m.dias)) return null;
     const m = o.m;
-    m.params = Object.assign(algInsParamsDef(), m.params || {});
+    const viejo = !Object.prototype.hasOwnProperty.call(o, "dosisAuto") && !String(o.cargadaDe || "");
+    const viejoSinTocar = viejo && _algInsBorrViejoSinTocar(o);
+    m.params = viejoSinTocar ? algInsParamsDef() : Object.assign(algInsParamsDef(), m.params || {});
     delete m.real;
     m.modulos = Array.isArray(m.modulos) ? m.modulos : [];
     m.pbrTn = m.pbrTn == null ? "" : String(m.pbrTn); m.pbrN = m.pbrN == null ? "" : String(m.pbrN);
     if(!m.dias.length) m.dias.push({});
     return { m: m, cargadaDe: String(o.cargadaDe || ""), origen: o.sucio ? "borrador" : String(o.origen || "borrador"), sucio: !!o.sucio, hoja: null,
-      dosisAuto: !!o.dosisAuto, dosisDe: String(o.dosisDe || "") };
+      dosisAuto: viejoSinTocar || !!o.dosisAuto, migrado: viejoSinTocar,
+      dosisDe: viejo && !viejoSinTocar ? "⚠ de un borrador anterior al cambio del 07-12: revísalas (o ↺ Volver a las dosis del Excel)" : String(o.dosisDe || "") };
   }catch(_){ return null; }
 }
 function _algInsFmt(x){
@@ -6854,6 +6869,8 @@ function renderAlgInsumos(){
     fp.setAttribute("data-ains-on", "1");
   }
   _algInsMontar();
+  // Un borrador de antes del 07-12 con las dosis sin tocar: las de sus módulos, como una corrida nueva.
+  if(_algInsEst.migrado){ _algInsEst.migrado = false; _algInsDosisPorModulos(); _algInsBorrGuardar(); }
 }
 function algInsAgregarDia(){
   _algInsTomarPantalla();

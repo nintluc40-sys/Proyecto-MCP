@@ -431,3 +431,51 @@ describe('Lab. Algas · 🧪 Insumos · las dosis que se recuerdan (auditoría 0
     expect(txt('ains-dosis-de')).toContain('de la corrida 600');
   });
 });
+
+describe('Lab. Algas · 🧪 Insumos · borradores de antes del 07-12 (auditoría)', () => {
+  const ANTES = { 'mas.thio': '9', 'mas.vitc': '3', 'mas.trilon': '15', 'mas.nitrato': '70', 'pbr.sodpol': '3', 'pbr.muriatico': '4', 'pbr.cloro': '500', 'pbr.thio': '50' };
+  /** Un borrador como lo guardaba la ficha de antes: sin «dosisAuto», con Real, «veces», «fundasTt» y las dos toneladas de PBR. */
+  const borradorViejo = ({ modulos = [], cargadaDe = '', params = {} } = {}) => {
+    const p = { ...algInsParamsDef(), ...ANTES, 'pbr.tn': '12.5', 'pbr.tnDes': '3', ...params };
+    for (const k of ['fun.veces', 'fun.vecesUlt', 'fun.sinSilUlt', 'pbr.prolineA', 'pbr.prolineB']) delete p[k];
+    localStorage.setItem('larv4_alg_ins_borr', JSON.stringify({
+      m: { corrida: '615', modulos, tecnico: '', fecha: '2026-12-06', dias: [{ prod: '120', veces: '2', fundasTt: '' }], params: p, real: { cloro: '9' } },
+      cargadaDe, origen: cargadaDe ? 'hoja' : 'nuevo', sucio: true,
+    }));
+  };
+  const abrir = async () => { H.olvidar(); await montar(); await espera(); };
+  it('con las dosis sin tocar y módulos marcados: pasa a las de ahora para esos módulos, y lo tecleado se queda', async () => {
+    borradorViejo({ modulos: ['9', '10'] });
+    await abrir();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('40');
+    expect(q('[data-ains-par="mas.thio"]').value).toBe('6');
+    expect(q('[data-ains-par="pbr.thio"]').value).toBe('248');
+    expect(q('[data-ains-par="pbr.prolineA"]').value).toBe('2');
+    expect(txt('ains-dosis-de')).toContain('corrida 608');
+    expect(q('#ains-corrida').value).toBe('615');
+    expect(q('tr[data-ains-dia="0"] [data-ains-dk="prod"]').value).toBe('120');
+    expect(JSON.parse(localStorage.getItem('larv4_alg_ins_borr')).dosisAuto).toBe(true);   // ya no se vuelve a convertir
+  });
+  it('con las dosis sin tocar y sin módulos: las de ahora, y al marcar los módulos llegan las suyas', async () => {
+    borradorViejo();
+    await abrir();
+    expect(q('[data-ains-par="mas.nitrato"]').value).toBe('50');
+    mod('4'); mod('5'); await espera();
+    expect(q('[data-ains-par="mas.vitc"]').value).toBe('9');
+  });
+  it('con alguna dosis tocada: se respetan todas, se avisa, y marcar módulos no las cambia', async () => {
+    borradorViejo({ modulos: ['9', '10'], params: { 'mas.cloro': '80' } });
+    await abrir();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('80');
+    expect(q('[data-ains-par="mas.thio"]').value).toBe('9');
+    expect(txt('ains-dosis-de')).toContain('borrador anterior');
+    mod('3'); await espera();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('80');
+  });
+  it('el de una corrida reabierta de la hoja se deja como estaba (son las dosis con que se guardó)', async () => {
+    borradorViejo({ modulos: ['9', '10'], cargadaDe: '615' });
+    await abrir();
+    expect(q('[data-ains-par="mas.cloro"]').value).toBe('70');
+    expect(q('[data-ains-par="mas.thio"]').value).toBe('9');
+  });
+});
