@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "06d4de3797ff";
+const GAS_VERSION = "0fde88bc6b66";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -34,7 +34,7 @@ const GAS_VERSION = "06d4de3797ff";
 //    la rechazaría («Hoja no permitida») y el envío esperaría en la cola hasta caducar.
 //  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno).
 //  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
-const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos"];
+const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
 
 const SS_ID = "1Rrpff6bD1pOQFsi2Lsagan3ttjncxJzXoXLPgtHM0Gs";
 
@@ -96,7 +96,10 @@ const ALLOWED = [
   "Marea",
   // 🔧 Mantenimiento (2026-10-28): las rondas de lecturas y los trabajos de los blowers, las dos por su columna "ID".
   // «Mantenimiento Equipos» (la ficha técnica de cada equipo) NO entra: se edita a mano y la vista la lee por su exportación.
-  "Mantenimiento Trabajos", "Mantenimiento Lecturas"
+  "Mantenimiento Trabajos", "Mantenimiento Lecturas",
+  // 🦐 Camaronera (2026-12-08): en la lista para poder LEERLAS (?p=rows); escribirlas, sólo camAccion_, con clave. La
+  // ruta genérica del doPost las rechaza (ver CAM_HOJAS).
+  "Camaronera Reservas", "Camaronera Encuestas"
 ];
 
 const LIMITS = {
@@ -247,12 +250,18 @@ function doPost(e) {
       return respond({ status: "error", message: "No autorizado" });
     }
 
+    // 🦐 Camaronera (2026-12-08): reservar, soltar, liberar y la encuesta llevan clave y van por su propio camino.
+    if (payload.cam !== undefined) return camAccion_(payload);
+
     // Validar sheetName contra allowlist
     if (!payload.sheetName || typeof payload.sheetName !== "string") {
       return respond({ status: "error", message: "Parámetro inválido" });
     }
     if (ALLOWED.indexOf(payload.sheetName) === -1) {
       return respond({ status: "error", message: "Hoja no permitida" });
+    }
+    if (CAM_HOJAS.indexOf(payload.sheetName) !== -1) {
+      return respond({ status: "error", message: "Hoja no permitida: las de Camaronera se escriben sólo desde su ficha" });
     }
 
     // ── Idempotencia (reqId) ─────────────────────────────────────────
@@ -725,6 +734,222 @@ function doPost(e) {
     console.error("[LARV]", err.toString());
     return respond({ status: "error", message: "Error interno. Intenta de nuevo." });
   }
+}
+
+// ── 🦐 CAMARONERA · ficha «Chequeador» (2026-12-08, usuario) ─────────────────────────────────
+// Los chequeadores escogen tanques de Larvicultura y llenan una encuesta diaria por tanque. Sus DOS hojas se escriben
+// SÓLO por aquí, nunca por la ruta genérica del doPost (que no sabe de claves: la rechaza, ver CAM_HOJAS).
+// Decisiones del usuario (08-12):
+//  · Cada uno tiene una clave de 4 dígitos que CREA la primera vez. Se guarda con sal en las Propiedades del script
+//    (CAM_CLAVE_0 … CAM_CLAVE_5), NUNCA en el libro: el libro se lee entero desde la app. Una clave olvidada se arregla
+//    borrando esa propiedad en Apps Script (Configuración del proyecto → Propiedades del script): la persona crea otra.
+//  · Un tanque (módulo + corrida + tanque) tiene como mucho UNA reserva activa; no se transfiere. El dueño la suelta sólo
+//    el día en que la marcó y sin encuestas; después, sólo el «Supervisor» la libera.
+//  · Una encuesta por tanque y día: la fecha y la hora las pone ESTE servidor; volver a mandarla ese día la reemplaza.
+// La lista de nombres es la misma que la de la app (CAM_CHEQUEADORES de engine.js) más el «Supervisor».
+var CAM_NOMBRES = ["Jesús Delgado", "Darwin Rodríguez", "Laura Conde", "Luis Méndez", "Angel Tómala", "Supervisor"];
+var CAM_SUPERVISOR = "Supervisor";
+var CAM_HOJA_RES = "Camaronera Reservas", CAM_HOJA_ENC = "Camaronera Encuestas";
+var CAM_HOJAS = [CAM_HOJA_RES, CAM_HOJA_ENC];
+var CAM_RES_CAB = ["Fecha", "Hora", "Chequeador", "Módulo", "Corrida", "Tanque", "Estado", "Fecha de cierre", "Cerrada por", "ID"];
+var CAM_FALLOS_MAX = 5;          // claves equivocadas seguidas por nombre antes de bloquear 15 minutos
+var CAM_RESERVAR_MAX = 24;       // tanques por envío
+
+function camHoy_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); }
+function camHora_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm"); }
+function camTxt_(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+function camMod_(v) {
+  var s = camTxt_(v).toUpperCase();
+  if (s === "CIO") return "CIO";
+  var m = s.match(/^M?0*([0-9]{1,2})$/);
+  if (!m) return "";
+  var n = Number(m[1]);
+  return n >= 1 && n <= 10 ? "M" + (n < 10 ? "0" : "") + n : "";
+}
+function camTq_(v) { var m = camTxt_(v).match(/[0-9]+/); var n = m ? Number(m[0]) : 0; return n >= 1 && n <= 12 ? n : 0; }
+function camCorr_(v) { var s = camTxt_(v).replace(/[.]0+$/, ""); return /^[0-9]{1,8}$/.test(s) ? s : ""; }
+function camClaveTq_(mod, corr, tq) { return mod + "|" + corr + "|" + tq; }
+function camHex_(bytes) {
+  var s = "";
+  for (var i = 0; i < bytes.length; i++) { var b = (bytes[i] + 256) % 256; s += (b < 16 ? "0" : "") + b.toString(16); }
+  return s;
+}
+function camHash_(sal, clave) {
+  return camHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + "|" + clave, Utilities.Charset.UTF_8));
+}
+function camProp_(nombre) { return "CAM_CLAVE_" + CAM_NOMBRES.indexOf(nombre); }
+/** "" si la clave es la del nombre; si no, el motivo. Cuenta los fallos para frenar a quien prueba claves. */
+function camComprobar_(nombre, clave) {
+  var cache = CacheService.getScriptCache(), kF = "cam_fallos_" + CAM_NOMBRES.indexOf(nombre);
+  var fallos = Number(cache.get(kF) || 0);
+  if (fallos >= CAM_FALLOS_MAX) return "Demasiadas claves equivocadas: espera 15 minutos.";
+  var guardada = PropertiesService.getScriptProperties().getProperty(camProp_(nombre));
+  if (!guardada) return "Todavía no tienes clave: créala primero.";
+  var partes = String(guardada).split(":");
+  if (partes.length === 2 && camHash_(partes[0], clave) === partes[1]) { cache.put(kF, "0", 900); return ""; }
+  cache.put(kF, String(fallos + 1), 900);
+  Utilities.sleep(800);
+  return "Clave equivocada.";
+}
+/** La hoja, creada con su cabecera si no existe. */
+function camHoja_(ss, nombre, cab) {
+  var ws = ss.getSheetByName(nombre);
+  if (!ws) {
+    ws = ss.insertSheet(nombre);
+    ws.getRange(1, 1, 1, cab.length).setValues([cab]);
+    ws.setFrozenRows(1);
+  }
+  return ws;
+}
+/** Filas de datos como objetos por cabecera, con su número de fila. */
+function camFilas_(ws) {
+  var vals = ws.getDataRange().getValues();
+  if (vals.length < 2) return [];
+  var cab = vals[0].map(function (h) { return camTxt_(h); });
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var o = { _fila: i + 1 };
+    for (var c = 0; c < cab.length; c++) if (cab[c]) o[cab[c]] = vals[i][c];
+    out.push(o);
+  }
+  return out;
+}
+function camFecha_(v) { return v instanceof Date ? formatoCelda_(v, "yyyy-MM-dd") : camTxt_(v).slice(0, 10); }
+function camEscribir_(ws, fila, valores) {
+  if (fila > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), fila - ws.getMaxRows());
+  var rng = ws.getRange(fila, 1, 1, valores.length);
+  rng.setNumberFormat("@");               // como texto: «07:15» no es una hora de 1899 ni «610» un número
+  rng.setValues([valores]);
+}
+
+/** Punto de entrada: doPost lo llama cuando el envío trae «cam». */
+function camAccion_(payload) {
+  var op = camTxt_(payload.cam), nombre = camTxt_(payload.nombre), clave = camTxt_(payload.clave);
+  if (CAM_NOMBRES.indexOf(nombre) === -1) return respond({ status: "error", message: "Chequeador no reconocido" });
+  var props = PropertiesService.getScriptProperties();
+  if (op === "estado") return respond({ status: "ok", tieneClave: !!props.getProperty(camProp_(nombre)) });
+  if (!/^[0-9]{4}$/.test(clave)) return respond({ status: "error", message: "La clave son 4 dígitos." });
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); }
+  catch (eLock) { return respond({ status: "error", message: "Servidor ocupado, reintenta" }); }
+  try {
+    if (op === "crearClave") {
+      if (props.getProperty(camProp_(nombre))) return respond({ status: "error", message: "Ya tienes clave: entra con ella." });
+      var sal = Utilities.getUuid();
+      props.setProperty(camProp_(nombre), sal + ":" + camHash_(sal, clave));
+      return respond({ status: "ok" });
+    }
+    var mal = camComprobar_(nombre, clave);
+    if (mal) return respond({ status: "error", message: mal, clave: true });
+    if (op === "entrar") return respond({ status: "ok" });
+    var ss = SpreadsheetApp.openById(SS_ID);
+    if (op === "reservar") return camReservar_(ss, nombre, payload.tanques);
+    if (op === "soltar" || op === "liberar") return camSoltar_(ss, nombre, camTxt_(payload.id), op);
+    if (op === "encuesta") return camEncuesta_(ss, nombre, payload);
+    return respond({ status: "error", message: "Operación desconocida" });
+  } catch (err) {
+    console.error("[CAM]", err.toString());
+    return respond({ status: "error", message: "Error interno. Intenta de nuevo." });
+  } finally {
+    try { SpreadsheetApp.flush(); } catch (_f) {}
+    lock.releaseLock();
+  }
+}
+
+function camReservar_(ss, nombre, tanques) {
+  if (nombre === CAM_SUPERVISOR) return respond({ status: "error", message: "El supervisor no escoge tanques." });
+  if (!Array.isArray(tanques) || !tanques.length || tanques.length > CAM_RESERVAR_MAX) return respond({ status: "error", message: "Lista de tanques inválida" });
+  var ws = camHoja_(ss, CAM_HOJA_RES, CAM_RES_CAB);
+  var activas = {};
+  camFilas_(ws).forEach(function (r) {
+    if (camTxt_(r.Estado) !== "Activa") return;
+    activas[camClaveTq_(camMod_(r["Módulo"]), camCorr_(r.Corrida), camTq_(r.Tanque))] = camTxt_(r.Chequeador);
+  });
+  var hoy = camHoy_(), hora = camHora_(), sello = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMddHHmmss");
+  var res = [], siguiente = ws.getLastRow() + 1;
+  tanques.forEach(function (t) {
+    var mod = camMod_(t && t.modulo), corr = camCorr_(t && t.corrida), tq = camTq_(t && t.tanque);
+    if (!mod || !corr || !tq) { res.push({ modulo: mod, corrida: corr, tanque: tq, estado: "invalido" }); return; }
+    var k = camClaveTq_(mod, corr, tq);
+    if (activas[k]) { res.push({ modulo: mod, corrida: corr, tanque: tq, estado: activas[k] === nombre ? "ya-tuyo" : "ocupado" }); return; }
+    var id = "R|" + k + "|" + sello;
+    camEscribir_(ws, siguiente++, [hoy, hora, nombre, mod, corr, "TQ " + tq, "Activa", "", "", id]);
+    activas[k] = nombre;
+    res.push({ modulo: mod, corrida: corr, tanque: tq, estado: "reservado", id: id });
+  });
+  return respond({ status: "ok", resultados: res });
+}
+
+function camSoltar_(ss, nombre, id, op) {
+  if (op === "liberar" && nombre !== CAM_SUPERVISOR) return respond({ status: "error", message: "Sólo el supervisor libera tanques." });
+  var ws = ss.getSheetByName(CAM_HOJA_RES);
+  var r = ws ? camFilas_(ws).filter(function (x) { return camTxt_(x.ID) === id; })[0] : null;
+  if (!r) return respond({ status: "error", message: "No existe esa reserva." });
+  if (camTxt_(r.Estado) !== "Activa") return respond({ status: "error", message: "Esa reserva ya no está activa." });
+  var hoy = camHoy_();
+  if (op === "soltar") {
+    if (camTxt_(r.Chequeador) !== nombre) return respond({ status: "error", message: "Ese tanque no es tuyo." });
+    if (camFecha_(r.Fecha) !== hoy) return respond({ status: "error", message: "Sólo se suelta el día en que se marcó: pide al supervisor que lo libere." });
+    var k = camClaveTq_(camMod_(r["Módulo"]), camCorr_(r.Corrida), camTq_(r.Tanque));
+    var wsE = ss.getSheetByName(CAM_HOJA_ENC);
+    var conEnc = wsE ? camFilas_(wsE).some(function (e) { return camClaveTq_(camMod_(e["Módulo"]), camCorr_(e.Corrida), camTq_(e.Tanque)) === k; }) : false;
+    if (conEnc) return respond({ status: "error", message: "Ese tanque ya tiene encuestas: pide al supervisor que lo libere." });
+  }
+  var cab = ws.getRange(1, 1, 1, ws.getLastColumn()).getValues()[0].map(function (h) { return camTxt_(h); });
+  var cE = cab.indexOf("Estado"), cF = cab.indexOf("Fecha de cierre"), cP = cab.indexOf("Cerrada por");
+  if (cE < 0 || cF < 0 || cP < 0) return respond({ status: "error", message: "La hoja de reservas no tiene su cabecera." });
+  camEscribir_(ws, r._fila, cab.map(function (h, i) {
+    if (i === cE) return op === "soltar" ? "Soltada" : "Liberada";
+    if (i === cF) return hoy;
+    if (i === cP) return nombre;
+    var v = r[h];
+    return v instanceof Date ? camFecha_(v) : (v === undefined ? "" : v);
+  }));
+  return respond({ status: "ok" });
+}
+
+function camEncuesta_(ss, nombre, payload) {
+  if (nombre === CAM_SUPERVISOR) return respond({ status: "error", message: "El supervisor no llena encuestas." });
+  var cab = payload.headers, filas = payload.rows;
+  if (!Array.isArray(cab) || cab.length < 8 || cab.length > 80 || cab[0] !== "Fecha" || cab[cab.length - 1] !== "ID")
+    return respond({ status: "error", message: "Encuesta inválida" });
+  if (!Array.isArray(filas) || !filas.length || filas.length > CAM_RESERVAR_MAX) return respond({ status: "error", message: "Encuesta inválida" });
+  var ws = camHoja_(ss, CAM_HOJA_ENC, cab);
+  var cabHoja = ws.getRange(1, 1, 1, ws.getLastColumn()).getValues()[0].map(function (h) { return camTxt_(h); });
+  if (cabHoja.join("|") !== cab.join("|")) return respond({ status: "error", message: "Esquema desactualizado en «" + CAM_HOJA_ENC + "»: actualiza la app." });
+  var wsR = ss.getSheetByName(CAM_HOJA_RES);
+  var mias = {};
+  (wsR ? camFilas_(wsR) : []).forEach(function (r) {
+    if (camTxt_(r.Estado) === "Activa" && camTxt_(r.Chequeador) === nombre) mias[camClaveTq_(camMod_(r["Módulo"]), camCorr_(r.Corrida), camTq_(r.Tanque))] = true;
+  });
+  var cM = cab.indexOf("Módulo"), cC = cab.indexOf("Corrida"), cT = cab.indexOf("Tanque"), cId = cab.length - 1;
+  var hoy = camHoy_(), hora = camHora_();
+  var porId = {};
+  camFilas_(ws).forEach(function (e) { porId[camTxt_(e.ID)] = e._fila; });
+  var siguiente = ws.getLastRow() + 1, res = [];
+  for (var i = 0; i < filas.length; i++) {
+    var f = filas[i];
+    if (!Array.isArray(f) || f.length !== cab.length) return respond({ status: "error", message: "Encuesta inválida" });
+    var mod = camMod_(f[cM]), corr = camCorr_(f[cC]), tq = camTq_(f[cT]);
+    var k = camClaveTq_(mod, corr, tq);
+    if (!mod || !corr || !tq || !mias[k]) { res.push({ modulo: mod, corrida: corr, tanque: tq, estado: "no-es-tuyo" }); continue; }
+    var id = "E|" + hoy + "|" + k;
+    var valores = f.map(function (v, c) {
+      if (c === 0) return hoy;
+      if (c === 1) return hora;
+      if (c === 2) return nombre;
+      if (c === cM) return mod;
+      if (c === cC) return corr;
+      if (c === cT) return "TQ " + tq;
+      if (c === cId) return id;
+      return cleanCell(typeof v === "string" ? v.slice(0, 300) : v);
+    });
+    var fila = porId[id];
+    camEscribir_(ws, fila || siguiente, valores);
+    if (!fila) porId[id] = siguiente++;
+    res.push({ modulo: mod, corrida: corr, tanque: tq, estado: fila ? "reemplazada" : "guardada" });
+  }
+  return respond({ status: "ok", fecha: hoy, hora: hora, resultados: res });
 }
 
 // ── Sanitizar celda ──────────────────────────────────────
