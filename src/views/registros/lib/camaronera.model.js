@@ -174,6 +174,30 @@ function camEncResumen(e){
   });
   return { si: si, max: max };
 }
+/* El semáforo de una encuesta (2026-12-08, usuario): cuántas preguntas salieron «Sí» SOBRE las contestadas Sí/No
+   («No se analizó» y las vacías no cuentan): «2/10». Cortes (decididos): ningún Sí = Excelente; hasta 1/4 = Bueno;
+   hasta la mitad = Regular; más de la mitad = Grave. Sin ninguna contestada: nivel null. */
+const CAM_SEMAFORO = [
+  { k: "excelente", t: "Excelente", col: "#2563eb" },
+  { k: "bueno",     t: "Bueno",     col: "#16a34a" },
+  { k: "regular",   t: "Regular",   col: "#ca8a04" },
+  { k: "grave",     t: "Grave",     col: "#dc2626" }
+];
+function camSemNivel(si, n){
+  if(!n) return null;
+  if(si === 0) return CAM_SEMAFORO[0];
+  if(si * 4 <= n) return CAM_SEMAFORO[1];
+  if(si * 2 <= n) return CAM_SEMAFORO[2];
+  return CAM_SEMAFORO[3];
+}
+function camEncSemaforo(e){
+  let si = 0, n = 0;
+  CAM_ITEMS.forEach(function(it){
+    const v = camTxt(e.r[it.k]);
+    if(v === "Sí"){ si++; n++; } else if(v === "No") n++;
+  });
+  return { si: si, n: n, nivel: camSemNivel(si, n) };
+}
 
 /* ── Larvicultura: la corrida en curso y lo que se sabe de cada tanque ── */
 // Las mismas columnas que dicen «despachado» en todo el MCP (core/prodCalendar.js · isDespachoRow).
@@ -269,7 +293,7 @@ export {
   CAM_ITEMS, CAM_OBS_MAX, CAM_ENC_HEADERS, CAM_FIRMA_W, CAM_FIRMA_H, CAM_FIRMA_MAX, CAM_FIRMA_MIN_PUNTOS,
   camFirmaTrazos, camFirmaValida, camFirmaSVG, CAM_MODULOS, CAM_TANQUES, CAM_DESPACHO_COLS,
   camTxt, camTqNum, camTqLbl, camModLbl, camCorr, camEsNombre, camIso, camClaveTanque, camEncId,
-  camEncuestaVacia, camPct, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila, camEncResumen,
+  camEncuestaVacia, camPct, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila, camEncResumen, CAM_SEMAFORO, camSemNivel, camEncSemaforo,
   camEsDespacho, camNum, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
   camMicroDelTanque, camMicroNiveles,
 };

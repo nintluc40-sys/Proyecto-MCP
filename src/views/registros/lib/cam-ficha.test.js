@@ -17,7 +17,7 @@ const EXPORTAR = ['CAM_MOD', 'CAM_TABS', 'TAB_META', 'PINS', 'CAM_ENC_HEADERS', 
   'buildGrid', 'pickMod', 'goBack', 'selTab', 'isValidMod', 'isStdMod', 'mLabel', 'updateDots', '_pendientesDelModulo', 'today',
   'renderCamChequeador', 'camEntrar', 'camSalir', 'camNombreCambio', 'camActualizar', 'CAM_CACHE_KEY', 'CAM_LARV_COLS', 'camFirmaEmpezar', 'camFirmaPunto', 'camFirmaTerminar', 'camFirmaBorrar', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
   'camSoltar', 'camLiberar', 'camSoltarEl', 'camLiberarEl', 'camEscogerEncTq', 'camEncCambio', 'camCopiarMarca', 'camEnviarEncuesta', 'camAbrirSeguimiento',
-  'camCerrarSeguimiento', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
+  'camCerrarSeguimiento', 'camSegFecha', 'camSegHoy', 'camSegTodo', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
 const H = {};
 
 beforeAll(async () => {
@@ -331,10 +331,54 @@ describe('Camaronera · 📈 Seguimiento', () => {
     expect(t).toContain('29');
     expect(t).toContain('XA');
     expect(t).toContain('Encuestas (1)');
-    expect(t).toContain('Sí 4 %');
+    expect(t).not.toContain('Sí 4 %');                                       // respuesta y % van en casillas separadas
     expect(t).toContain('Microbiología (1)');
     expect(t).toContain('Elevado');
     expect($('#cam-ov-b').querySelector('svg[aria-label="Firma"] polyline')).not.toBeNull();
+  });
+  it('🔴 bajo cada pregunta, «Resp.» y «%» en casillas separadas, y el «Sí/contestadas» con el color del semáforo', async () => {
+    hojas['Camaronera Reservas'] = [res(1, 'Laura Conde')];
+    hojas['Camaronera Encuestas'] = [encHoja(1, '2026-11-08', 'Sí'), encHoja(1, '2026-11-09', 'No')];
+    await entrar();
+    await H.camAbrirSeguimiento();
+    const t = $('#cam-ov-b').querySelector('[data-cam-enc-tabla]');
+    const [h1, h2] = t.querySelectorAll('thead tr');
+    expect([...h1.children].find((th) => th.textContent === H.CAM_ITEMS[0].c).getAttribute('colspan')).toBe('2');
+    expect(h2.children.length).toBe(H.CAM_ITEMS.length * 2);
+    expect([h2.children[0].textContent, h2.children[1].textContent]).toEqual(['Resp.', '%']);
+    const filas = [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent));
+    expect(filas[0].slice(0, 4)).toEqual(['2026-11-09 07:30', '0/12', 'No', '—']);   // la más nueva arriba
+    expect(filas[1].slice(0, 4)).toEqual(['2026-11-08 07:30', '12/12', 'Sí', '4 %']);
+    const sem = [...t.querySelectorAll('[data-cam-sem]')].map((x) => x.getAttribute('data-cam-sem'));
+    expect(sem).toEqual(['excelente', 'grave']);
+    expect($('#cam-ov-b').querySelector('[data-cam-seg-filtro]').textContent).toContain('Excelente');
+  });
+  it('🔴 el filtro de UN día: encuestas y microbiología de ese día; «Todo» lo quita; al reabrir, sin filtro', async () => {
+    hojas['Camaronera Reservas'] = [res(1, 'Laura Conde')];
+    hojas['Camaronera Encuestas'] = [encHoja(1, '2026-11-08'), encHoja(1, '2026-11-09')];
+    await entrar();
+    await H.camAbrirSeguimiento();
+    const b = () => $('#cam-ov-b');
+    expect(b().textContent).toContain('Encuestas (2)');
+    expect(b().querySelector('#cam-seg-fecha').getAttribute('onchange')).toBe('camSegFecha(this.value)');
+    H.camSegFecha('2026-11-09');
+    expect(b().textContent).toContain('Encuestas (1)');
+    expect(b().querySelector('[data-cam-enc-tabla] tbody tr').children[0].textContent).toBe('2026-11-09 07:30');
+    expect(b().textContent).toContain('Microbiología (0)');
+    expect(b().textContent).toContain('Sin análisis de microbiología de este tanque el 2026-11-09.');
+    expect(b().querySelector('#cam-seg-fecha').value).toBe('2026-11-09');
+    H.camSegFecha('2026-11-05');
+    expect(b().textContent).toContain('Sin encuestas el 2026-11-05.');
+    expect(b().textContent).toContain('Microbiología (1)');
+    H.camSegTodo();
+    expect(b().textContent).toContain('Encuestas (2)');
+    H.camSegHoy();
+    expect(b().querySelector('#cam-seg-fecha').value).toBe(HOY());
+    H.camSegFecha('no es fecha');
+    expect(b().textContent).toContain('Encuestas (2)');
+    H.camSegFecha('2026-11-09');
+    await H.camAbrirSeguimiento();
+    expect(b().textContent).toContain('Encuestas (2)');
   });
   it('🔴 sólo enseña MIS tanques', async () => {
     hojas['Camaronera Reservas'] = [res(1, 'Laura Conde'), res(3, 'Luis Méndez')];

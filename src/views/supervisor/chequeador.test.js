@@ -53,16 +53,73 @@ describe('Chequeador · la capa pura', () => {
     expect(laura.tanques[0].encuestas.map((e) => e.fecha)).toEqual(['2026-06-03', '2026-06-04']);
     expect(laura.tanques[1].reserva.estado).toBe('Soltada');
   });
-  it('🔴 la línea de tiempo: cuántos «Sí» y el mayor % por día; el detalle con su % y la observación', () => {
+  const cuerpo = (sel = {}) => {
     const s = chequeadorSeguimiento(chequeadorDelModulo(datos(), 'M01', '573'));
     const div = document.createElement('div');
-    div.innerHTML = chequeadorCuerpoHTML(s, {});
-    const celdas = [...div.querySelectorAll('table')[0].querySelectorAll('tbody tr')[0].querySelectorAll('td')].map((td) => td.textContent);
-    expect(celdas).toEqual(['TQ 1 C573', '0', '27%']);
-    expect(div.textContent).toContain('Sí 7 %');
+    div.innerHTML = chequeadorCuerpoHTML(s, sel);
+    return div;
+  };
+  it('🔴 el calendario: un mes en cuadrícula de lunes a domingo; cada día, cuántas encuestas y el «Sí/contestadas» de cada tanque', () => {
+    const div = cuerpo();
+    const mes = div.querySelector('[data-cheq-mes="2026-06"]');
+    expect(mes, 'junio 2026').toBeTruthy();
+    expect(div.textContent).toContain('Junio 2026');
+    expect(div.querySelector('[data-cheq-cal="2026-06-01"]').textContent).toBe('1');   // 1-jun-2026 es lunes: sin hueco
+    expect(mes.children[7].getAttribute('data-cheq-cal')).toBe('2026-06-01');
+    expect(div.querySelectorAll('[data-cheq-cal]').length + div.querySelectorAll('[data-cheq-dia]').length).toBe(30);
+    const d3 = div.querySelector('[data-cheq-dia="2026-06-03"]'), d4 = div.querySelector('[data-cheq-dia="2026-06-04"]');
+    expect(d3.querySelector('[data-cheq-n]').textContent).toBe('1 enc.');
+    expect(d3.querySelector('[data-cheq-sem]').textContent).toBe('T1 0/12');
+    expect(d3.querySelector('[data-cheq-sem]').getAttribute('data-cheq-sem')).toBe('excelente');
+    expect(d4.querySelector('[data-cheq-sem]').textContent).toBe('T1 2/12');
+    expect(d4.querySelector('[data-cheq-sem]').getAttribute('data-cheq-sem')).toBe('bueno');
+  });
+  it('🔴 la leyenda del semáforo, junto a los filtros: Excelente, Bueno, Regular y Grave con sus colores', () => {
+    const ley = cuerpo().querySelector('.sv-micro-filters .cheq-sem-ley');
+    const muestras = [...ley.children].map((x) => x.querySelector('span'));
+    expect(ley.textContent.replace(/\s+/g, ' ').trim()).toBe('Excelente Bueno Regular Grave');
+    expect(muestras.map((x) => x.style.background)).toEqual(['#2563eb', '#16a34a', '#ca8a04', '#dc2626']);
+  });
+  it('🔴 la tabla: bajo cada pregunta, «Resp.» y «%» en casillas separadas; el «2/12» con su color; observación y firma', () => {
+    const div = cuerpo();
+    const t = div.querySelector('[data-cheq-tabla]');
+    const [h1, h2] = t.querySelectorAll('thead tr');
+    const nec = [...h1.children].find((th) => th.textContent === 'Necrosis abundante');
+    expect(nec.getAttribute('colspan')).toBe('2');
+    expect([...h2.children].slice(0, 2).map((x) => x.textContent)).toEqual(['Resp.', '%']);
+    expect(h2.children.length).toBe(CAM_ITEMS.length * 2);
+    const fila = [...t.querySelectorAll('tbody tr')][0];                       // la más nueva: 2026-06-04 · TQ 1
+    const td = [...fila.children].map((x) => x.textContent);
+    expect(td.slice(0, 3)).toEqual(['2026-06-04 08:00', 'TQ 1 C573', '2/12']);
+    const k = 3 + CAM_ITEMS.findIndex((it) => it.k === 'necrosis') * 2;
+    expect([td[k], td[k + 1]]).toEqual(['Sí', '7 %']);
+    const ko = 3 + CAM_ITEMS.findIndex((it) => it.k === 'lipidos') * 2;
+    expect([td[ko], td[ko + 1]]).toEqual(['No', '—']);
     expect(div.textContent).toContain('Estrés: algo raro');
     expect(div.textContent).toContain('soltada el 2026-06-02 por Laura Conde');
-    expect(div.querySelectorAll('svg[aria-label="Firma"]').length).toBe(2);
+    expect(t.querySelectorAll('svg[aria-label="Firma"]').length).toBe(2);
+  });
+  it('🔴 el filtro de un tanque deja en el calendario y en la tabla sólo ese tanque', () => {
+    const todos = cuerpo();
+    expect(todos.querySelector('[data-cheq-tq]').value).toBe('*');
+    expect(todos.querySelectorAll('[data-cheq-tabla] tbody tr').length).toBe(2);
+    const uno = cuerpo({ tanque: '573|5' });                                     // el soltado, sin encuestas
+    expect(uno.querySelector('[data-cheq-dia]')).toBe(null);
+    expect(uno.textContent).toContain('Sin encuestas todavía.');
+    const tq1 = cuerpo({ tanque: '573|1' });
+    expect(tq1.querySelectorAll('[data-cheq-dia]').length).toBe(2);
+    expect([...tq1.querySelector('[data-cheq-tabla] thead tr').children].map((x) => x.textContent)).not.toContain('Tanque');
+  });
+  it('🔴 el filtro de UN día: la tabla sólo con ese día; el día queda marcado en el calendario', () => {
+    const div = cuerpo({ fecha: '2026-06-03' });
+    const filas = [...div.querySelectorAll('[data-cheq-tabla] tbody tr')];
+    expect(filas.length).toBe(1);
+    expect(filas[0].children[0].textContent).toBe('2026-06-03 08:00');
+    expect(div.querySelector('[data-cheq-fecha]').value).toBe('2026-06-03');
+    expect(div.querySelector('[data-cheq-dia="2026-06-03"]').style.border).toContain('2px');
+    expect(div.querySelector('[data-cheq-dia="2026-06-04"]').style.border).toContain('1px');
+    expect(div.querySelector('[data-cheq-todo]').disabled).toBe(false);
+    expect(cuerpo().querySelector('[data-cheq-todo]').disabled).toBe(true);
   });
   it('sin nadie, lo dice', () => {
     expect(chequeadorCuerpoHTML([], {})).toContain('Ningún chequeador');
@@ -103,6 +160,26 @@ describe('Chequeador · en la vista del módulo del Supervisor', () => {
     quien.dispatchEvent(new window.Event('change', { bubbles: true }));
     expect(modal.querySelector('#svCheqBody').textContent).toContain('TQ 2');
     expect(modal.querySelector('#svCheqBody').textContent).not.toContain('algo raro');
+    // el calendario y los filtros, dentro del modal (Luis: TQ 2 el 04-jun)
+    const body = modal.querySelector('#svCheqBody');
+    click(body.querySelector('[data-cheq-dia="2026-06-04"]'));
+    expect(body.querySelector('[data-cheq-fecha]').value).toBe('2026-06-04');
+    expect(body.querySelectorAll('[data-cheq-tabla] tbody tr').length).toBe(1);
+    click(body.querySelector('[data-cheq-dia="2026-06-04"]'));                    // otra vez: lo suelta
+    expect(body.querySelector('[data-cheq-fecha]').value).toBe('');
+    const f = body.querySelector('[data-cheq-fecha]');
+    f.value = '2026-06-05'; f.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(body.textContent).toContain('Sin encuestas.');
+    click(body.querySelector('[data-cheq-todo]'));
+    expect(body.querySelectorAll('[data-cheq-tabla] tbody tr').length).toBe(1);
+    const quien2 = modal.querySelector('[data-cheq-quien]');                    // el cuerpo se repintó: el selector es otro
+    quien2.value = 'Laura Conde'; quien2.dispatchEvent(new window.Event('change', { bubbles: true }));
+    const tq = modal.querySelector('[data-cheq-tq]');
+    tq.value = '573|1'; tq.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(modal.querySelector('#svCheqBody').textContent).toContain('Encuestas de TQ 1 · C573');
+    modal.querySelector('[data-cheq-tq]').value = '*';
+    modal.querySelector('[data-cheq-tq]').dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(modal.querySelector('#svCheqBody').textContent).toContain('Encuestas de todos sus tanques');
     click(modal.querySelector('[data-cheq-close]'));
     expect(modal.classList.contains('sv-open')).toBe(false);
   });

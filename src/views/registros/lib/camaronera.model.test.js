@@ -5,7 +5,7 @@ import {
   CAM_CHEQUEADORES, CAM_ENC_HEADERS, CAM_ITEMS, CAM_BLOQUES, CAM_RES_HEADERS, CAM_ESTADO,
   camModLbl, camTqNum, camIso, camEncId, camEncuestaVacia, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila,
   camEncResumen, camPct, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
-  camMicroDelTanque, camMicroNiveles, camEsNombre, camFirmaValida, camFirmaTrazos, camFirmaSVG,
+  camMicroDelTanque, camMicroNiveles, camEsNombre, camFirmaValida, camFirmaTrazos, camFirmaSVG, CAM_SEMAFORO, camSemNivel, camEncSemaforo,
 } from './camaronera.model.js';
 
 const larv = (f, corr, tq, extra = {}) => Object.assign({ Fecha: f, Corrida: corr, 'Módulo': 'M01', Tanque: 'TQ ' + tq,
@@ -215,5 +215,33 @@ describe('Camaronera · microbiología del tanque', () => {
   });
   it('los niveles de una fila, sin los vacíos', () => {
     expect(camMicroNiveles(mic[0])).toEqual([{ p: 'V.Totales', ufc: 170, nivel: 'Mínimo' }]);
+  });
+});
+
+describe('camEncSemaforo · «Sí / contestadas» y su color (2026-12-08)', () => {
+  const enc = (si, no, otras = {}) => {
+    const e = camEncuestaVacia();
+    CAM_ITEMS.forEach((it, i) => { e.r[it.k] = i < si ? 'Sí' : i < si + no ? 'No' : ''; });
+    Object.assign(e.r, otras);
+    return e;
+  };
+  it('🔴 cuenta los Sí sobre las contestadas Sí/No; «No se analizó» y las vacías no cuentan', () => {
+    expect(camEncSemaforo(enc(2, 8))).toMatchObject({ si: 2, n: 10 });
+    expect(camEncSemaforo(enc(0, 0, { cargas: 'No se analizó' }))).toEqual({ si: 0, n: 0, nivel: null });
+  });
+  it('🔴 los cortes: ningún Sí = Excelente; hasta 1/4 = Bueno; hasta la mitad = Regular; más = Grave', () => {
+    const nivel = (si, no) => camEncSemaforo(enc(si, no)).nivel.k;
+    expect(nivel(0, 12)).toBe('excelente');
+    expect(nivel(1, 11)).toBe('bueno');
+    expect(nivel(3, 9)).toBe('bueno');       // 3/12 = 1/4 justo
+    expect(nivel(4, 8)).toBe('regular');
+    expect(nivel(6, 6)).toBe('regular');     // la mitad justa
+    expect(nivel(7, 5)).toBe('grave');
+    expect(nivel(1, 1)).toBe('regular');
+    expect(camSemNivel(1, 4).k).toBe('bueno');
+    expect(camSemNivel(3, 4).k).toBe('grave');
+  });
+  it('los cuatro niveles con su nombre y color, en orden', () => {
+    expect(CAM_SEMAFORO.map((n) => [n.t, n.col])).toEqual([['Excelente', '#2563eb'], ['Bueno', '#16a34a'], ['Regular', '#ca8a04'], ['Grave', '#dc2626']]);
   });
 });

@@ -6813,6 +6813,30 @@ function camEncResumen(e){
   });
   return { si: si, max: max };
 }
+/* El semáforo de una encuesta (2026-12-08, usuario): cuántas preguntas salieron «Sí» SOBRE las contestadas Sí/No
+   («No se analizó» y las vacías no cuentan): «2/10». Cortes (decididos): ningún Sí = Excelente; hasta 1/4 = Bueno;
+   hasta la mitad = Regular; más de la mitad = Grave. Sin ninguna contestada: nivel null. */
+const CAM_SEMAFORO = [
+  { k: "excelente", t: "Excelente", col: "#2563eb" },
+  { k: "bueno",     t: "Bueno",     col: "#16a34a" },
+  { k: "regular",   t: "Regular",   col: "#ca8a04" },
+  { k: "grave",     t: "Grave",     col: "#dc2626" }
+];
+function camSemNivel(si, n){
+  if(!n) return null;
+  if(si === 0) return CAM_SEMAFORO[0];
+  if(si * 4 <= n) return CAM_SEMAFORO[1];
+  if(si * 2 <= n) return CAM_SEMAFORO[2];
+  return CAM_SEMAFORO[3];
+}
+function camEncSemaforo(e){
+  let si = 0, n = 0;
+  CAM_ITEMS.forEach(function(it){
+    const v = camTxt(e.r[it.k]);
+    if(v === "Sí"){ si++; n++; } else if(v === "No") n++;
+  });
+  return { si: si, n: n, nivel: camSemNivel(si, n) };
+}
 
 /* ── Larvicultura: la corrida en curso y lo que se sabe de cada tanque ── */
 // Las mismas columnas que dicen «despachado» en todo el MCP (core/prodCalendar.js · isDespachoRow).
@@ -7336,15 +7360,51 @@ async function camEnviarEncuesta(){
 const _CAM_NIVEL_COL = { "mínimo": "#16a34a", "minimo": "#16a34a", "leve": "#ca8a04", "moderado": "#ea580c", "elevado": "#dc2626", "alto": "#dc2626", "crítico": "#7f1d1d", "critico": "#7f1d1d" };
 function _camNivelCol(n){ return _CAM_NIVEL_COL[String(n || "").trim().toLowerCase()] || "#64748b"; }
 function _camFmtN(v){ return v === null || v === undefined ? "—" : Number(v).toLocaleString("es-EC"); }
-function _camResp(e, it){
+/* 2026-12-08 (usuario): bajo el encabezado de cada pregunta, DOS casillas: la respuesta y el %. */
+function _camRespCelda(e, it){
   const v = e.r[it.k];
-  if(v === "Sí") return '<b style="color:#dc2626">Sí' + (e.p[it.k] !== "" ? " " + escapeHtml(e.p[it.k]) + " %" : "") + '</b>';
+  if(v === "Sí") return '<b style="color:#dc2626">Sí</b>';
   if(v === "No") return '<span style="color:#16a34a">No</span>';
   return v ? '<span style="color:#64748b">' + escapeHtml(v) + '</span>' : "—";
 }
+function _camPctCelda(e, it){ return e.r[it.k] === "Sí" && e.p[it.k] !== "" ? '<b style="color:#dc2626">' + escapeHtml(e.p[it.k]) + ' %</b>' : '<span style="color:#cbd5e1">—</span>'; }
+/** El «2/10» de una encuesta, con el color del semáforo (CAM_SEMAFORO). */
+function _camSemChip(e){
+  const s = camEncSemaforo(e);
+  if(!s.nivel) return '<span style="color:#64748b">—</span>';
+  return '<span data-cam-sem="' + s.nivel.k + '" title="' + s.si + ' de ' + s.n + ' preguntas contestadas salieron «Sí» · ' + s.nivel.t + '" style="display:inline-block;padding:1px 7px;border-radius:9px;color:#fff;font-weight:700;background:' + s.nivel.col + '">' + s.si + '/' + s.n + '</span>';
+}
+function _camSemLeyenda(){
+  return '<span style="display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:11px">' + CAM_SEMAFORO.map(function(n){
+    return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;background:' + n.col + '"></span> ' + escapeHtml(n.t) + '</span>';
+  }).join("") + '</span>';
+}
+/** La tabla de encuestas: cada pregunta, «Resp.» y «%» bajo su encabezado. */
+function _camEncTablaHTML(encs){
+  const th = 'style="text-align:center"';
+  return '<div style="overflow-x:auto"><table class="ft" data-cam-enc-tabla style="font-size:11px"><thead>'
+    + '<tr><th rowspan="2">Fecha</th><th rowspan="2">Sí / contestadas</th>'
+    + CAM_ITEMS.map(function(it){ return '<th colspan="2" ' + th + ' title="' + escapeHtml(it.t) + '">' + escapeHtml(it.c) + '</th>'; }).join("")
+    + '<th rowspan="2">Revisó micro.</th><th rowspan="2">Observaciones</th><th rowspan="2">Firma</th></tr>'
+    + '<tr>' + CAM_ITEMS.map(function(){ return '<th ' + th + '>Resp.</th><th ' + th + '>%</th>'; }).join("") + '</tr>'
+    + '</thead><tbody>'
+    + encs.map(function(x){
+      const obs = CAM_BLOQUES.map(function(b){ return x.e.obs[b.b] ? escapeHtml(b.t.replace(/^\d+\.\s*/, "")) + ": " + escapeHtml(x.e.obs[b.b]) : ""; }).filter(Boolean).join(" · ");
+      return '<tr><td style="white-space:nowrap">' + escapeHtml(x.fecha) + ' ' + escapeHtml(x.hora) + '</td><td style="text-align:center">' + _camSemChip(x.e) + '</td>'
+        + CAM_ITEMS.map(function(it){ return '<td style="text-align:center">' + _camRespCelda(x.e, it) + '</td><td style="text-align:center">' + _camPctCelda(x.e, it) + '</td>'; }).join("")
+        + '<td>' + escapeHtml(x.e.revisoMicro || "—") + '</td><td>' + (obs || "—") + '</td><td>' + (camFirmaSVG(x.e.firma, 30) || "—") + '</td></tr>';
+    }).join("") + '</tbody></table></div>';
+}
+/* 📈 Seguimiento · filtro de UN día (2026-12-08, usuario): vacío = todo. Filtra encuestas y microbiología. */
+let _camSegFecha = "";
+function camSegFecha(v){ _camSegFecha = /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : ""; _camSegPintar(); }
+function camSegHoy(){ camSegFecha(today()); }
+function camSegTodo(){ camSegFecha(""); }
+function _camSegPintar(){ const c = document.getElementById("cam-ov-b"); if(c) c.innerHTML = _camSeguimientoHTML(); }
 async function camAbrirSeguimiento(){
   const ov = document.getElementById("cam-ov");
   if(!ov) return;
+  _camSegFecha = "";
   ov.classList.add("open");
   const cuerpo = document.getElementById("cam-ov-b");
   if(_camDat.mic === null){
@@ -7358,9 +7418,14 @@ function camCerrarSeguimiento(ev){ if(ev && ev.target && ev.target.id !== "cam-o
 function _camSeguimientoHTML(){
   const mias = _camMias();
   if(!mias.length) return '<div style="padding:14px;color:#64748b">Todavía no tienes tanques escogidos.</div>';
-  return mias.map(function(r){
+  const f = _camSegFecha;
+  const barra = '<div data-cam-seg-filtro style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px">'
+    + '<span style="display:inline-flex;gap:6px;align-items:center;font-size:12px">📅 Día <input type="date" id="cam-seg-fecha" value="' + escapeHtml(f) + '" onchange="camSegFecha(this.value)">'
+    + '<button class="btn bs" type="button" onclick="camSegHoy()">Hoy</button><button class="btn bs" type="button" onclick="camSegTodo()"' + (f ? '' : ' disabled') + '>Todo</button></span>'
+    + _camSemLeyenda() + '</div>';
+  return barra + mias.map(function(r){
     const i = r.info || {};
-    const encs = _camEncDe(r).slice().sort(function(a, b){ return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; });
+    const encs = _camEncDe(r).filter(function(x){ return !f || x.fecha === f; }).slice().sort(function(a, b){ return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; });
     const datos = '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin:4px 0 8px">'
       + '<span>🌱 Siembra: <b>' + escapeHtml(i.siembra || "—") + '</b></span>'
       + '<span>🦐 Sembrado: <b>' + _camFmtN(i.sembrado) + '</b></span>'
@@ -7370,24 +7435,16 @@ function _camSeguimientoHTML(){
       + (i.despachado ? '<span style="color:#0f766e"><b>✔ Despachado</b></span>' : '')
       + '</div>';
     const tabEnc = encs.length
-      ? '<div style="overflow-x:auto"><table class="ft" style="font-size:11px"><thead><tr><th>Fecha</th>'
-        + CAM_ITEMS.map(function(it){ return '<th title="' + escapeHtml(it.t) + '">' + escapeHtml(it.c) + '</th>'; }).join("")
-        + '<th>Revisó micro.</th><th>Observaciones</th><th>Firma</th></tr></thead><tbody>'
-        + encs.map(function(x){
-          const obs = CAM_BLOQUES.map(function(b){ return x.e.obs[b.b] ? escapeHtml(b.t.replace(/^\d+\.\s*/, "")) + ": " + escapeHtml(x.e.obs[b.b]) : ""; }).filter(Boolean).join(" · ");
-          return '<tr><td style="white-space:nowrap">' + escapeHtml(x.fecha) + ' ' + escapeHtml(x.hora) + '</td>'
-            + CAM_ITEMS.map(function(it){ return '<td>' + _camResp(x.e, it) + '</td>'; }).join("")
-            + '<td>' + escapeHtml(x.e.revisoMicro || "—") + '</td><td>' + (obs || "—") + '</td><td>' + (camFirmaSVG(x.e.firma, 30) || "—") + '</td></tr>';
-        }).join("") + '</tbody></table></div>'
-      : '<div style="font-size:12px;color:#64748b">Sin encuestas todavía.</div>';
-    const mic = camMicroDelTanque(_camDat.mic || [], r.modulo, r.corrida, r.tanque);
+      ? _camEncTablaHTML(encs)
+      : '<div style="font-size:12px;color:#64748b">' + (f ? 'Sin encuestas el ' + escapeHtml(f) + '.' : 'Sin encuestas todavía.') + '</div>';
+    const mic = camMicroDelTanque(_camDat.mic || [], r.modulo, r.corrida, r.tanque).filter(function(x){ return !f || camIso(x["Fecha muestreo"]) === f; });
     const tabMic = mic.length
       ? '<div style="display:flex;flex-direction:column;gap:4px">' + mic.map(function(x){
           return '<div style="font-size:11px"><b>' + escapeHtml(camIso(x["Fecha muestreo"])) + '</b> · ' + escapeHtml(camTxt(x["Tipo de muestra"]) || "—") + ' · '
             + camMicroNiveles(x).map(function(n){ return '<span style="display:inline-block;margin:1px 3px;padding:1px 6px;border-radius:9px;color:#fff;background:' + _camNivelCol(n.nivel) + '">'
               + escapeHtml(n.p) + ' ' + _camFmtN(n.ufc) + ' · ' + escapeHtml(n.nivel) + '</span>'; }).join("") + '</div>';
         }).join("") + '</div>'
-      : '<div style="font-size:12px;color:#64748b">Sin análisis de microbiología de este tanque en la corrida.</div>';
+      : '<div style="font-size:12px;color:#64748b">' + (f ? 'Sin análisis de microbiología de este tanque el ' + escapeHtml(f) + '.' : 'Sin análisis de microbiología de este tanque en la corrida.') + '</div>';
     return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:12px">'
       + '<div style="font-weight:800;color:#0f766e">' + escapeHtml(r.modulo) + ' · ' + camTqLbl(r.tanque) + ' <span style="font-weight:400;color:#64748b">· corrida ' + escapeHtml(r.corrida) + ' · tuyo desde ' + escapeHtml(r.fecha) + '</span></div>'
       + datos
