@@ -11515,8 +11515,722 @@ function renderMadSaldo(){
     +     '<span style="display:inline-flex;gap:4px;align-items:center"><input type="date" id="ms-up-fecha" title="Fecha del parte: por defecto, la del último registro llenado" style="font-size:12px;padding:3px 6px">'
     +     '<button class="btn" type="button" onclick="madUltimoPartePdf()">🖨 Último parte</button></span>'
     +   '</div>'
+    // 📊 2026-12-10 · el informe de mortalidad del mes (o de un rango), en Excel con el formato del usuario.
+    +   '<div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px"><b>📊 Informe de mortalidad:</b>'
+    +     '<label>Mes <input type="month" id="ms-inf-mes" onchange="madInfMesCambio()" style="font-size:12px;padding:3px 6px"></label>'
+    +     '<label>desde <input type="date" id="ms-inf-desde" style="font-size:12px;padding:3px 6px"></label>'
+    +     '<label>hasta <input type="date" id="ms-inf-hasta" style="font-size:12px;padding:3px 6px"></label>'
+    +     '<button class="btn" type="button" onclick="madInfDescargar()" title="Excel con una tabla por día, el resumen del periodo y la hoja Control">📥 Informe (Excel)</button>'
+    +   '</div>'
     +   '<div id="ms-body"><div style="padding:14px;color:#64748b;font-size:12px">Pulsa 🔄 Recalcular para leer las hojas.</div></div>'
     + '</div></div>';
+  madInfIniciar();
+}
+
+// ── Maduración · ⚖️ Saldo · 📊 INFORME DE MORTALIDAD DE REPRODUCTORES (formato Yugcha, 2026-12-10, usuario) ─────────
+// «añadas una función en la ficha de Saldo, donde permita al mes (cumplido los 30 días o definir con un filtro de rango), se
+// genere un informe» con la METODOLOGÍA «Informe diario mortalidad reproductores maduracion (formato Yugcha)» y el FORMATO
+// «Informe Mortalidad Reproductores Maduracion - Noviembre 2026.xlsx». Decisiones del usuario (10-12):
+//   · CON COLORES: el Excel lleva los estilos del formato (se escribe a mano: el SheetJS de la página no guarda estilos).
+//   · Ajustes automáticos: CIERRE DE TANQUE (§5.2) y PARTES REPETIDOS (§5.4). La REORGANIZACIÓN (§5.3) NO se aplica:
+//     sólo se SEÑALA en la hoja Control para revisar Movimientos.
+//   · Sin el Excel de auditoría (§8).
+//   · Periodo: un mes (por defecto, el último terminado) o un rango desde–hasta.
+// 🔑 Todo sale de las hojas de la app (Alimentación = censo, Tanques, Movimientos, Ingreso, Lotes, Fin de Ciclo). SÓLO SE LEEN.
+// La clave de un tanque es (sala, tanque): las salas 4 y 5 repiten la numeración de la sala 1.
+const MAD_INF_TANQUES = (function(){
+  const o=[];
+  [[1,1,15],[2,16,21],[3,22,27],[4,1,6],[5,7,11]].forEach(function(x){ for(let t=x[1]; t<=x[2]; t++) o.push([x[0],t]); });
+  return o;
+})();
+const MAD_INF_GAP = 44;                 // filas entre una tabla diaria y la siguiente (§6.1)
+const MAD_INF_DIAS_CENSO = 3;           // §5.2: días en que se busca un censo del mismo lote tras vaciar el tanque
+const MAD_INF_MIN_REPETIDO = 20;        // §5.4: minutos entre dos partes para tenerlos por el mismo
+const MAD_INF_UMBRAL_REORG = 10;        // §5.3: animales de diferencia con el censo para señalar una reorganización
+const MAD_INF_MAX_DIAS = 93;
+const MAD_INF_MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const MAD_INF_MES3 = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+function _madInfFecha(v){
+  const t=madLibroTxt(v);
+  let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if(m) return m[1]+"-"+m[2]+"-"+m[3];
+  m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
+  return m ? m[3]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2) : "";
+}
+function _madInfSala(v){ const m=/(\d+)\s*$/.exec(madLibroTxt(v)); return m ? +m[1] : 0; }
+function _madInfDia(iso, n){ const p=iso.split("-"); return new Date(Date.UTC(+p[0], +p[1]-1, +p[2]+n)).toISOString().slice(0,10); }
+function _madInfSerial(iso){ const p=iso.split("-"); return Math.round((Date.UTC(+p[0], +p[1]-1, +p[2]) - Date.UTC(1899,11,30)) / 86400000); }
+function _madInfCorta(iso){ const p=iso.split("-"); return (+p[2])+"-"+MAD_INF_MES3[+p[1]-1]; }
+/** Los lotes de un rótulo («BQ, BS», «MIX(BR,J1)»), en mayúsculas, en su orden y sin repetir. */
+function _madInfLotes(txt){
+  const t=madLibroTxt(txt);
+  if(!t) return [];
+  const mix=madLibroLotesDeMix(t);
+  if(mix.length) return mix;
+  const o=[];
+  t.split(/[,\/]/).forEach(function(x){ x=x.trim().toUpperCase(); if(x && o.indexOf(x)===-1) o.push(x); });
+  return o;
+}
+/** El último mes TERMINADO antes de `hoy` (el que el botón propone). */
+function madInfMesDefecto(hoy){
+  const p=hoy.split("-");
+  return { desde:new Date(Date.UTC(+p[0], +p[1]-2, 1)).toISOString().slice(0,10), hasta:new Date(Date.UTC(+p[0], +p[1]-1, 0)).toISOString().slice(0,10) };
+}
+/** "" si el periodo vale; si no, por qué. El último día tiene que haber TERMINADO: el de hoy aún recibe partes. */
+function madInfPeriodoError(desde, hasta, hoy){
+  const iso=/^\d{4}-\d{2}-\d{2}$/;
+  if(!iso.test(desde||"") || !iso.test(hasta||"")) return "Elige el mes, o las fechas desde y hasta.";
+  if(desde > hasta) return "La fecha «desde» va después de «hasta».";
+  if(hasta >= hoy) return "El periodo tiene que haber terminado: el último día debe ser anterior a hoy.";
+  if(_madInfSerial(hasta) - _madInfSerial(desde) + 1 > MAD_INF_MAX_DIAS) return "El periodo pasa de "+MAD_INF_MAX_DIAS+" días: pide un rango más corto.";
+  return "";
+}
+/** ¿El periodo es un mes entero? */
+function _madInfEsMes(desde, hasta){ return desde.slice(8)==="01" && desde.slice(0,7)===hasta.slice(0,7) && _madInfDia(hasta,1).slice(8)==="01"; }
+/** §5.4 · PARTES REPETIDOS en Tanques: misma fecha y sala, a ≤ 20 min, cifras idénticas en TODOS los tanques comunes y suma > 0.
+ *  Se excluye el más tardío (sólo sus filas de los tanques comunes). Un parte = (fecha, sala, hora, nº de parte). */
+function madInfPartesRepetidos(tq){
+  const grupos={};
+  tq.forEach(function(r){
+    const min=_madUpMin(r.hora);
+    if(!r.fecha || !r.s || !r.t || min<0) return;
+    const gk=r.fecha+"|"+r.s, g=grupos[gk] || (grupos[gk]={ fecha:r.fecha, s:r.s, partes:{} });
+    const pk=r.hora+"|"+r.parte, p=g.partes[pk] || (g.partes[pk]={ min:min, hora:_madUpHora(r.hora), filas:{} });
+    const x=p.filas[r.t] || (p.filas[r.t]={ mH:0, mM:0, dH:0, dM:0, idx:[] });
+    x.mH+=r.mH; x.mM+=r.mM; x.dH+=r.dH; x.dM+=r.dM; x.idx.push(r.i);
+  });
+  const excluir={}, casos=[];
+  Object.keys(grupos).sort().forEach(function(gk){
+    const g=grupos[gk], ps=Object.keys(g.partes).map(function(k){ return g.partes[k]; }).sort(function(a,b){ return a.min-b.min; });
+    for(let j=1; j<ps.length; j++){
+      const b=ps[j];
+      for(let i=0; i<j; i++){
+        const a=ps[i];
+        if(a.excluido || b.min-a.min > MAD_INF_MIN_REPETIDO) continue;
+        const comunes=Object.keys(b.filas).filter(function(t){ return a.filas[t]; });
+        if(!comunes.length) continue;
+        let igual=true, suma=0;
+        comunes.forEach(function(t){
+          const x=a.filas[t], y=b.filas[t];
+          if(x.mH!==y.mH || x.mM!==y.mM || x.dH!==y.dH || x.dM!==y.dM) igual=false;
+          suma+=y.mH+y.mM+y.dH+y.dM;
+        });
+        if(!igual || suma<=0) continue;
+        b.excluido=true;
+        comunes.forEach(function(t){ b.filas[t].idx.forEach(function(ix){ excluir[ix]=1; }); });
+        casos.push({ fecha:g.fecha, s:g.s, horaA:a.hora, horaB:b.hora,
+          tanques:comunes.map(function(t){ const y=b.filas[t]; return { t:+t, H:y.mH+y.dH, M:y.mM+y.dM }; }).sort(function(x,y){ return x.t-y.t; }) });
+        break;
+      }
+    }
+  });
+  return { excluir:excluir, casos:casos };
+}
+/** El cálculo entero del informe (§3–§5), sin tocar la página: f = { tanques, alimentacion, movimientos, ingresos, lotes, cierres }
+ *  (filas de las hojas tal como se leen). Devuelve las filas por día y tanque, el resumen, los ajustes y los avisos de Control. */
+function madInfModelo(f, desde, hasta){
+  const T=MAD_INF_TANQUES, K=function(s,t){ return s+"|"+t; };
+  const dias=[];
+  for(let d=desde; d<=hasta; d=_madInfDia(d,1)) dias.push(d);
+  const ent=madLibroEnt;
+  // §1.3 · normalización
+  const tq=(f.tanques||[]).map(function(r,i){ return { i:i, fecha:_madInfFecha(r.Fecha), s:_madInfSala(r.Sala), t:ent(r.Tanque),
+    mH:ent(r["Hembras muertas"]), mM:ent(r["Machos muertos"]),
+    dH:ent(r["Hembras muertas por descarte de selección"]), dM:ent(r["Machos muertos por descarte de selección"]),
+    hora:madLibroTxt(r.Hora), parte:madLibroTxt(r.Parte) }; });
+  const rep=madInfPartesRepetidos(tq);
+  const sum={}, add=function(k,c,v){ if(!v) return; const o=sum[k] || (sum[k]={}); o[c]=(o[c]||0)+v; };
+  tq.forEach(function(r){
+    if(rep.excluir[r.i] || !r.fecha || !r.s || !r.t) return;
+    const k=r.fecha+"|"+K(r.s,r.t);
+    add(k,"mH",r.mH); add(k,"mM",r.mM); add(k,"dH",r.dH); add(k,"dM",r.dM);
+  });
+  const movSala={};
+  (f.movimientos||[]).forEach(function(r){
+    const fe=_madInfFecha(r.Fecha), so=_madInfSala(r["Sala origen"]), sd=_madInfSala(r["Sala destino"]);
+    const to=ent(r["Tanque origen"]), td=ent(r["Tanque destino"]), H=ent(r.Hembras), M=ent(r.Machos);
+    if(!fe) return;
+    if(so && to){ add(fe+"|"+K(so,to),"oH",H); add(fe+"|"+K(so,to),"oM",M); }
+    if(sd && td){ add(fe+"|"+K(sd,td),"iH",H); add(fe+"|"+K(sd,td),"iM",M); }
+    if(so && so===sd && (H||M)) movSala[fe+"|"+so]=1;
+  });
+  const ing=(f.ingresos||[]).map(function(r){ return { fecha:_madInfFecha(r.Fecha), lote:madLibroTxt(r.Lote).toUpperCase(),
+    cg:madLibroTxt(r["Código genético"]), pis:madLibroTxt(r["Piscina Broodstock"]), s:_madInfSala(r.Sala), t:ent(r.Tanque),
+    H:ent(r.Hembras), M:ent(r.Machos), pH:madLibroTxt(r["Peso promedio hembras (g)"]), pM:madLibroTxt(r["Peso promedio machos (g)"]) }; });
+  const sem={};
+  ing.forEach(function(r){
+    if(!r.fecha || !r.s || !r.t) return;
+    const k=r.fecha+"|"+K(r.s,r.t);
+    add(k,"sH",r.H); add(k,"sM",r.M);
+    if(!sem[k] && r.lote) sem[k]=r.lote;
+  });
+  // Censo: la PRIMERA fila de Alimentación por (fecha, sala, tanque).
+  const censo={}, censoUlt={};
+  (f.alimentacion||[]).forEach(function(r){
+    const fe=_madInfFecha(r.Fecha), s=_madInfSala(r.Sala), t=ent(r.Tanque);
+    if(!fe || !s || !t) return;
+    const k=fe+"|"+K(s,t);
+    if(censo[k]) return;
+    censo[k]={ h:ent(r.Hembras), m:ent(r.Machos), lotes:madLibroTxt(r.Lotes) };
+    _madInfLotes(r.Lotes).forEach(function(l){ if(!censoUlt[l] || fe>censoUlt[l]) censoUlt[l]=fe; });
+  });
+  // Inicio de producción = primer desove del lote (hoja Lotes).
+  const inicio={};
+  (f.lotes||[]).forEach(function(r){
+    const fe=_madInfFecha(r.Fecha);
+    if(fe) _madInfLotes(r.Lote).forEach(function(l){ if(!inicio[l] || fe<inicio[l]) inicio[l]=fe; });
+  });
+  // §4.3 · Cierre de lote: la última fila de Fin de Ciclo «Fin de vida útil» o «Total», si el censo no lo vuelve a mostrar después.
+  const cierreLote={};
+  (f.cierres||[]).forEach(function(r){
+    const fe=_madInfFecha(r.Fecha), mot=madLibroTxt(r.Motivo).toLowerCase(), tipo=madLibroTxt(r.Tipo).toLowerCase();
+    if(!fe || (mot!=="fin de vida útil" && tipo!=="total")) return;
+    _madInfLotes(r.Lote).forEach(function(l){ if(!cierreLote[l] || fe>cierreLote[l]) cierreLote[l]=fe; });
+  });
+  Object.keys(cierreLote).forEach(function(l){ if(censoUlt[l] && censoUlt[l]>cierreLote[l]) delete cierreLote[l]; });
+  const rotulo=function(txt, dia){
+    const ls=_madInfLotes(txt), vivos=ls.filter(function(l){ return !(cierreLote[l] && dia>cierreLote[l]); });
+    return (vivos.length ? vivos : ls).join(", ");
+  };
+  const ini=_madInfDia(desde,-1), bal={}, ult={};
+  T.forEach(function(x){ const k=K(x[0],x[1]), c=censo[ini+"|"+k]; bal[k]=c ? [c.h,c.m] : [0,0]; ult[k]=c ? c.lotes : ""; });
+  const censoDespues=function(k, dia){
+    const actual=_madInfLotes(ult[k]);
+    for(let j=1; j<=MAD_INF_DIAS_CENSO; j++){
+      const c=censo[_madInfDia(dia,j)+"|"+k];
+      if(c && _madInfLotes(c.lotes).some(function(l){ return actual.indexOf(l)!==-1; })) return true;
+    }
+    return false;
+  };
+  const filas={}, ajustes=[], neg=[], reorg=[];
+  dias.forEach(function(dia){
+    // 1) Lo que dicen las hojas, sin ajustes.
+    const vs=T.map(function(x){
+      const s=x[0], t=x[1], k=K(s,t), o=sum[dia+"|"+k] || {};
+      const v={ s:s, t:t, sH:o.sH||0, sM:o.sM||0, mH:o.mH||0, mM:o.mM||0, oH:o.oH||0, oM:o.oM||0, iH:o.iH||0, iM:o.iM||0, dH:o.dH||0, dM:o.dM||0,
+        h0:bal[k][0], m0:bal[k][1] };
+      v.hf=v.h0+v.sH-v.mH-v.oH+v.iH-v.dH; v.mf=v.m0+v.sM-v.mM-v.oM+v.iM-v.dM;
+      return v;
+    });
+    // 2) §5.3 · reorganización (NO se aplica, se señala): traslados dentro de la sala y el balance lejos del censo (del día o
+    //    del siguiente, el más cercano) en algún tanque, sin que la sala pierda animales. Va ANTES del cierre: el saldo de un
+    //    tanque vaciado en una reorganización no es mortalidad (§5.2, condición 5).
+    const enReorg={};
+    [1,2,3,4,5].forEach(function(s){
+      if(!movSala[dia+"|"+s]) return;
+      const dif=[], dias2=[dia, _madInfDia(dia,1)];
+      // un tanque que el censo no muestra (ni ese día ni el siguiente) está vacío, si la sala sí tiene censo
+      const conCenso=vs.some(function(v){ return v.s===s && dias2.some(function(d){ return censo[d+"|"+K(s,v.t)]; }); });
+      if(!conCenso) return;
+      let sH=0, sM=0;
+      vs.forEach(function(v){
+        if(v.s!==s) return;
+        let best=null;
+        const hay=dias2.some(function(d){ return censo[d+"|"+K(s,v.t)]; });
+        dias2.forEach(function(d){
+          const c=hay ? censo[d+"|"+K(s,v.t)] : { h:0, m:0 };
+          if(!c) return;
+          const x={ v:v, cH:c.h, cM:c.m, dH:v.hf-c.h, dM:v.mf-c.m };
+          if(!best || Math.abs(x.dH)+Math.abs(x.dM) < Math.abs(best.dH)+Math.abs(best.dM)) best=x;
+        });
+        if(best){ dif.push(best); sH+=best.dH; sM+=best.dM; }
+      });
+      const grande=dif.some(function(x){ return Math.abs(x.dH)>MAD_INF_UMBRAL_REORG || Math.abs(x.dM)>MAD_INF_UMBRAL_REORG; });
+      if(!grande || Math.abs(sH)>MAD_INF_UMBRAL_REORG || Math.abs(sM)>MAD_INF_UMBRAL_REORG) return;
+      dif.forEach(function(x){
+        if(!x.dH && !x.dM) return;
+        enReorg[K(s,x.v.t)]=1;
+        reorg.push({ fecha:dia, s:s, t:x.v.t, v:x.v, hf:x.v.hf, mf:x.v.mf, cH:x.cH, cM:x.cM, dH:x.dH, dM:x.dM });
+      });
+    });
+    // 3) §5.2 · cierre de tanque, lote del día y balance.
+    filas[dia]=vs.map(function(v){
+      const s=v.s, t=v.t, k=K(s,t), key=dia+"|"+k;
+      const fin=function(){ v.hf=v.h0+v.sH-v.mH-v.oH+v.iH-v.dH; v.mf=v.m0+v.sM-v.mM-v.oM+v.iM-v.dM; };
+      // hubo salida, ninguna entrada, queda saldo, el censo ya no muestra el lote y no es un tanque de una reorganización
+      if(v.oH+v.oM+v.dH+v.dM>0 && v.iH+v.iM+v.sH+v.sM===0 && (v.hf!==0 || v.mf!==0) && !enReorg[k] && !censoDespues(k,dia)){
+        const hm=[v.hf, v.mf];
+        [["H",hm[0]],["M",hm[1]]].forEach(function(p){
+          let res=p[1], q;
+          if(res>0) v["m"+p[0]]+=res;
+          else if(res<0){ q=Math.min(v["m"+p[0]],-res); v["m"+p[0]]-=q; res+=q; q=Math.min(v["d"+p[0]],-res); v["d"+p[0]]-=q; }
+        });
+        v.cierre=hm;
+        ajustes.push({ fecha:dia, s:s, t:t, lote:rotulo(ult[k],dia), tipo:"Cierre de tanque", H:hm[0], M:hm[1] });
+        fin();
+      }
+      if(sem[key]) ult[k]=sem[key];
+      if(censo[key]) ult[k]=censo[key].lotes;
+      const activo=(v.h0+v.m0)>0 || (v.sH+v.sM+v.iH+v.iM)>0 || (v.hf+v.mf)!==0;
+      v.lote=activo ? rotulo(ult[k],dia) : "";
+      if(censo[key]) v.censo=[censo[key].h, censo[key].m];
+      if(v.hf<0 || v.mf<0) neg.push({ fecha:dia, s:s, t:t, lote:v.lote, H:v.hf, M:v.mf });
+      bal[k]=[v.hf,v.mf];
+      return v;
+    });
+  });
+  reorg.forEach(function(x){ x.lote=x.v.lote; delete x.v; });
+  // §5.4 · los partes excluidos, en Control y con comentario en la celda de Mortalidad.
+  rep.casos.forEach(function(c){
+    if(!filas[c.fecha]) return;
+    c.tanques.forEach(function(x){
+      const v=filas[c.fecha].filter(function(y){ return y.s===c.s && y.t===x.t; })[0];
+      if(!v || !(x.H || x.M)) return;
+      v.repetido=(v.repetido||[]).concat([{ horaA:c.horaA, horaB:c.horaB, H:x.H, M:x.M }]);
+      ajustes.push({ fecha:c.fecha, s:c.s, t:x.t, lote:v.lote, tipo:"Parte repetido excluido", H:x.H ? -x.H : 0, M:x.M ? -x.M : 0, horaA:c.horaA, horaB:c.horaB });
+    });
+  });
+  ajustes.sort(function(a,b){ return a.fecha<b.fecha ? -1 : a.fecha>b.fecha ? 1 : (a.s-b.s) || (a.t-b.t); });
+  // Atributos del lote del tanque (§3: E, F, Y, Z, AB, AC, AD).
+  const atrib=function(lote, s, t, dia){
+    const ls=_madInfLotes(lote), rows=ing.filter(function(r){ return ls.indexOf(r.lote)!==-1; });
+    const own=rows.filter(function(r){ return r.s===s && r.t===t; }), src=own.length ? own : rows;
+    const uniq=function(a){ const o=[]; a.forEach(function(x){ if(x && o.indexOf(x)===-1) o.push(x); }); return o.join("/"); };
+    const prom=function(campo, sexo){
+      const val=function(lista){ return lista.map(function(r){ return Number(String(r[campo]).replace(",",".")); }).filter(function(n){ return r0(n); }); };
+      const r0=function(n){ return isFinite(n) && n>0; };
+      let a=val(src.filter(function(r){ return r[sexo]>0; }));
+      if(!a.length) a=val(rows);
+      return a.length ? Math.round(a.reduce(function(x,y){ return x+y; },0)/a.length) : null;
+    };
+    let E="", F="";
+    rows.forEach(function(r){ if(r.fecha && (!E || r.fecha<E)) E=r.fecha; });
+    ls.forEach(function(l){ if(inicio[l] && (!F || inicio[l]<F)) F=inicio[l]; });
+    if(F && F>dia) F="";
+    return { E:E, F:F, Y:uniq(src.map(function(r){ return r.cg; })), Z:ls.join("/"), AB:uniq(src.map(function(r){ return r.pis; })), AC:prom("pH","H"), AD:prom("pM","M") };
+  };
+  dias.forEach(function(dia){ filas[dia].forEach(function(v){ v.a=v.lote ? atrib(v.lote, v.s, v.t, dia) : null; }); });
+  // Resumen del periodo (§6.2) y control del último censo (§6.3).
+  const ultimo=dias[dias.length-1];
+  const resumen=T.map(function(x, i){
+    const r={ s:x[0], t:x[1], h0:filas[desde][i].h0, m0:filas[desde][i].m0, lotes:[] };
+    ["sH","sM","mH","mM","oH","oM","iH","iM","dH","dM"].forEach(function(c){ r[c]=0; });
+    dias.forEach(function(d){
+      const v=filas[d][i];
+      ["sH","sM","mH","mM","oH","oM","iH","iM","dH","dM"].forEach(function(c){ r[c]+=v[c]; });
+      if(v.lote && r.lotes.indexOf(v.lote)===-1) r.lotes.push(v.lote);
+      if(v.censo) r.ultCenso={ fecha:d, cH:v.censo[0], cM:v.censo[1], hf:v.hf, mf:v.mf };
+    });
+    const u=filas[ultimo][i];
+    r.hf=u.hf; r.mf=u.mf; r.lote=u.lote; r.a=u.a;
+    return r;
+  });
+  const tot={};
+  ["h0","m0","sH","sM","mH","mM","oH","oM","iH","iM","dH","dM","hf","mf"].forEach(function(c){ tot[c]=resumen.reduce(function(a,r){ return a+r[c]; },0); });
+  return { desde:desde, hasta:hasta, dias:dias, filas:filas, resumen:resumen, tot:tot, ajustes:ajustes, neg:neg, reorg:reorg,
+    cierreLote:cierreLote, repetidos:rep.casos.filter(function(c){ return !!filas[c.fecha]; }) };
+}
+// ── El Excel, escrito a mano (OOXML) con los estilos del formato. Los índices de estilo son los del formato.
+// Fuentes «estilo|tamaño|color|nombre»; rellenos RGB ("" = sin relleno); bordes izq-der-arr-aba (t fino, m medio, g fino gris);
+// cada xf «formato,fuente,relleno,borde,alineación» (horizontal y vertical: c centro, l izq, r der, t arriba; w ajustar, s reducir).
+const MAD_INF_ESTILOS = {
+  fonts:["|11|000000|Aptos Narrow","b|14|FFFFFF|Times New Roman","b|14||Times New Roman","b|14|FF0000|Times New Roman","b|14||Aptos Display","b|9||Arial","i|9||Arial","b|13||Arial","|10||Arial","b|10||Arial","b|10|FFFFFF|Arial","b|10|C00000|Arial"],
+  fills:["","","FF0000","0D0D0D","FFFFFF","FFFFCC","E8E8E8","000000","D9F2D0","E59EDD","96DCF8","FFF2CC","C00000"],
+  borders:["----","m-mm","--mm","-mmm","mmm-","-tm-","ttm-","--m-","t-m-","mtmt","ttmt","tmmt","m---","mtmm","ttmm","t-mm","mttt","tttt","tt-t","ttt-","mt-t","-t-m","tt-m","-tmm","tm-t","tttt","gggg","-ttt"],
+  xfs:"0,0,0,0,--;0,1,2,1,-c;15,1,2,2,cc;0,1,2,2,-c;15,1,2,2,-c;0,1,2,3,-c;0,2,0,0,-c;0,1,2,4,-c;0,1,2,5,cc;0,1,2,7,-c;0,1,2,7,cc;0,1,2,14,cc;0,1,2,15,cc;14,2,4,17,cc;1,2,0,17,cc;1,2,0,18,cc;1,3,0,18,cc;0,4,4,19,cc;0,2,5,18,cc;0,2,5,17,cc;1,3,0,17,cc;1,3,0,0,cc;0,2,6,17,cc;0,2,8,17,cc;1,1,7,16,cc;0,2,9,17,cc;0,1,7,16,cc;3,2,0,17,cc;1,2,4,17,cc;3,2,0,18,cc;1,2,4,18,cc;0,2,10,17,cc;0,2,10,17,c-;0,2,0,14,-c;3,2,0,22,cc;3,2,0,21,cc;14,2,0,17,-c;0,1,2,2,lc;0,1,2,6,cc;0,1,2,13,cc;0,1,3,16,cc;14,2,4,17,cc;0,4,4,19,ccs;0,2,5,17,ccs;0,2,6,17,ccs;0,2,8,17,ccs;1,2,11,17,cc;0,2,9,17,ccs;0,2,10,17,ccs;0,2,0,17,cc;1,3,11,18,cc;1,3,11,0,cc;1,3,11,17,cc;165,2,0,18,cc;165,3,0,18,cc;164,2,5,17,cc;165,2,4,17,cc;165,3,0,0,cc;165,3,0,17,cc;165,2,0,17,cc;164,2,6,17,cc;164,2,8,17,cc;164,2,9,17,cc;165,2,4,18,cc;164,2,10,17,c-;164,2,0,0,-c;0,5,0,0,r-;3,5,0,25,c-;0,6,0,0,--;0,7,0,0,--;0,9,0,0,--;0,10,12,26,ccw;0,8,0,26,--;3,8,0,26,--;16,8,0,26,--;167,8,0,26,--;167,11,0,26,--;0,9,0,26,--;3,9,0,26,--;0,1,2,6,lc;0,0,0,5,--;0,1,2,6,cc;14,2,4,13,cc;0,0,0,2,--;0,0,0,23,--;0,1,2,12,ccw;0,0,0,12,--;0,1,2,10,ccw;0,0,0,18,--;0,1,2,2,cc;0,1,2,8,cc;0,0,0,7,--;0,1,2,11,cc;0,0,0,24,--;0,1,2,10,cc;0,1,2,9,ccw;0,0,0,20,--;0,8,0,26,--;0,0,0,27,--;0,8,0,0,-tw;0,0,0,0,--;0,9,0,26,--;0,6,0,0,-tw;0,10,12,26,ccw"
+};
+// Estilos de la fila de un tanque, de D a AD, por sala (las irregularidades son del formato y se respetan).
+const MAD_INF_FILA_SALA = {
+  1:[40,13,13,14,14,15,15,15,15,16,16,15,15,15,15,15,15,16,16,15,15,17,19,18,18,19,19],
+  2:[40,13,13,14,14,14,14,28,28,21,20,14,14,28,28,28,14,20,20,15,15,17,22,22,22,22,22],
+  3:[26,13,13,14,14,14,14,14,14,21,20,14,14,28,28,28,14,20,20,15,15,17,23,23,23,23,23],
+  4:[24,13,13,14,14,14,14,14,14,20,20,14,14,28,28,28,14,20,20,15,15,17,25,25,25,25,25],
+  5:[40,13,13,14,14,27,29,15,15,16,16,15,15,30,30,30,30,16,16,15,15,17,31,31,31,32,32]
+};
+const MAD_INF_Z_LLENO = { 19:43, 22:44, 23:45, 25:47, 31:48 };       // Z con valor: la variante «reducir hasta ajustar»
+const MAD_INF_AMARILLO = { 16:50, 21:51, 20:52, 15:46, 14:46, 28:46, 30:46 };   // celda ajustada (FFF2CC)
+const MAD_INF_RESUMEN_MOV = { 15:53, 16:54, 14:59, 28:56, 21:57, 20:58, 30:63 };  // K–V del resumen (formato #,##0;-#,##0;)
+const MAD_INF_PCT_SALA = { 1:55, 2:60, 3:61, 4:62, 5:64 };
+const MAD_INF_CAB = {
+  b:[1,37,2,3,37,3,4,89,83,83,83,83,83,83,83,83,83,83,83,83,83,83,3,3,3,5,6,6],
+  b1:[7,8,38,9,10,79,80,79,80,81,80,81,80,81,80,81,80,81,80,90,91,95,87,94,92,85,85],
+  b2:[39,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,12,96,88,88,93,86,86],
+  tot:[82,83,84,33,14,34,34,34,34,34,34,34,34,34,34,34,34,34,34,34,34,35,49,49,36,6,6]
+};
+const MAD_INF_HDR1 = { 5:"Fecha de", 6:"Fecha Inicio", 9:"Balance Actual", 11:"Siembra", 13:"Mortalidad", 15:"Reposición", 17:"Transf. Salida",
+  19:"Transf. Entrada", 21:"Descartados", 23:"Balance final", 25:"Codigo genetico", 26:"Codigo ingreso maduracion", 27:"Modulo", 28:"Piscinas",
+  29:"Peso Ing. H", 30:"Peso Ing. M", 31:"% Mort. H", 32:"% Mort. M" };
+const MAD_INF_HDR2 = { 4:"TQ", 5:"Siembra", 6:"Produccion", 7:"Edad", 8:"DO" };
+const MAD_INF_MOV = { 11:"sH", 12:"sM", 13:"mH", 14:"mM", 17:"oH", 18:"oM", 19:"iH", 20:"iM", 21:"dH", 22:"dM" };
+function _madInfCol(c){ let s=""; while(c){ const m=(c-1)%26; s=String.fromCharCode(65+m)+s; c=Math.floor((c-1)/26); } return s; }
+function _madInfEsc(v){ return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function madInfStylesXml(){
+  const E=MAD_INF_ESTILOS, x=[];
+  x.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+  x.push('<numFmts count="3"><numFmt numFmtId="164" formatCode="0.0%"/><numFmt numFmtId="165" formatCode="#,##0;\\-#,##0;"/><numFmt numFmtId="167" formatCode="0;\\-0;0"/></numFmts>');
+  x.push('<fonts count="'+E.fonts.length+'">'+E.fonts.map(function(f){
+    const p=f.split("|");
+    return '<font>'+(p[0].indexOf("b")!==-1?'<b/>':'')+(p[0].indexOf("i")!==-1?'<i/>':'')+'<sz val="'+p[1]+'"/>'+(p[2]?'<color rgb="FF'+p[2]+'"/>':'')+'<name val="'+_madInfEsc(p[3])+'"/></font>';
+  }).join("")+'</fonts>');
+  x.push('<fills count="'+E.fills.length+'">'+E.fills.map(function(c,i){
+    if(i===0) return '<fill><patternFill patternType="none"/></fill>';
+    if(i===1) return '<fill><patternFill patternType="gray125"/></fill>';
+    return c ? '<fill><patternFill patternType="solid"><fgColor rgb="FF'+c+'"/><bgColor indexed="64"/></patternFill></fill>' : '<fill><patternFill patternType="none"/></fill>';
+  }).join("")+'</fills>');
+  const lado=function(n,ch){
+    if(ch==="-") return '<'+n+'/>';
+    return '<'+n+' style="'+(ch==="m"?"medium":"thin")+'">'+(ch==="g"?'<color rgb="FFBFBFBF"/>':'<color indexed="64"/>')+'</'+n+'>';
+  };
+  x.push('<borders count="'+E.borders.length+'">'+E.borders.map(function(b){
+    return '<border>'+lado("left",b[0])+lado("right",b[1])+lado("top",b[2])+lado("bottom",b[3])+'<diagonal/></border>';
+  }).join("")+'</borders>');
+  x.push('<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>');
+  const xfs=E.xfs.split(";"), H={ c:"center", l:"left", r:"right" }, V={ c:"center", t:"top" };
+  x.push('<cellXfs count="'+xfs.length+'">'+xfs.map(function(s){
+    const p=s.split(","), al=p[4], h=H[al[0]], v=V[al[1]], w=al.indexOf("w",2)!==-1, sh=al.indexOf("s",2)!==-1;
+    const a=(h||v||w||sh) ? '<alignment'+(h?' horizontal="'+h+'"':'')+(v?' vertical="'+v+'"':'')+(w?' wrapText="1"':'')+(sh?' shrinkToFit="1"':'')+'/>' : '';
+    return '<xf numFmtId="'+p[0]+'" fontId="'+p[1]+'" fillId="'+p[2]+'" borderId="'+p[3]+'" xfId="0"'
+      +(p[0]!=="0"?' applyNumberFormat="1"':'')+' applyFont="1" applyFill="1" applyBorder="1"'+(a?' applyAlignment="1">'+a+'</xf>':'/>');
+  }).join("")+'</cellXfs>');
+  x.push('<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>');
+  x.push('<dxfs count="1"><dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs>');
+  x.push('<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/></styleSheet>');
+  return x.join("");
+}
+/** Una hoja en construcción: celdas por fila y columna, combinadas, comentarios, altos y anchos. */
+function _madInfHoja(){
+  const filas={}, alto={};
+  const h={ merges:[], notas:[], alto:alto,
+    put:function(r, c, s, val, formula){
+      const ref=_madInfCol(c)+r;
+      let x;
+      if(formula){
+        const cad=(typeof val==="string");
+        x='<c r="'+ref+'" s="'+s+'"'+(cad?' t="str"':'')+'><f>'+_madInfEsc(formula)+'</f><v>'+(cad?_madInfEsc(val):(isFinite(val)?val:0))+'</v></c>';
+      } else if(val===null || val===undefined || val===""){
+        x='<c r="'+ref+'" s="'+s+'"/>';
+      } else if(typeof val==="number"){
+        x='<c r="'+ref+'" s="'+s+'"><v>'+val+'</v></c>';
+      } else {
+        x='<c r="'+ref+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+_madInfEsc(val)+'</t></is></c>';
+      }
+      (filas[r] || (filas[r]={}))[c]=x;
+    },
+    merge:function(r1,c1,r2,c2){ h.merges.push(_madInfCol(c1)+r1+":"+_madInfCol(c2)+r2); },
+    nota:function(r,c,txt){ h.notas.push({ r:r, c:c, txt:txt }); },
+    datos:function(){
+      return Object.keys(filas).map(Number).sort(function(a,b){ return a-b; }).map(function(r){
+        const cs=Object.keys(filas[r]).map(Number).sort(function(a,b){ return a-b; });
+        const ht=alto[r];
+        return '<row r="'+r+'"'+(ht?' ht="'+ht[0]+'"'+(ht[1]?' customHeight="1"':''):'')+'>'+cs.map(function(c){ return filas[r][c]; }).join("")+'</row>';
+      }).join("");
+    }
+  };
+  return h;
+}
+function _madInfCols(anchos){
+  return '<cols>'+anchos.map(function(a){ return '<col min="'+a[0]+'" max="'+a[1]+'" width="'+a[2]+'" customWidth="1"/>'; }).join("")+'</cols>';
+}
+/** Las partes del .xlsx (ruta → texto): hoja del periodo con una tabla por día y el resumen, y la hoja Control. */
+function madInfXlsxPartes(M, opts){
+  opts=opts||{};
+  const L=_madInfCol, esMes=_madInfEsMes(M.desde, M.hasta), p0=M.desde.split("-"), p1=M.hasta.split("-");
+  const nombreMes=MAD_INF_MESES[+p0[1]-1]+" "+p0[0];
+  const hoja=esMes ? nombreMes : (_madInfCorta(M.desde)+" a "+_madInfCorta(M.hasta)+" "+p1[0]);
+  const rango=_madInfCorta(M.desde)+" al "+_madInfCorta(M.hasta);
+  const ws=_madInfHoja(), N=M.dias.length, T=MAD_INF_TANQUES;
+  const cabecera=function(b, fecha, titulo, extra){
+    for(let c=4; c<=30; c++){
+      ws.put(b, c, MAD_INF_CAB.b[c-4], (c===5 ? "Fecha :" : null));
+      ws.put(b+1, c, MAD_INF_CAB.b1[c-4], MAD_INF_HDR1[c] || null);
+      ws.put(b+2, c, MAD_INF_CAB.b2[c-4], MAD_INF_HDR2[c] || (c>=9 && c<=24 ? (c%2 ? "Hembra" : "Macho") : null));
+    }
+    ws.put(b, 6, 2, _madInfSerial(fecha));
+    ws.put(b, 11, 89, titulo);
+    ws.merge(b,11,b,24);
+    for(let c=9; c<=23; c+=2) ws.merge(b+1,c,b+1,c+1);
+    for(let c=25; c<=30; c++) ws.merge(b+1,c,b+2,c);
+    if(extra) [31,32].forEach(function(c){ ws.put(b,c,6,null); ws.put(b+1,c,85,MAD_INF_HDR1[c]); ws.put(b+2,c,86,null); ws.merge(b+1,c,b+2,c); });
+    ws.alto[b+1]=[24,1];
+    [b,b+2].forEach(function(r){ ws.alto[r]=[18.75,0]; });
+  };
+  const atributos=function(r, b, fecha, a, base, conZ){
+    const ser=_madInfSerial(fecha), E=a.E ? _madInfSerial(a.E) : 0, F=a.F ? _madInfSerial(a.F) : 0;
+    ws.put(r, 5, base[1], E || null); ws.put(r, 6, base[2], F || null);
+    ws.put(r, 7, base[3], E ? ser-E : "", "IF(E"+r+">0,$F$"+b+"-E"+r+",\"\")");
+    ws.put(r, 8, base[4], F ? ser-F : (E ? -(ser-E) : ""), "IF(F"+r+">0,$F$"+b+"-F"+r+",IF(E"+r+">0,-($F$"+b+"-E"+r+"),\"\"))");
+    if(a.Y) ws.put(r, 25, 42, a.Y);
+    if(conZ && a.Z) ws.put(r, 26, MAD_INF_Z_LLENO[base[22]] || base[22], a.Z);
+    if(a.AB) ws.put(r, 28, base[24], a.AB);
+    if(a.AC!==null) ws.put(r, 29, base[25], a.AC);
+    if(a.AD!==null) ws.put(r, 30, base[26], a.AD);
+  };
+  const filaTotal=function(b, extra, valores){
+    const r=b+41;
+    for(let c=4; c<=30; c++) ws.put(r, c, MAD_INF_CAB.tot[c-4], c===4 ? "TOTALES EN PRODUCCION" : null);
+    ws.merge(r,4,r,6);
+    for(let c=9; c<=24; c++) ws.put(r, c, 34, valores[c], "SUM("+L(c)+(b+3)+":"+L(c)+(b+40)+")");
+    if(extra) [[31,13],[32,14]].forEach(function(x){
+      const den=[0,2,6,10].map(function(j){ return L(x[1]-4+j)+r; }), dv=[0,2,6,10].reduce(function(a,j){ return a+valores[x[1]-4+j]; },0);
+      ws.put(r, x[0], 65, dv>0 ? valores[x[1]]/dv : "", "IF(("+den.join("+")+")>0,"+L(x[1])+r+"/("+den.join("+")+"),\"\")");
+    });
+    ws.alto[r]=[18.75,0];
+  };
+  const vals=function(v){ return { 9:v.h0, 10:v.m0, 11:v.sH, 12:v.sM, 13:v.mH, 14:v.mM, 15:0, 16:0, 17:v.oH, 18:v.oM, 19:v.iH, 20:v.iM, 21:v.dH, 22:v.dM, 23:v.hf, 24:v.mf }; };
+  const notas=[], bases=[];
+  M.dias.forEach(function(dia, n){
+    const b=2+n*MAD_INF_GAP;
+    bases.push(b);
+    cabecera(b, dia, "HOJA DE REPORTE DEL MOVIMIENTO DIARIO DE ADULTOS EN MADURACIÓN", false);
+    const tot={};
+    M.filas[dia].forEach(function(v, i){
+      const r=b+3+i, base=MAD_INF_FILA_SALA[v.s], x=vals(v);
+      for(let c=4; c<=30; c++) ws.put(r, c, base[c-4], null);
+      ws.put(r, 4, base[0], v.t);
+      ws.put(r, 27, base[23], v.s);
+      if(v.a) atributos(r, b, dia, v.a, base, true);
+      if(n===0){ ws.put(r, 9, base[5], v.h0); ws.put(r, 10, base[6], v.m0); }
+      else { const pr=bases[n-1]+3+i; ws.put(r, 9, base[5], v.h0, "W"+pr); ws.put(r, 10, base[6], v.m0, "X"+pr); }
+      const marca={};
+      if(v.cierre){
+        const txt="Incluye el saldo al cierre del tanque no registrado en las hojas: "+v.cierre[0]+" H / "+v.cierre[1]+" M.";
+        [13,14].forEach(function(c){ if(x[c]){ marca[c]=1; ws.nota(r, c, txt); } });
+      }
+      if(v.repetido){
+        const txt=v.repetido.map(function(p){ return "Se excluyó el parte repetido de las "+p.horaB+" (igual al de las "+p.horaA+"): "+p.H+" H / "+p.M+" M no se suman dos veces."; }).join(" ");
+        marca[13]=1; ws.nota(r, 13, txt);
+      }
+      Object.keys(MAD_INF_MOV).forEach(function(c){
+        c=+c;
+        const s=marca[c] ? (MAD_INF_AMARILLO[base[c-4]] || base[c-4]) : base[c-4];
+        if(x[c] || marca[c]) ws.put(r, c, s, x[c] || null);
+      });
+      ws.put(r, 23, base[19], v.hf, "I"+r+"+K"+r+"-M"+r+"+O"+r+"-Q"+r+"+S"+r+"-U"+r);
+      ws.put(r, 24, base[20], v.mf, "J"+r+"+L"+r+"-N"+r+"+P"+r+"-R"+r+"+T"+r+"-V"+r);
+      for(let c=9; c<=24; c++) tot[c]=(tot[c]||0)+x[c];
+      ws.alto[r]=[18.75,0];
+    });
+    filaTotal(b, false, tot);
+  });
+  // Resumen del periodo
+  const b=2+N*MAD_INF_GAP, rt=b+41, ultTot=bases[N-1]+41;
+  cabecera(b, M.hasta, esMes ? ("RESUMEN DEL MES · "+nombreMes.toUpperCase()+" ("+rango+")") : ("RESUMEN DEL PERIODO ("+rango+" "+p1[0]+")"), true);
+  const totR={};
+  M.resumen.forEach(function(v, i){
+    const r=b+3+i, base=MAD_INF_FILA_SALA[v.s], x=vals(v);
+    for(let c=4; c<=30; c++) ws.put(r, c, (c>=11 && c<=22) ? (MAD_INF_RESUMEN_MOV[base[c-4]] || base[c-4]) : base[c-4], null);
+    [31,32].forEach(function(c){ ws.put(r, c, MAD_INF_PCT_SALA[v.s], null); });
+    ws.put(r, 4, base[0], v.t); ws.put(r, 27, base[23], v.s);
+    if(v.a) atributos(r, b, M.hasta, v.a, base, false);
+    if(v.lotes.length) ws.put(r, 26, MAD_INF_Z_LLENO[base[22]] || base[22], v.lotes.join(" → "));
+    const r1=bases[0]+3+i;
+    ws.put(r, 9, base[5], v.h0, "I"+r1); ws.put(r, 10, base[6], v.m0, "J"+r1);
+    for(let c=11; c<=22; c++) ws.put(r, c, MAD_INF_RESUMEN_MOV[base[c-4]] || base[c-4], x[c], bases.map(function(fr){ return L(c)+(fr+3+i); }).join("+"));
+    ws.put(r, 23, base[19], v.hf, "I"+r+"+K"+r+"-M"+r+"+O"+r+"-Q"+r+"+S"+r+"-U"+r);
+    ws.put(r, 24, base[20], v.mf, "J"+r+"+L"+r+"-N"+r+"+P"+r+"-R"+r+"+T"+r+"-V"+r);
+    [[31,13],[32,14]].forEach(function(p){
+      const den=[0,2,6,10].map(function(j){ return L(p[1]-4+j)+r; }), dv=[0,2,6,10].reduce(function(a,j){ return a+x[p[1]-4+j]; },0);
+      ws.put(r, p[0], MAD_INF_PCT_SALA[v.s], dv>0 ? x[p[1]]/dv : "", "IF(("+den.join("+")+")>0,"+L(p[1])+r+"/("+den.join("+")+"),\"\")");
+    });
+    for(let c=9; c<=24; c++) totR[c]=(totR[c]||0)+x[c];
+    ws.alto[r]=[18.75,0];
+  });
+  filaTotal(b, true, totR);
+  [["Balance final "+_madInfCorta(M.hasta)+" (tabla diaria)", "W"+ultTot, "X"+ultTot, M.tot.hf, M.tot.mf],
+   ["Diferencia (debe ser 0)", "W"+rt+"-W"+(rt+1), "X"+rt+"-X"+(rt+1), 0, 0]].forEach(function(e, j){
+    const r=rt+1+j;
+    ws.put(r, 13, 66, e[0]); ws.put(r, 23, 67, e[3], e[1]); ws.put(r, 24, 67, e[4], e[2]);
+  });
+  const nota=rt+4;
+  ws.put(nota, 4, 68, "% Mort. = Mortalidad ÷ (Balance al "+_madInfCorta(M.desde)+" + Siembra + Reposición + Transf. entrada) del tanque en el "+(esMes?"mes":"periodo")+".");
+  const breaks=bases.slice(1).concat([b]).map(function(fr){ return '<brk id="'+(fr-1)+'" max="16383" man="1"/>'; });
+  const cf='<conditionalFormatting sqref="I2:J'+(rt+1)+'"><cfRule type="cellIs" dxfId="0" priority="1" operator="lessThan"><formula>0</formula></cfRule></conditionalFormatting>'
+    +'<conditionalFormatting sqref="W2:X'+(rt+1)+'"><cfRule type="cellIs" dxfId="0" priority="2" operator="lessThan"><formula>0</formula></cfRule></conditionalFormatting>';
+  const NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const hay=ws.notas.length>0;
+  const sheet1='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet '+NS+'>'
+    +'<sheetPr><tabColor rgb="FFFF0000"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="D2:AF'+nota+'"/>'
+    +'<sheetViews><sheetView tabSelected="1" zoomScale="70" zoomScaleNormal="70" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+    +_madInfCols([[1,3,2],[4,4,7],[5,6,16],[7,8,8],[9,24,10],[25,25,50],[26,26,18],[27,27,10],[28,28,14],[29,30,10],[31,32,12]])
+    +'<sheetData>'+ws.datos()+'</sheetData>'
+    +'<mergeCells count="'+ws.merges.length+'">'+ws.merges.map(function(m){ return '<mergeCell ref="'+m+'"/>'; }).join("")+'</mergeCells>'
+    +cf+'<pageMargins left="0.75" right="0.75" top="1" bottom="1" header="0.5" footer="0.5"/><pageSetup orientation="landscape" fitToHeight="0"/>'
+    +'<rowBreaks count="'+breaks.length+'" manualBreakCount="'+breaks.length+'">'+breaks.join("")+'</rowBreaks>'
+    +(hay?'<legacyDrawing r:id="rId2"/>':'')+'</worksheet>';
+  const sheet2=madInfControlXml(M, { hoy:opts.hoy||"" });
+  const partes={
+    "[Content_Types].xml":'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      +'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      +'<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>'
+      +'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      +'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+      +'<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+      +'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      +(hay?'<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>':'')
+      +'</Types>',
+    "_rels/.rels":'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    "xl/workbook.xml":'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook '+NS+'><workbookPr/><bookViews><workbookView activeTab="0"/></bookViews>'
+      +'<sheets><sheet name="'+_madInfEsc(hoja)+'" sheetId="1" r:id="rId1"/><sheet name="Control" sheetId="2" r:id="rId2"/></sheets>'
+      +'<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">\''+_madInfEsc(hoja)+'\'!$D$2:$AF$'+nota+'</definedName></definedNames>'
+      +'<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>',
+    "xl/_rels/workbook.xml.rels":'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      +'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+      +'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+      +'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    "xl/styles.xml":madInfStylesXml(),
+    "xl/worksheets/sheet1.xml":sheet1,
+    "xl/worksheets/sheet2.xml":sheet2
+  };
+  if(hay){
+    partes["xl/worksheets/_rels/sheet1.xml.rels"]='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      +'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/>'
+      +'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>';
+    partes["xl/comments1.xml"]='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>Informe</author></authors><commentList>'
+      +ws.notas.map(function(n){ return '<comment ref="'+L(n.c)+n.r+'" authorId="0"><text><r><t xml:space="preserve">'+_madInfEsc(n.txt)+'</t></r></text></comment>'; }).join("")+'</commentList></comments>';
+    const bloques=[]; for(let i=1; i<=Math.ceil((ws.notas.length+1)/1024); i++) bloques.push(i);
+    partes["xl/drawings/vmlDrawing1.vml"]='<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'
+      +'<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="'+bloques.join(",")+'"/></o:shapelayout>'
+      +'<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>'
+      +ws.notas.map(function(n, i){
+        return '<v:shape id="_x0000_s'+(1025+i)+'" type="#_x0000_t202" style="position:absolute;margin-left:80pt;margin-top:2pt;width:260pt;height:90pt;z-index:'+(i+1)+';visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">'
+          +'<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>'
+          +'<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>'+n.c+', 15, '+(n.r-1)+', 2, '+(n.c+4)+', 15, '+(n.r+4)+', 16</x:Anchor><x:AutoFill>False</x:AutoFill>'
+          +'<x:Row>'+(n.r-1)+'</x:Row><x:Column>'+(n.c-1)+'</x:Column></x:ClientData></v:shape>';
+      }).join("")+'</xml>';
+  }
+  return { partes:partes, hoja:hoja, nombre:"Informe Mortalidad Reproductores Maduracion - "+(esMes ? nombreMes : (M.desde+" a "+M.hasta))+".xlsx", notas:ws.notas.length };
+}
+/** La hoja Control (§6.3): metodología aplicada, cierre contra el último censo, ajustes, reorganizaciones señaladas y negativos. */
+function madInfControlXml(M, opts){
+  const ws=_madInfHoja(), d0=_madInfCorta(M.desde), dN=_madInfCorta(M.hasta);
+  let r=2;
+  ws.put(r, 2, 69, "Fuente y metodología del informe"); ws.alto[r]=[16.5,0]; r++;
+  const cerrados=Object.keys(M.cierreLote).filter(function(l){ return M.cierreLote[l]>=_madInfDia(M.desde,-1) && M.cierreLote[l]<=M.hasta; }).sort();
+  const vinetas=[
+    "Fuente: hojas de Maduración de la app (Alimentación, Tanques, Movimientos, Ingreso, Lotes y Fin de Ciclo)"+(opts.hoy?", leídas el "+opts.hoy:"")+". Periodo: "+d0+" al "+dN+". Una tabla por día con los 38 tanques (salas 1-5 = Módulo).",
+    "Balance actual del "+d0+" = censo del "+_madInfCorta(_madInfDia(M.desde,-1))+" (hoja Alimentación; 0 si ese día no hay censo). Después, Balance actual = Balance final del día anterior (fórmula).",
+    "Balance final = Balance actual + Siembra − Mortalidad + Reposición − Transf. salida + Transf. entrada − Descartados.",
+    "Siembra = hoja Ingreso. Mortalidad = muertos de la hoja Tanques. Descartados = muertos por descarte de selección (hoja Tanques).",
+    "Transf. salida / entrada = hoja Movimientos (todos los tipos, por tanque de origen y destino). Reposición: no se registra (vacía).",
+    "Lote del tanque = censo del día (Alimentación); si ese día no hay censo, el último conocido; si hay siembra, el de la siembra. Inicio de producción = primer desove del lote (hoja Lotes).",
+    "Cierre de tanque: cuando un tanque se vacía (descarte final o traslado total) y el censo ya no lo muestra en los "+MAD_INF_DIAS_CENSO+" días siguientes, el saldo que quedaba sin registrar se suma a la Mortalidad de ese día, para que el tanque cierre en 0. Esas celdas van en amarillo con comentario.",
+    "Partes repetidos: dos partes de la misma sala y día, a "+MAD_INF_MIN_REPETIDO+" minutos o menos y con cifras idénticas en todos sus tanques comunes; el segundo no se suma (celda en amarillo con comentario).",
+    "Reorganizaciones: no se ajustan. Si un día hubo traslados dentro de una sala y el balance se aleja del censo más de "+MAD_INF_UMBRAL_REORG+" animales sin que la sala pierda animales, se señala abajo para revisar la hoja Movimientos.",
+    "Rótulo de lote: "+(cerrados.length ? cerrados.map(function(l){ return l+" cerrado el "+_madInfCorta(M.cierreLote[l]); }).join(", ")+" (Fin de Ciclo); desde el día siguiente ya no aparecen en el rótulo de los tanques mixtos." : "ningún lote se cerró en el periodo (Fin de Ciclo)."),
+    "Los balances negativos se marcan en rojo; "+(M.neg.length ? "hay "+M.neg.length+" (ver abajo)." : "no queda ninguno.")
+  ];
+  vinetas.forEach(function(t){
+    ws.put(r, 2, 99, "• "+t);
+    for(let c=3; c<=13; c++) ws.put(r, c, 100, null);
+    ws.merge(r,2,r,13); ws.alto[r]=[27.95,1]; r++;
+  });
+  r++;
+  ws.put(r, 2, 70, "Cierre al "+dN+": balance arrastrado vs. último censo"); r++;
+  ["Sala","TQ","Lote "+dN,"Balance "+dN+" H","Balance "+dN+" M","Fecha último censo","Balance ese día H","Balance ese día M","Censo H","Censo M","Dif. H","Dif. M"]
+    .forEach(function(t,j){ ws.put(r, 2+j, 71, t); });
+  ws.alto[r]=[38.25,0]; r++;
+  M.resumen.forEach(function(v){
+    const u=v.ultCenso;
+    ws.put(r, 2, 72, v.s); ws.put(r, 3, 72, v.t); ws.put(r, 4, 72, v.lote || null);
+    if(u){
+      const dH=u.hf-u.cH, dM=u.mf-u.cM, s=(dH||dM) ? 76 : 75;
+      ws.put(r, 5, 73, v.hf); ws.put(r, 6, 73, v.mf); ws.put(r, 7, 74, _madInfSerial(u.fecha));
+      ws.put(r, 8, 73, u.hf); ws.put(r, 9, 73, u.mf); ws.put(r, 10, 73, u.cH); ws.put(r, 11, 73, u.cM);
+      ws.put(r, 12, s, dH); ws.put(r, 13, s, dM);
+    } else {
+      ws.put(r, 5, 73, v.hf); ws.put(r, 6, 73, v.mf); ws.put(r, 7, 72, "—");
+      for(let c=8; c<=13; c++) ws.put(r, c, 72, null);
+    }
+    r++;
+  });
+  ws.put(r, 2, 102, "Dif. = balance final arrastrado en la fecha del último censo − censo de ese día (en rojo si no cuadra). Pequeñas diferencias se deben a la hora del censo (antes o después de los traslados del día) y a mortalidad que el censo descuenta antes que la hoja Tanques.");
+  for(let c=3; c<=13; c++) ws.put(r, c, 100, null);
+  ws.merge(r,2,r,13); ws.alto[r]=[30,1]; r+=2;
+  ws.put(r, 2, 70, "Ajustes aplicados sobre los datos de las hojas"); r++;
+  const cabAj=function(){
+    ["Fecha","Sala","TQ","Lote"].forEach(function(t,j){ ws.put(r, 2+j, 71, t); });
+    ws.put(r, 6, 103, "Ajuste"); ws.put(r, 7, 103, null); ws.put(r, 8, 71, "Hembras"); ws.put(r, 9, 71, "Machos");
+    ws.merge(r,6,r,7); r++;
+  };
+  cabAj();
+  M.ajustes.forEach(function(a){
+    ws.put(r, 2, 74, _madInfSerial(a.fecha)); ws.put(r, 3, 72, a.s); ws.put(r, 4, 72, a.t); ws.put(r, 5, 72, a.lote || null);
+    ws.put(r, 6, 97, a.tipo); ws.put(r, 7, 97, null); ws.put(r, 8, 75, a.H); ws.put(r, 9, 75, a.M);
+    ws.merge(r,6,r,7); r++;
+  });
+  const tc=M.ajustes.filter(function(a){ return a.tipo==="Cierre de tanque"; });
+  ws.put(r, 2, 77, "Total cierres"); [3,4,5].forEach(function(c){ ws.put(r, c, 77, null); });
+  ws.put(r, 6, 101, "Sumado a Mortalidad"); ws.put(r, 7, 101, null);
+  ws.put(r, 8, 78, tc.reduce(function(s,a){ return s+a.H; },0)); ws.put(r, 9, 78, tc.reduce(function(s,a){ return s+a.M; },0));
+  ws.merge(r,6,r,7); r++;
+  ws.put(r, 2, 68, "Parte repetido excluido: valor negativo = animales que no se suman dos veces."); r+=2;
+  ws.put(r, 2, 70, "Posible reorganización sin registrar completa (NO se ajustó: revisar la hoja Movimientos)"); r++;
+  ["Fecha","Sala","TQ","Lote","Balance H","Balance M","Censo H","Censo M","Dif. H","Dif. M"].forEach(function(t,j){ ws.put(r, 2+j, 71, t); });
+  ws.alto[r]=[25.5,0]; r++;
+  if(M.reorg.length) M.reorg.forEach(function(x){
+    ws.put(r, 2, 74, _madInfSerial(x.fecha)); ws.put(r, 3, 72, x.s); ws.put(r, 4, 72, x.t); ws.put(r, 5, 72, x.lote || null);
+    ws.put(r, 6, 73, x.hf); ws.put(r, 7, 73, x.mf); ws.put(r, 8, 73, x.cH); ws.put(r, 9, 73, x.cM); ws.put(r, 10, 76, x.dH); ws.put(r, 11, 76, x.dM);
+    r++;
+  });
+  else { ws.put(r, 2, 72, "Ninguna"); for(let c=3; c<=11; c++) ws.put(r, c, 72, null); r++; }
+  ws.put(r, 2, 68, "Dif. = balance final del día − censo (del día o del siguiente, el más cercano). Valor positivo: el balance tiene más animales que el censo."); r+=2;
+  ws.put(r, 2, 70, "Días con balance negativo"); r++;
+  ["Fecha","Sala","TQ","Lote","Balance final H","Balance final M"].forEach(function(t,j){ ws.put(r, 2+j, 71, t); });
+  ws.alto[r]=[25.5,0]; r++;
+  if(M.neg.length) M.neg.forEach(function(x){
+    ws.put(r, 2, 74, _madInfSerial(x.fecha)); ws.put(r, 3, 72, x.s); ws.put(r, 4, 72, x.t); ws.put(r, 5, 72, x.lote || null);
+    ws.put(r, 6, 73, x.H); ws.put(r, 7, 73, x.M); r++;
+  });
+  else { ws.put(r, 2, 72, "Ninguno"); for(let c=3; c<=7; c++) ws.put(r, c, 72, null); r++; }
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    +'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="B2:M'+(r-1)+'"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+    +_madInfCols([[2,2,8],[3,3,6],[4,5,12],[6,6,14],[7,9,12],[10,11,9],[12,13,8]])
+    +'<sheetData>'+ws.datos()+'</sheetData>'
+    +'<mergeCells count="'+ws.merges.length+'">'+ws.merges.map(function(m){ return '<mergeCell ref="'+m+'"/>'; }).join("")+'</mergeCells>'
+    +'<pageMargins left="0.75" right="0.75" top="1" bottom="1" header="0.5" footer="0.5"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
+}
+/** El .xlsx en bytes: las partes, comprimidas en ZIP con el CFB que trae SheetJS. */
+function madInfXlsxBytes(partes, X){
+  const CFB=X && X.CFB;
+  if(!CFB || !CFB.utils || typeof CFB.write!=="function") return null;
+  const zip=CFB.utils.cfb_new({ root:"R" }), enc=new TextEncoder();
+  Object.keys(partes).forEach(function(p){ CFB.utils.cfb_add(zip, p, enc.encode(partes[p])); });
+  return CFB.write(zip, { fileType:"zip", type:"array", compression:true });
+}
+// La ficha: mes (por defecto, el último terminado) o rango; el botón lee las seis hojas y descarga el Excel.
+function madInfMesCambio(){
+  const mes=document.getElementById("ms-inf-mes"), de=document.getElementById("ms-inf-desde"), ha=document.getElementById("ms-inf-hasta");
+  if(!mes || !de || !ha || !/^\d{4}-\d{2}$/.test(mes.value)) return;
+  const p=mes.value.split("-");
+  de.value=mes.value+"-01";
+  ha.value=new Date(Date.UTC(+p[0], +p[1], 0)).toISOString().slice(0,10);
+}
+function madInfIniciar(){
+  const mes=document.getElementById("ms-inf-mes");
+  if(!mes) return;
+  mes.value=madInfMesDefecto(today()).desde.slice(0,7);
+  madInfMesCambio();
+}
+let _madInfOcupado=false;
+async function madInfDescargar(){
+  const de=document.getElementById("ms-inf-desde"), ha=document.getElementById("ms-inf-hasta");
+  const desde=de ? de.value : "", hasta=ha ? ha.value : "", hoy=today();
+  const err=madInfPeriodoError(desde, hasta, hoy);
+  if(err) return void toast(err, "warn", 5000);
+  const X=window.XLSX;
+  if(!X || !X.CFB){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.", "err", 7000); return; }
+  if(_madInfOcupado) return void toast("El informe ya se está preparando.", "warn", 3000);
+  _madInfOcupado=true;
+  try{
+    toast("📊 Leyendo las hojas de Maduración para el informe…", "ok", 4000);
+    const hojas=[MAD_LIBRO_SHEETS.tanques, MAD_ALIM_SHEET, MAD_LIBRO_SHEETS.movimientos, MAD_LIBRO_SHEETS.ingreso, MAD_DESOVE_SHEET, MAD_LIBRO_SHEETS.cierres];
+    await Promise.all(hojas.map(function(h){ return _reproEnsureSheet(h, null, true); }));
+    const malas=hojas.filter(function(h){ return !_madHojaLeida(h) || (_reproTrunc && _reproTrunc[h]); });
+    if(malas.length) return void toast("No se generó el informe: no se pudo leer completa la hoja «"+malas.join("», «")+"». Revisa la conexión y vuelve a intentarlo.", "err", 9000);
+    const M=madInfModelo({ tanques:_reproReadRows(hojas[0]), alimentacion:_reproReadRows(hojas[1]), movimientos:_reproReadRows(hojas[2]),
+      ingresos:_reproReadRows(hojas[3]), lotes:_reproReadRows(hojas[4]), cierres:_reproReadRows(hojas[5]) }, desde, hasta);
+    const x=madInfXlsxPartes(M, { hoy:hoy });
+    const bytes=madInfXlsxBytes(x.partes, X);
+    if(!bytes) return void toast("No se puede crear el Excel: la librería SheetJS de esta página no trae el compresor.", "err", 7000);
+    const url=URL.createObjectURL(new Blob([bytes], { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const a=document.createElement("a");
+    a.href=url; a.download=x.nombre;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+    const nC=M.ajustes.filter(function(j){ return j.tipo==="Cierre de tanque"; }).length;
+    toast("📥 «"+x.nombre+"»: "+M.dias.length+" día(s), "+nC+" cierre(s) de tanque, "+M.repetidos.length+" parte(s) repetido(s), "
+      +M.reorg.length+" aviso(s) de reorganización y "+M.neg.length+" balance(s) negativo(s). El detalle va en la hoja Control.", M.neg.length || M.reorg.length ? "warn" : "ok", 10000);
+  } finally { _madInfOcupado=false; }
 }
 
 // ── Maduración · Ingreso de un lote (Fase 1, 2026-09-08) ──────────────────────
