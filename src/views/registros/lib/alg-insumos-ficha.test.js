@@ -126,7 +126,7 @@ describe('Lab. Algas · 🧪 Insumos · la pestaña', () => {
   });
   it('abre con 5 días (sólo fundas de producción, masivos y toneladas), el PBR de la corrida y las dosis del Excel', () => {
     expect(qa('#ains-dias tr[data-ains-dia]')).toHaveLength(5);
-    expect(qa('tr[data-ains-dia="0"] [data-ains-dk]').map((x) => x.getAttribute('data-ains-dk'))).toEqual(['prod', 'tw', 'tt', 'tn']);
+    expect(qa('tr[data-ains-dia="0"] [data-ains-dk]').map((x) => x.getAttribute('data-ains-dk'))).toEqual(['prod', 'tw', 'tt', 'tn', 'pm', 'tnPm']);   // 10-12: + premasivos
     expect(q('#ains-pbrTn').value).toBe('');
     expect(q('#ains-pbrN').value).toBe('');
     expect(q('[data-ains-par="cep.vol1"]').value).toBe('0.75');
@@ -370,13 +370,37 @@ describe('Lab. Algas · 🧪 Insumos · reabrir, tablero y borrador', () => {
   });
 });
 
+/* 2026-12-10 (usuario) · PREMASIVOS en la ficha: sus dos columnas detrás de «Toneladas de masivos», su columna en Totales al lado
+   de Masivos, su tarjeta, y las dosis de masivos (sin bloque propio en ⚗️ Dosis). */
+describe('Lab. Algas · 🧪 Insumos · Premasivos', () => {
+  it('🔴 columnas en Días de entrega y en Totales, y la tarjeta', () => {
+    const th = [...document.querySelectorAll('#fp-insalgas table')[0].querySelectorAll('thead th')].map((x) => x.textContent);
+    expect(th.slice(th.indexOf('Toneladas de masivos'), th.indexOf('Toneladas de masivos') + 3)).toEqual(['Toneladas de masivos', 'Premasivos', 'Toneladas de premasivos']);
+    const thT = [...q('#ains-tot').closest('table').querySelectorAll('thead th')].map((x) => x.textContent);
+    expect(thT).toEqual(['Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    dia(0, 'prod', '70'); dia(0, 'tn', '10'); dia(0, 'pm', '2'); dia(0, 'tnPm', '4');
+    expect(txt('ains-t-' + k('Cloro') + '-Masivos')).toBe('700');
+    expect(txt('ains-t-' + k('Cloro') + '-Premasivos')).toBe('280');
+    expect(q('#ains-tarjetas').textContent).toContain('Premasivos');
+    expect(q('#ains-tarjetas').textContent).toContain('4 Tn');
+  });
+  it('🔴 las dosis: sin bloque «Premasivos» vacío; el de Masivos dice que vale para los dos', () => {
+    const titulos = [...document.querySelectorAll('#ains-dosis-box div[style*="font-weight:700"]')].map((x) => x.textContent);
+    expect(titulos).toContain('Masivos y premasivos');
+    expect(titulos).not.toContain('Premasivos');
+    teclea(q('[data-ains-par="mas.cloro"]'), '50');
+    dia(0, 'tnPm', '4');
+    expect(txt('ains-t-' + k('Cloro') + '-Premasivos')).toBe('200');
+  });
+});
+
 describe('Lab. Algas · 🧪 Insumos · Excel', () => {
   it('el de la corrida: Resumen y una hoja por bloque, con su número en el nombre', async () => {
     cabecera(); dias577();
     H.algInsExcelPantalla();
     expect(excels).toHaveLength(1);
     expect(excels[0].nombre).toBe('Insumos Algas - corrida 577.xlsx');
-    expect(excels[0].hojas.map(([n]) => n)).toEqual(['Resumen', 'Cepas', 'Fundas', 'Masivos', 'PBR']);
+    expect(excels[0].hojas.map(([n]) => n)).toEqual(['Resumen', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR']);
   });
   it('sin días no saca nada', () => {
     H.algInsExcelPantalla();

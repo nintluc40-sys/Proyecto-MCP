@@ -30,7 +30,7 @@ const ALG_INS_SHEET = "Insumos Algas";
 // bloque y «Total»).
 // Así la corrida se reabre entera desde la hoja (el GAS corta cada celda a 500 caracteres: no cabe en una).
 const ALG_INS_HEADERS = ["Corrida","Módulos","Técnico","Fecha","Tipo","Bloque","Concepto","Unidad","Valor","Real","ID"];
-const ALG_INS_BLOQUES = ["Cepas","Fundas","Masivos","PBR"];
+const ALG_INS_BLOQUES = ["Cepas","Fundas","Masivos","Premasivos","PBR"];
 const ALG_INS_PRODUCTOS = [
   { k:"nitrato", p:"Nitrato", u:"g" }, { k:"fosfato", p:"Fosfato", u:"g" }, { k:"metasilicato", p:"Metasilicato", u:"g" },
   { k:"edta", p:"EDTA", u:"g" }, { k:"cloruroFe", p:"Cloruro férrico", u:"g" },
@@ -42,7 +42,8 @@ const ALG_INS_PRODUCTOS = [
 ];
 // Lo que se teclea por día de entrega (las matrices y las fundas sin silicato salen solas).
 const ALG_INS_DIA = [
-  { k:"prod", c:"Fundas de producción" }, { k:"tw", c:"Masivos Tw" }, { k:"tt", c:"Masivos Tt" }, { k:"tn", c:"Toneladas de masivos" }
+  { k:"prod", c:"Fundas de producción" }, { k:"tw", c:"Masivos Tw" }, { k:"tt", c:"Masivos Tt" }, { k:"tn", c:"Toneladas de masivos" },
+  { k:"pm", c:"Premasivos" }, { k:"tnPm", c:"Toneladas de premasivos" }
 ];
 // Lo que se teclea una vez por corrida (en la hoja: Tipo «Dato», bloque PBR).
 const ALG_INS_DATOS = [
@@ -129,6 +130,10 @@ const ALG_INS_DOSIS_MOD = {
   "9, 10": { corrida:"608", d:{ "mas.cloro":40, "mas.vitc":3, "mas.trilon":15, "pbr.sodpol":9, "pbr.muriatico":12, "pbr.cloro":1800, "pbr.thio":248 } }
 };
 
+// Cambio del 10-12 (usuario): PREMASIVOS. Por día, al lado de los masivos, «Premasivos» y «Toneladas de premasivos». Decisiones
+//   del usuario: su fórmula es la de masivos con las MISMAS dosis por tonelada (las mismas casillas; el metasilicato sólo en la
+//   parte Tw del día) y van en su PROPIO bloque «Premasivos» (columna en Totales, filas «Resultado · Premasivos» en la hoja), así
+//   Masivos muestra sólo lo suyo; el Total suma los dos. Sin dosis propias: el bloque no tiene casillas en ⚗️ Dosis.
 // Nombres de ANTES en la hoja → los de ahora (10-12). Un producto con alias SUMA (el Total viejo traía las dos filas).
 const ALG_INS_ALIAS = { "Sulfato de hierro": "Cloruro férrico", "Sulfato de hierro en la solución madre": "Cloruro férrico en la solución madre" };
 function algInsSinAlias(txt){ const t = String(txt == null ? "" : txt).trim(); return Object.prototype.hasOwnProperty.call(ALG_INS_ALIAS, t) ? ALG_INS_ALIAS[t] : t; }
@@ -199,7 +204,7 @@ function algInsDiaCalc(d, model, ultimo){
   const fundas = prod + veces * matrices;
   const fundasTt = ultimo ? Math.min(fundas, P("fun.sinSilUlt")) : 0;
   const conSil = Math.max(0, fundas - fundasTt);
-  const tw = n0(d.tw), tt = n0(d.tt), tn = n0(d.tn);
+  const tw = n0(d.tw), tt = n0(d.tt), tn = n0(d.tn), pm = n0(d.pm), tnPm = n0(d.tnPm);
   const partTw = (tw + tt) > 0 ? tw / (tw + tt) : 1;
   const ex = P("fun.extra");
   const sol = [
@@ -208,7 +213,7 @@ function algInsDiaCalc(d, model, ultimo){
     fundas > 0 ? fundas * P("fun.ml3") + ex : 0,
     fundas > 0 ? fundas * P("fun.ml4") + ex : 0
   ];
-  return { prod: prod, veces: veces, matrices: matrices, fundas: fundas, fundasTt: fundasTt, tw: tw, tt: tt, tn: tn, partTw: partTw, sol: sol };
+  return { prod: prod, veces: veces, matrices: matrices, fundas: fundas, fundasTt: fundasTt, tw: tw, tt: tt, tn: tn, pm: pm, tnPm: tnPm, partTw: partTw, sol: sol };
 }
 /** Toda la corrida: los días, los frascos de Cepas, los cuatro bloques y el total por producto. */
 function algInsCalcular(model){
@@ -236,11 +241,15 @@ function algInsCalcular(model){
   blo.Fundas.cloro = P("fun.cloroDia") * dias.length;
   blo.Fundas.thio = P("fun.thioDia") * dias.length;
   blo.Fundas.aguaDest = sol[0] + sol[1] + sol[2] + sol[3];
-  // Masivos: dosis por tonelada del día; el metasilicato sólo en la parte Tw.
-  let tnMas = 0, fundas = 0, prod = 0;
+  // Masivos y premasivos: dosis por tonelada del día (las mismas para los dos); el metasilicato sólo en la parte Tw.
+  let tnMas = 0, tnPm = 0, fundas = 0, prod = 0;
   dias.forEach(function(d){
-    tnMas += d.tn; fundas += d.fundas; prod += d.prod;
-    ALG_INS_MAS_TN.forEach(function(k){ blo.Masivos[k] += P("mas." + k) * d.tn * (k === "metasilicato" ? d.partTw : 1); });
+    tnMas += d.tn; tnPm += d.tnPm; fundas += d.fundas; prod += d.prod;
+    ALG_INS_MAS_TN.forEach(function(k){
+      const f = P("mas." + k) * (k === "metasilicato" ? d.partTw : 1);
+      blo.Masivos[k] += f * d.tn;
+      blo.Premasivos[k] += f * d.tnPm;
+    });
   });
   // PBR: todas las dosis de masivos × sus toneladas (fila «PBR Cilindros»), el cuadro de la corrida y Proline por fotobiorreactor.
   const tnP = algInsDato(m, "pbrTn"), nP = algInsDato(m, "pbrN");
@@ -252,9 +261,9 @@ function algInsCalcular(model){
   blo.PBR.prolineA = P("pbr.prolineA") * nP;
   blo.PBR.prolineB = P("pbr.prolineB") * nP;
   const total = {};
-  ALG_INS_PRODUCTOS.forEach(function(p){ total[p.k] = blo.Cepas[p.k] + blo.Fundas[p.k] + blo.Masivos[p.k] + blo.PBR[p.k]; });
+  ALG_INS_PRODUCTOS.forEach(function(p){ total[p.k] = blo.Cepas[p.k] + blo.Fundas[p.k] + blo.Masivos[p.k] + blo.Premasivos[p.k] + blo.PBR[p.k]; });
   return { dias: dias, cepas: { n2: n2, n1: n1, n150: n150, tubos: tubos, litros: litros, solMadre: solMadre }, sol: sol,
-    prod: prod, fundas: fundas, tnMasivos: tnMas, pbrTn: tnP, pbrN: nP, bloques: blo, total: total };
+    prod: prod, fundas: fundas, tnMasivos: tnMas, tnPremasivos: tnPm, pbrTn: tnP, pbrN: nP, bloques: blo, total: total };
 }
 /** Las filas de la hoja: los días tecleados, los datos de la corrida, las dosis y lo calculado (por bloque, y el Total).
  *  La columna «Real» va vacía (se quitó el 07-12; sigue en la hoja para no cambiar el GAS). */
@@ -302,6 +311,8 @@ function algInsValidar(model){
     const x = algInsDiaCalc(d, m, false);
     if((x.tw > 0 || x.tt > 0) && !(x.tn > 0)) avisos.push(n + ": tiene masivos pero no toneladas; sus químicos de masivos salen en 0.");
     if(x.tn > 0 && x.tw === 0 && x.tt === 0) avisos.push(n + ": tiene toneladas pero no dice cuántos masivos son Tw o Tt; el metasilicato se calcula sobre todas.");
+    if(x.pm > 0 && !(x.tnPm > 0)) avisos.push(n + ": tiene premasivos pero no toneladas de premasivos; sus químicos salen en 0.");
+    if(x.tnPm > 0 && !(x.pm > 0)) avisos.push(n + ": tiene toneladas de premasivos pero no cuántos premasivos son.");
   });
   ALG_INS_DATOS.forEach(function(f){
     const v = algInsNum(m[f.k]);
@@ -392,7 +403,7 @@ function algInsEnRango(c, desde, hasta){
   if(String(hasta || "").trim() !== "" && cmp(c, String(hasta).trim()) > 0) return false;
   return true;
 }
-const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Producto","Unidad","Cepas","Fundas","Masivos","PBR","Total"];
+const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Producto","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
 /** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado. */
 function algInsExcelVarias(resumen, desde, hasta){
   const out = [];
@@ -401,7 +412,7 @@ function algInsExcelVarias(resumen, desde, hasta){
       const t = r.total[p.k];
       if(!(t > 0)) return;
       const b = function(x){ const v = r.bloques[x][p.k]; return v === undefined ? "" : v; };
-      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("PBR"), t]);
+      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("Premasivos"), b("PBR"), t]);
     });
   });
   return out;
@@ -414,12 +425,12 @@ function algInsExcelCorrida(model){
   const dosis = function(b){ return [[], ["Dosis", "Valor", "Unidad"]].concat(ALG_INS_PARAMS.filter(function(p){ return p.b === b; }).map(function(p){ return [p.c, algInsParam(m, p.k), p.u]; })); };
   const usados = function(b){ return ALG_INS_PRODUCTOS.filter(function(p){ return R.bloques[b][p.k] > 0; }).map(function(p){ return [p.p, p.u, r3(R.bloques[b][p.k])]; }); };
   const resumen = [["Corrida", algInsTxt(m.corrida, 20)], ["Módulos", algInsModulosTxt(m.modulos)], ["Técnico", algInsTxt(m.tecnico, 60)], ["Fecha", algInsFechaDmy(m.fecha)],
-    ["Fundas de producción", R.prod], ["Toneladas de masivos", r3(R.tnMasivos)], ["Toneladas de PBR", R.pbrTn], ["Fotobiorreactores", R.pbrN], [],
-    ["Producto", "Unidad", "Cepas", "Fundas", "Masivos", "PBR", "Total"]];
+    ["Fundas de producción", R.prod], ["Toneladas de masivos", r3(R.tnMasivos)], ["Toneladas de premasivos", r3(R.tnPremasivos)], ["Toneladas de PBR", R.pbrTn], ["Fotobiorreactores", R.pbrN], [],
+    ["Producto", "Unidad", "Cepas", "Fundas", "Masivos", "Premasivos", "PBR", "Total"]];
   ALG_INS_PRODUCTOS.forEach(function(p){
     const t = R.total[p.k];
     if(!(t > 0)) return;
-    resumen.push([p.p, p.u, r3(R.bloques.Cepas[p.k]), r3(R.bloques.Fundas[p.k]), r3(R.bloques.Masivos[p.k]), r3(R.bloques.PBR[p.k]), r3(t)]);
+    resumen.push([p.p, p.u, r3(R.bloques.Cepas[p.k]), r3(R.bloques.Fundas[p.k]), r3(R.bloques.Masivos[p.k]), r3(R.bloques.Premasivos[p.k]), r3(R.bloques.PBR[p.k]), r3(t)]);
   });
   const C = R.cepas;
   const cepas = [["Frascos", "Cantidad", "Llenado (L)", "Litros"],
@@ -438,9 +449,13 @@ function algInsExcelCorrida(model){
     .concat(R.dias.map(function(d, i){ return ["Día " + (i + 1), d.tw, d.tt, d.tn, Math.round(d.partTw * 1000) / 10].concat(ALG_INS_MAS_TN.map(function(k){ return r3(algInsParam(m, "mas." + k) * d.tn * (k === "metasilicato" ? d.partTw : 1)); })); }))
     .concat([["Totales", "", "", r3(R.tnMasivos), ""].concat(ALG_INS_MAS_TN.map(function(k){ return r3(R.bloques.Masivos[k]); })), [], ["Producto", "Unidad", "Uso por corrida"]])
     .concat(usados("Masivos")).concat(dosis("Masivos"));
+  const premasivos = [["Día", "Premasivos", "Toneladas", "Parte Tw (%)"].concat(nomMas)]
+    .concat(R.dias.map(function(d, i){ return ["Día " + (i + 1), d.pm, d.tnPm, Math.round(d.partTw * 1000) / 10].concat(ALG_INS_MAS_TN.map(function(k){ return r3(algInsParam(m, "mas." + k) * d.tnPm * (k === "metasilicato" ? d.partTw : 1)); })); }))
+    .concat([["Totales", "", r3(R.tnPremasivos), ""].concat(ALG_INS_MAS_TN.map(function(k){ return r3(R.bloques.Premasivos[k]); })), [], ["Producto", "Unidad", "Uso por corrida"]])
+    .concat(usados("Premasivos")).concat([[], ["Dosis: las mismas por tonelada que Masivos (ver su hoja)."]]);
   const pbr = [["Toneladas de PBR", R.pbrTn, "Tn"], ["Fotobiorreactores", R.pbrN, ""], [], ["Producto", "Unidad", "Uso por corrida"]]
     .concat(usados("PBR")).concat(dosis("PBR"));
-  return { Resumen: resumen, Cepas: cepas, Fundas: fundas, Masivos: masivos, PBR: pbr };
+  return { Resumen: resumen, Cepas: cepas, Fundas: fundas, Masivos: masivos, Premasivos: premasivos, PBR: pbr };
 }
 // ── fin del modelo de Insumos de Algas ──
 export {
