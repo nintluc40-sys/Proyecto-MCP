@@ -6222,10 +6222,12 @@ function downloadPDF(fid, dataOverride){
 //  · Metasilicato sólo sobre la parte Tw (la Tetraselmis no lleva silicato): fundas de Tt fuera, masivos en proporción.
 //  · Matrices = fundas de producción ÷ 7 redondeado HACIA ARRIBA, sumadas «veces de matrices» cada día.
 //  · Cianocobalamina = Vitamina B12; thiosulfato en gramos.
-// Cambio del 10-12 (usuario): «el Sulfato de hierro es realmente Cloruro férrico». Es UN producto: la solución 3 de Fundas
-//   lleva Cloruro férrico (su dosis, la que tenía el sulfato) y se suma con el de Cepas. Las corridas guardadas antes en la
-//   hoja dicen «Sulfato de hierro»: se LEEN como Cloruro férrico (ALG_INS_ALIAS) al reabrirlas y en el Excel de varias; la
-//   hoja no se toca (decisión del usuario).
+// Cambio del 10-12 (usuario): «el Sulfato de hierro es realmente Cloruro férrico»: la solución 3 de Fundas lleva Cloruro férrico
+//   con la dosis que tenía el sulfato. Y, el mismo día (segundo pedido, que manda sobre el primero), «se separe para fundas y
+//   cepas, debido a que son distintos en presentación»: son DOS productos, «Cloruro férrico (G.A.)» el de Cepas y «Cloruro
+//   férrico (G.T.)» el de Fundas, con sus dosis de siempre (3 g y 20 g por solución madre; decisión del usuario). Lo guardado
+//   antes —«Sulfato de hierro» o el «Cloruro férrico» sin apellido— se LEE según su bloque (ALG_INS_ALIAS): Cepas → G.A.,
+//   Fundas → G.T.; el Total viejo de esas filas no se puede partir y se rehace desde los bloques. La hoja no se toca.
 // Cambios del 07-12 (usuario, desde «CONSUMO DE ALGAS (2).xlsx», 42 corridas 571–612), que mandan sobre lo de arriba:
 //  · PBR: UNA casilla «Toneladas de PBR» por corrida y TODAS las dosis de masivos × esas toneladas, como la fila «PBR Cilindros»
 //    del Excel desde ~583 (fuera las «3 Tn que se desinfectan»). Proline A y B: 2 L × la casilla «N° de fotobiorreactores».
@@ -6242,7 +6244,7 @@ const ALG_INS_HEADERS = ["Corrida","Módulos","Técnico","Fecha","Tipo","Bloque"
 const ALG_INS_BLOQUES = ["Cepas","Fundas","Masivos","Premasivos","PBR"];
 const ALG_INS_PRODUCTOS = [
   { k:"nitrato", p:"Nitrato", u:"g" }, { k:"fosfato", p:"Fosfato", u:"g" }, { k:"metasilicato", p:"Metasilicato", u:"g" },
-  { k:"edta", p:"EDTA", u:"g" }, { k:"cloruroFe", p:"Cloruro férrico", u:"g" },
+  { k:"edta", p:"EDTA", u:"g" }, { k:"cloruroFeGA", p:"Cloruro férrico (G.A.)", u:"g" }, { k:"cloruroFeGT", p:"Cloruro férrico (G.T.)", u:"g" },
   { k:"metales", p:"Metales", u:"g" }, { k:"biotina", p:"Biotina", u:"g" }, { k:"b12", p:"Vitamina B12", u:"g" },
   { k:"tiamina", p:"Tiamina", u:"g" }, { k:"cloro", p:"Cloro", u:"mL" }, { k:"thio", p:"Thiosulfato", u:"g" },
   { k:"vitc", p:"Vitamina C", u:"g" }, { k:"trilon", p:"Trilon B", u:"g" }, { k:"aguaDest", p:"Agua destilada", u:"mL" },
@@ -6271,8 +6273,8 @@ const ALG_INS_TECNICOS = [
 ];
 function algInsTecnicoValido(v){ return ALG_INS_TECNICOS.indexOf(algInsTxt(v, 60)) !== -1; }
 // Los nutrientes de cada solución (Cepas lleva una sola solución madre; Fundas, cuatro).
-const ALG_INS_CEPAS = ["nitrato","fosfato","metasilicato","edta","cloruroFe","metales","biotina","b12","tiamina"];
-const ALG_INS_SOLES = [["nitrato","fosfato"],["metasilicato"],["cloruroFe","metales"],["biotina","b12","tiamina"]];
+const ALG_INS_CEPAS = ["nitrato","fosfato","metasilicato","edta","cloruroFeGA","metales","biotina","b12","tiamina"];
+const ALG_INS_SOLES = [["nitrato","fosfato"],["metasilicato"],["cloruroFeGT","metales"],["biotina","b12","tiamina"]];
 const ALG_INS_MAS_TN = ["cloro","thio","vitc","trilon","nitrato","fosfato","metasilicato"];
 // Las dosis, con los valores del Excel (d). b = bloque de la hoja; c = concepto, ÚNICO dentro de su bloque (es la llave al reabrir).
 const ALG_INS_PARAMS = [
@@ -6289,7 +6291,7 @@ const ALG_INS_PARAMS = [
   { k:"cep.g.fosfato", b:"Cepas", c:"Fosfato en la solución madre", u:"g", d:2 },
   { k:"cep.g.metasilicato", b:"Cepas", c:"Metasilicato en la solución madre", u:"g", d:12 },
   { k:"cep.g.edta", b:"Cepas", c:"EDTA en la solución madre", u:"g", d:3 },
-  { k:"cep.g.cloruroFe", b:"Cepas", c:"Cloruro férrico en la solución madre", u:"g", d:3 },
+  { k:"cep.g.cloruroFeGA", b:"Cepas", c:"Cloruro férrico (G.A.) en la solución madre", u:"g", d:3 },
   { k:"cep.g.metales", b:"Cepas", c:"Metales en la solución madre", u:"g", d:0.4 },
   { k:"cep.g.biotina", b:"Cepas", c:"Biotina en la solución madre", u:"g", d:0.04 },
   { k:"cep.g.b12", b:"Cepas", c:"Vitamina B12 en la solución madre", u:"g", d:0.04 },
@@ -6307,7 +6309,7 @@ const ALG_INS_PARAMS = [
   { k:"fun.g.nitrato", b:"Fundas", c:"Nitrato en la solución madre", u:"g", d:440 },
   { k:"fun.g.fosfato", b:"Fundas", c:"Fosfato en la solución madre", u:"g", d:15 },
   { k:"fun.g.metasilicato", b:"Fundas", c:"Metasilicato en la solución madre", u:"g", d:120 },
-  { k:"fun.g.cloruroFe", b:"Fundas", c:"Cloruro férrico en la solución madre", u:"g", d:20 },
+  { k:"fun.g.cloruroFeGT", b:"Fundas", c:"Cloruro férrico (G.T.) en la solución madre", u:"g", d:20 },
   { k:"fun.g.metales", b:"Fundas", c:"Metales en la solución madre", u:"g", d:2 },
   { k:"fun.g.biotina", b:"Fundas", c:"Biotina en la solución madre", u:"g", d:0.1 },
   { k:"fun.g.b12", b:"Fundas", c:"Vitamina B12 en la solución madre", u:"g", d:0.1 },
@@ -6343,11 +6345,17 @@ const ALG_INS_DOSIS_MOD = {
 //   del usuario: su fórmula es la de masivos con las MISMAS dosis por tonelada (las mismas casillas; el metasilicato sólo en la
 //   parte Tw del día) y van en su PROPIO bloque «Premasivos» (columna en Totales, filas «Resultado · Premasivos» en la hoja), así
 //   Masivos muestra sólo lo suyo; el Total suma los dos. Sin dosis propias: el bloque no tiene casillas en ⚗️ Dosis.
-// Nombres de ANTES en la hoja → los de ahora (10-12). Un producto con alias SUMA (el Total viejo traía las dos filas).
-const ALG_INS_ALIAS = { "Sulfato de hierro": "Cloruro férrico", "Sulfato de hierro en la solución madre": "Cloruro férrico en la solución madre" };
+// Nombres de ANTES en la hoja → los de ahora, SEGÚN EL BLOQUE de la fila (10-12): en Cepas el cloruro es el G.A.; en Fundas,
+// el G.T. (y el sulfato, que era el de Fundas). En el Total no hay a cuál: esas filas se saltan y el total se rehace.
+const ALG_INS_ALIAS = {
+  "Sulfato de hierro": { Fundas: "Cloruro férrico (G.T.)" },
+  "Cloruro férrico": { Cepas: "Cloruro férrico (G.A.)", Fundas: "Cloruro férrico (G.T.)" },
+  "Sulfato de hierro en la solución madre": { Fundas: "Cloruro férrico (G.T.) en la solución madre" },
+  "Cloruro férrico en la solución madre": { Cepas: "Cloruro férrico (G.A.) en la solución madre", Fundas: "Cloruro férrico (G.T.) en la solución madre" }
+};
 // Y las CLAVES de dosis de antes (lo guardado en el equipo: el borrador y las dosis por módulos). Auditoría del 10-12: sin esto,
 // la dosis del sulfato puesta a mano se perdía en silencio y el Cloruro férrico de Fundas tomaba la de siempre.
-const ALG_INS_ALIAS_PARAM = { "fun.g.sulfatoFe": "fun.g.cloruroFe" };
+const ALG_INS_ALIAS_PARAM = { "fun.g.sulfatoFe": "fun.g.cloruroFeGT", "fun.g.cloruroFe": "fun.g.cloruroFeGT", "cep.g.cloruroFe": "cep.g.cloruroFeGA" };
 /** Unas dosis guardadas con claves de antes, con las de ahora (sin pisar una que ya traiga la clave nueva). Devuelve otro objeto. */
 function algInsParamsMigrar(params){
   const o = {};
@@ -6358,7 +6366,13 @@ function algInsParamsMigrar(params){
   });
   return o;
 }
-function algInsSinAlias(txt){ const t = String(txt == null ? "" : txt).trim(); return Object.prototype.hasOwnProperty.call(ALG_INS_ALIAS, t) ? ALG_INS_ALIAS[t] : t; }
+/** El nombre de ahora de un concepto de la hoja en ese bloque; null si es de antes y en ese bloque no tiene a cuál (el Total). */
+function algInsSinAlias(txt, bloque){
+  const t = String(txt == null ? "" : txt).trim();
+  if(!Object.prototype.hasOwnProperty.call(ALG_INS_ALIAS, t)) return t;
+  const a = ALG_INS_ALIAS[t], b = String(bloque == null ? "" : bloque).trim();
+  return Object.prototype.hasOwnProperty.call(a, b) ? a[b] : null;
+}
 /** Un número tecleado: null si está vacío, NaN si no es un número ≥ 0 («1,5» y «1.5» valen). */
 function algInsNum(v){
   if(v === null || v === undefined) return null;
@@ -6562,7 +6576,7 @@ function algInsDesdeHoja(filas, corrida){
   m.dias = [];
   const vtxt = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? "" : String(x); };
   mias.forEach(function(r){
-    const tipo = String(r.Tipo == null ? "" : r.Tipo).trim(), b = String(r.Bloque == null ? "" : r.Bloque).trim(), con = algInsSinAlias(r.Concepto);
+    const tipo = String(r.Tipo == null ? "" : r.Tipo).trim(), b = String(r.Bloque == null ? "" : r.Bloque).trim(), con = algInsSinAlias(r.Concepto, b);
     if(tipo === "Día"){
       const n = parseInt(b.replace(/^D[ií]a\s*/, ""), 10);
       const f = ALG_INS_DIA.filter(function(x){ return x.c === con; })[0];
@@ -6589,7 +6603,7 @@ function algInsDosisPrevias(filas, modulosTxt, excepto){
 }
 /** Las corridas guardadas en la hoja con lo calculado por bloque y el total, de la más alta a la más baja. */
 function algInsResumenHoja(filas){
-  const por = {}, orden = [], extra = {};
+  const por = {}, orden = [], rehacer = {};
   (filas || []).forEach(function(r){
     if(!r) return;
     const c = String(r.Corrida == null ? "" : r.Corrida).trim();
@@ -6599,19 +6613,23 @@ function algInsResumenHoja(filas){
       ALG_INS_BLOQUES.forEach(function(b){ por[c].bloques[b] = {}; });
       orden.push(c);
     }
-    const con = String(r.Concepto == null ? "" : r.Concepto).trim(), alias = algInsSinAlias(con) !== con;
-    const p = ALG_INS_PRODUCTOS.filter(function(x){ return x.p === algInsSinAlias(con); })[0];
+    const b = String(r.Bloque == null ? "" : r.Bloque).trim(), con = String(r.Concepto == null ? "" : r.Concepto).trim();
+    const nom = algInsSinAlias(con, b);
+    // Una fila de antes sin a cuál (el Total viejo del cloruro o del sulfato): ese total se rehace desde los bloques.
+    if(nom === null){ rehacer[c] = true; return; }
+    const p = ALG_INS_PRODUCTOS.filter(function(x){ return x.p === nom; })[0];
     if(!p) return;
-    const b = String(r.Bloque == null ? "" : r.Bloque).trim(), v = algInsNum(r.Valor);
+    const v = algInsNum(r.Valor);
     if(v === null || !isFinite(v)) return;
-    // Con alias, aparte: se SUMA al final a lo del mismo producto (el Total viejo trae «Cloruro férrico» y «Sulfato de hierro»).
-    if(alias){ const ka = c + "|" + b + "|" + p.k; extra[ka] = (extra[ka] || 0) + v; return; }
     if(b === "Total") por[c].total[p.k] = v;
     else if(por[c].bloques[b]) por[c].bloques[b][p.k] = v;
   });
-  Object.keys(extra).forEach(function(ka){
-    const x = ka.split("|"), o = x[1] === "Total" ? por[x[0]].total : por[x[0]].bloques[x[1]];
-    if(o) o[x[2]] = algInsR3((o[x[2]] || 0) + extra[ka]);
+  // Cada uno sólo se gasta en su bloque: su total es el de ese bloque (sin él, no hay total).
+  Object.keys(rehacer).forEach(function(c){
+    [["Cepas", "cloruroFeGA"], ["Fundas", "cloruroFeGT"]].forEach(function(x){
+      const v = por[c].bloques[x[0]][x[1]];
+      if(v !== undefined) por[c].total[x[1]] = v;
+    });
   });
   return orden.map(function(c){ return por[c]; }).sort(function(a, b){
     const na = Number(a.corrida), nb = Number(b.corrida);

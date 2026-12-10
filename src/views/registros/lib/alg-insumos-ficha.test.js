@@ -459,18 +459,18 @@ describe('Lab. Algas · 🧪 Insumos · las dosis que se recuerdan (auditoría 0
 /* Auditoría del 10-12 · lo guardado en el equipo ANTES del Cloruro férrico trae la dosis con la clave del sulfato
    («fun.g.sulfatoFe»): el borrador y las dosis recordadas por módulos la pasan a la del Cloruro férrico de Fundas. */
 describe('Lab. Algas · 🧪 Insumos · dosis guardadas con la clave del sulfato (auditoría 10-12)', () => {
-  const conSulfato = (v) => { const p = { ...algInsParamsDef(), 'fun.g.sulfatoFe': v }; delete p['fun.g.cloruroFe']; return p; };
-  it('🔴 un borrador de antes: su dosis del sulfato pasa al Cloruro férrico de Fundas', async () => {
+  const conSulfato = (v) => { const p = { ...algInsParamsDef(), 'fun.g.sulfatoFe': v }; delete p['fun.g.cloruroFeGT']; return p; };
+  it('🔴 un borrador de antes: su dosis del sulfato pasa al Cloruro férrico (G.T.) de Fundas', async () => {
     localStorage.setItem('larv4_alg_ins_borr', JSON.stringify({ m: { corrida: '616', modulos: ['3'], tecnico: '', fecha: '2026-12-09',
       dias: [{ prod: '70' }], params: conSulfato('25') }, cargadaDe: '', origen: 'nuevo', sucio: true, dosisAuto: false, dosisDe: 'cambiadas a mano' }));
     H.olvidar(); await montar(); await espera();
-    expect(q('[data-ains-par="fun.g.cloruroFe"]').value).toBe('25');
+    expect(q('[data-ains-par="fun.g.cloruroFeGT"]').value).toBe('25');
   });
   it('🔴 las dosis recordadas por módulos de antes: igual', async () => {
     localStorage.setItem('larv4_alg_ins_dosis', JSON.stringify({ '3': { corrida: '611', params: conSulfato('27') } }));
     teclea(q('#ains-corrida'), '612');
     mod('3'); await espera();
-    expect(q('[data-ains-par="fun.g.cloruroFe"]').value).toBe('27');
+    expect(q('[data-ains-par="fun.g.cloruroFeGT"]').value).toBe('27');
   });
 });
 
