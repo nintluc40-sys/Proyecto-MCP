@@ -10,7 +10,7 @@ import { MAD_ALIM_HEADERS } from './ficha-maduracion-alimentacion.schema.js';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['renderMadAlimentacion', 'madAlimLeer', 'madAlimTomaCambio', 'madAlimTomaOrdenar', 'madAlimTanqueCambio', 'madAlimTomaAgregar', 'madAlimTomaQuitar',
-  'madAlimEstandar', 'madAlimCopiarATodas', 'madAlimGuardar', 'madAlimRevisar', 'madAlimPdf', 'madAlimVaciar', 'MAD_ALIM_CFG_KEY',
+  'madAlimEstandar', 'madAlimCopiarATodas', 'madAlimGuardar', 'madAlimRevisar', 'madAlimPdf', 'madAlimExcelResumen', 'madAlimVaciar', 'MAD_ALIM_CFG_KEY',
   'madHistLeer', 'madHistEditar', 'MAD_HIST_KEY', 'MAD_MOD',   // 2026-10-04 · 📜 Historial: corregir un envío
   '_gasVersionLocal'];   // 2026-09-16 · el portón compara el SELLO: el fixture usa el de esta app
 const H = {};
@@ -282,6 +282,55 @@ describe('Alimentación · la ficha', () => {
     H.madAlimPdf('todo');
     expect(impreso).not.toContain('PDF del resumen general');
     H.madAlimVaciar();
+  });
+});
+
+/* 2026-12-10 (usuario) · «a lado del PDF del resumen general … descargar en excel dicha tabla». La MISMA tabla que se ve:
+   se compara celda a celda con la de pantalla (allí «—» es una sala sin ese alimento; en el Excel, vacía). */
+describe('Alimentación · 📊 Excel del resumen general', () => {
+  const excels = [];
+  beforeEach(() => {
+    excels.length = 0;
+    window.XLSX = {
+      utils: { aoa_to_sheet: (aoa) => ({ aoa }), book_new: () => ({ hojas: [] }), book_append_sheet: (wb, ws, n) => wb.hojas.push([n, ws]) },
+      writeFile: (wb, nombre) => excels.push({ nombre, hojas: wb.hojas }),
+    };
+  });
+  it('🔴 el botón va al lado del PDF del resumen general, dentro de su bloque', async () => {
+    await H.madAlimLeer();
+    const pdf = q('#ma-general button[data-a="resumen"]');
+    const xl = q('#ma-general button[onclick="madAlimExcelResumen()"]');
+    expect(xl).not.toBeNull();
+    expect(xl.previousElementSibling).toBe(pdf);
+    expect(xl.closest('.ms-card')).toBe(pdf.closest('.ms-card'));
+    H.madAlimVaciar();
+  });
+  it('🔴 la MISMA tabla que en pantalla, con la biomasa debajo', async () => {
+    await H.madAlimLeer();
+    H.madAlimExcelResumen();
+    expect(excels).toHaveLength(1);
+    const fecha = q('#ma-fecha').value;
+    expect(excels[0].nombre).toBe('Alimentacion_Resumen_general_' + fecha + '.xlsx');
+    expect(excels[0].hojas[0][0]).toBe('Resumen general');
+    const aoa = excels[0].hojas[0][1].aoa;
+    expect(aoa[0][0]).toBe('Maduración · Alimentación · Resumen general · ' + fecha);
+    const tabla = q('#ma-general table');
+    expect(aoa[2]).toEqual(['Alimento', 'Sala 1 (kg/día)', 'Sala 2 (kg/día)', 'Total kg/día', 'kg/mes']);
+    expect(aoa[2]).toHaveLength(tabla.querySelectorAll('thead th').length);
+    const filas = [...tabla.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+    expect(filas.length).toBeGreaterThan(2);
+    filas.forEach((f, i) => {
+      expect(aoa[3 + i].map((v) => (v === '' ? '—' : String(v))), 'fila ' + f[0]).toEqual(f);
+    });
+    const bio = aoa.find((r) => r[0] === 'Biomasa (kg)');
+    expect(q('#ma-general').textContent).toContain('Biomasa ' + bio[1] + ' kg');
+    expect(bio[1]).toBeGreaterThan(0);
+    H.madAlimVaciar();
+  });
+  it('sin leer no sale nada', () => {
+    H.madAlimExcelResumen();
+    expect(excels).toHaveLength(0);
+    expect(avisos.some((a) => a.msg.includes('Leer saldo y pesos'))).toBe(true);
   });
 });
 

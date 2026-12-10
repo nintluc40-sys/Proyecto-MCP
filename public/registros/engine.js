@@ -17738,7 +17738,8 @@ function _madAlimGeneralHTML(salas, pob, conBoton){
     + '</tbody></table></div>'
     + '<div style="font-size:12px;margin-top:6px">Biomasa <b>'+G.totales.biomasa+' kg</b> · ♀ '+G.totales.hembras+' · ♂ '+G.totales.machos
     + (pob ? '<br>Población en producción: ♀ '+pob.produccion.hembras+' · ♂ '+pob.produccion.machos+' · en cuarentena: ♀ '+pob.cuarentena.hembras+' · ♂ '+pob.cuarentena.machos : '')+'</div>'
-    + (conBoton ? '<button class="btn" type="button" data-a="resumen" onclick="madAlimPdf(this.dataset.a)" style="font-size:11px;margin-top:6px">🖨 PDF del resumen general</button>' : '')
+    + (conBoton ? '<button class="btn" type="button" data-a="resumen" onclick="madAlimPdf(this.dataset.a)" style="font-size:11px;margin-top:6px">🖨 PDF del resumen general</button>'
+      + ' <button class="btn" type="button" onclick="madAlimExcelResumen()" title="La misma tabla del resumen general, en Excel" style="font-size:11px;margin-top:6px">📊 Excel del resumen general</button>' : '')
     + '</div>';
 }
 function _madAlimSalaHTML(sala, tomas, tanques, pendiente){
@@ -18056,6 +18057,36 @@ function madAlimPdf(alcance){
   if(!w){ toast("El navegador bloqueó la ventana emergente. Permite pop-ups para este sitio.","warn",6000); return; }
   w.document.write(page);
   w.document.close();
+}
+/* 2026-12-10 (usuario) · «a lado del PDF del resumen general … descargar en excel dicha tabla (similar a pdf del resumen
+   general)». La MISMA tabla que _madAlimGeneralHTML —alimentos × salas en kg/día, Total kg/día y kg/mes, y la fila Total—
+   y debajo la biomasa y la población, como el PDF. Una sala sin ese alimento va vacía (en pantalla, «—»). Pura. */
+function madAlimResumenAoa(salas, pob, fecha){
+  const G=madAlimResumenGeneral(salas);
+  const aoa=[["Maduración · Alimentación · Resumen general · "+fecha], [],
+    ["Alimento"].concat(salas.map(function(C){ return C.sala+" (kg/día)"; })).concat(["Total kg/día", "kg/mes"])];
+  G.productos.forEach(function(p){
+    aoa.push([p.producto].concat(salas.map(function(C){ const x=C.productos.filter(function(q){ return q.producto===p.producto; })[0]; return (x && x.kgDia) ? x.kgDia : ""; }))
+      .concat([p.kgDia, p.kgMes]));
+  });
+  aoa.push(["Total"].concat(salas.map(function(C){ return C.totales.kgDia; })).concat([G.totales.kgDia, G.totales.kgMes]));
+  aoa.push([], ["Biomasa (kg)", G.totales.biomasa], ["Hembras", G.totales.hembras], ["Machos", G.totales.machos]);
+  if(pob) aoa.push(["Población en producción", "♀ "+pob.produccion.hembras, "♂ "+pob.produccion.machos],
+    ["Población en cuarentena", "♀ "+pob.cuarentena.hembras, "♂ "+pob.cuarentena.machos]);
+  return aoa;
+}
+function madAlimExcelResumen(){
+  const salas=madAlimCalcularTodo();
+  if(!salas.length){ toast("Pulsa 🔄 Leer saldo y pesos antes de sacar el Excel.","warn",3500); return; }
+  const X=window.XLSX;
+  if(!X || !X.utils || typeof X.writeFile!=="function"){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.","err",7000); return; }
+  const f=document.getElementById("ma-fecha"), fecha=(f && f.value) || today();
+  const ws=X.utils.aoa_to_sheet(madAlimResumenAoa(salas, _madAlim ? _madAlim.poblacion : null, fecha));
+  ws["!cols"]=[{wch:26}].concat(salas.map(function(){ return {wch:14}; })).concat([{wch:13},{wch:11}]);
+  const wb=X.utils.book_new();
+  X.utils.book_append_sheet(wb, ws, "Resumen general");
+  X.writeFile(wb, "Alimentacion_Resumen_general_"+fecha+".xlsx");
+  toast("📊 Excel del resumen general del "+fecha+".","ok",4000);
 }
 function madAlimVaciar(){
   if(!confirm("¿Vaciar el cálculo de alimentación?\nLas agendas de cada sala se conservan.")) return;
