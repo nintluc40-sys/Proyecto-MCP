@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   MAD_INS_SHEET, MAD_INS_HEADERS, MAD_INS_CATALOGO, MAD_INS_TURNOS, insProducto, insCantidad, insFechaIso, insId,
-  buildInsRows, buildInsPayload, validarIns, insDesdeHoja, insExcelFilas,
+  buildInsRows, buildInsPayload, validarIns, insDesdeHoja, insExcelFilas, MAD_INS_EXCEL_NOMBRE, insNombreExcel,
 } from './ficha-maduracion-insumos.schema.js';
 
 const BASE = { fecha: '2026-12-04', turno: 'Matutino', responsable: 'Operario A' };
@@ -14,13 +14,13 @@ describe('Insumos · el catálogo del usuario', () => {
     expect(MAD_INS_HEADERS).toEqual(['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso', 'ID']);
     expect(MAD_INS_TURNOS).toEqual(['Matutino', 'Nocturno']);
   });
-  it('28 químicos y 4 utilitarios, en su orden y con sus unidades (consulta del 04-12)', () => {
+  it('29 químicos y 4 utilitarios, en su orden y con sus unidades (consulta del 04-12; Metabisulfito, 10-12)', () => {
     const q = MAD_INS_CATALOGO.filter((c) => c.t === 'Químicos').map((c) => c.p + ' (' + c.u + ')');
     expect(q).toEqual(['Cloro líquido (mL)', 'Trilon B (g)', 'Argentine (mL)', 'Treflam (mL)', 'Agua dulce (TN)', 'Detergente (g)',
       'Vitamina C (g)', 'Alcohol (mL)', 'Formol (mL)', 'Cooper (mL)', 'P24 (gal)', 'Carbonato de calcio (g)', 'Thiosulfato de sodio (g)',
       'Ácido nítrico (mL)', 'Agua purificada (botella)', 'Prokura (shrimp live) (g)', 'Peróxido (mL)', 'Full Calcio (kg)',
       'Full Magnesio (kg)', 'Full Potasio (kg)', 'Bicarbonato (kg)', 'EM-1 (kg)', 'Bacmil (L)', 'Lactosac (L)', 'Lipofeed (L)',
-      'Complex B (L)', 'Aqua Booster (L)', 'Garligano (L)']);
+      'Complex B (L)', 'Aqua Booster (L)', 'Garligano (L)', 'Metabisulfito (g)']);
     expect(MAD_INS_CATALOGO.filter((c) => c.t === 'Utilitarios').map((c) => c.p + ' (' + c.u + ')'))
       .toEqual(['Cartones (ud)', 'Fundas (ud)', 'Ligas (kg)', 'Cilindro de oxígeno (ud)']);
   });
@@ -114,11 +114,27 @@ describe('Insumos · lo guardado y el Excel', () => {
       { producto: 'Fundas', cantidad: '20', uso: '' }, { producto: 'Trilon B', cantidad: '840', uso: 'Desove' }] });
     expect(insDesdeHoja(HOJA, '2026-12-06', 'Matutino')).toBeNull();
   });
-  it('🔴 el Excel: sólo filas con cantidad, del rango, por fecha · turno · catálogo', () => {
+  it('🔴 el Excel: sólo filas con cantidad, del rango, por fecha · turno · catálogo (con los nombres del Excel, 10-12)', () => {
     const x = insExcelFilas(HOJA, '2026-12-04', '2026-12-05');
     expect(x.map((f) => f[0] + ' ' + f[1] + ' ' + f[4])).toEqual([
-      '2026-12-04 Matutino Trilon B', '2026-12-04 Matutino Fundas', '2026-12-04 Nocturno Cloro líquido']);
-    expect(x[0]).toEqual(['2026-12-04', 'Matutino', 'A', 'Químicos', 'Trilon B', 'g', 840, 'Desove']);
+      '2026-12-04 Matutino TRILON B', '2026-12-04 Matutino FUNDA LARVERA (19 X 33*** ESPESOR 2.00MIC', '2026-12-04 Nocturno HIPOCLORITO DE SODIO']);
+    expect(x[0]).toEqual(['2026-12-04', 'Matutino', 'A', 'Químicos', 'TRILON B', 'g', 840, 'Desove']);
     expect(insExcelFilas(HOJA, '', '')).toHaveLength(4);
+  });
+});
+
+/* 2026-12-10 (usuario) · los nombres de su lista en el Excel; los que no están en ella, con el suyo. */
+describe('Insumos · los nombres en el Excel (10-12)', () => {
+  it('🔴 cada producto de su lista con el nombre que dio; los demás con el suyo', () => {
+    expect(insNombreExcel('Fundas')).toBe('FUNDA LARVERA (19 X 33*** ESPESOR 2.00MIC');
+    expect(insNombreExcel('Cartones')).toBe('MASTER VANONI 20KG SIN FRANJA');
+    expect(insNombreExcel('Cloro líquido')).toBe('HIPOCLORITO DE SODIO');
+    expect(insNombreExcel('Cilindro de oxígeno')).toBe('CARGA DE OXICAMARON 10.5 MT3 X50S');
+    expect(insNombreExcel('Treflam')).toBe('Treflam');
+    expect(insNombreExcel('Detergente')).toBe('Detergente');
+    expect(Object.keys(MAD_INS_EXCEL_NOMBRE)).toHaveLength(19);
+    // todos son productos del catálogo (un nombre mal escrito no se usaría nunca)
+    const cat = MAD_INS_CATALOGO.map((c) => c.p);
+    Object.keys(MAD_INS_EXCEL_NOMBRE).forEach((p) => expect(cat, p).toContain(p));
   });
 });

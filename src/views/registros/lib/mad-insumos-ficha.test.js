@@ -209,11 +209,12 @@ describe('📦 Insumos · Excel', () => {
     const aoa = excels[0].aoa;
     expect(aoa[0]).toEqual(['Producto', 'Unidad', 'Matutino', 'Nocturno', 'Total']);
     expect(aoa.slice(1)).toHaveLength(2);
-    expect(aoa.find((f) => f[0] === 'Trilon B')).toEqual(['Trilon B', 'g', 1200.5, 100, 1300.5]);
-    expect(aoa.find((f) => f[0] === 'Fundas')).toEqual(['Fundas', 'ud', 0, 10, 10]);
+    const FUNDAS = 'FUNDA LARVERA (19 X 33*** ESPESOR 2.00MIC';   // los nombres del Excel (10-12)
+    expect(aoa.find((f) => f[0] === 'TRILON B')).toEqual(['TRILON B', 'g', 1200.5, 100, 1300.5]);
+    expect(aoa.find((f) => f[0] === FUNDAS)).toEqual([FUNDAS, 'ud', 0, 10, 10]);
     const orden = MAD_INS_CATALOGO.map((c) => c.p);
     expect(orden.indexOf('Trilon B')).toBeLessThan(orden.indexOf('Fundas'));   // el fixture ejerce algo
-    expect(aoa.slice(1).map((f) => f[0])).toEqual(['Trilon B', 'Fundas']);
+    expect(aoa.slice(1).map((f) => f[0])).toEqual(['TRILON B', FUNDAS]);
   });
   it('🔴 con UN solo turno guardado no sale, y dice cuál falta', async () => {
     hoja = [{ Fecha: hoy, Turno: 'Matutino', Responsable: 'A', Producto: 'Trilon B', Cantidad: 840, Uso: '' }];
@@ -253,7 +254,7 @@ describe('📦 Insumos · Excel', () => {
     await H.madInsExcelRango();
     expect(excels).toHaveLength(1);
     expect(excels[0].nombre).toBe('Insumos_Maduracion_2026-11-30_a_2026-12-08.xlsx');
-    expect(excels[0].aoa.slice(1).map((f) => f[0] + ' ' + f[4] + ' ' + f[6])).toEqual(['30/11/2026 Formol 5', '01/12/2026 Ligas 0.5']);
+    expect(excels[0].aoa.slice(1).map((f) => f[0] + ' ' + f[4] + ' ' + f[6])).toEqual(['30/11/2026 FORMOL 5', '01/12/2026 LIGAS 0.5']);
   });
   it('con la fecha borrada no intenta el Excel del día (auditoría 04-12)', async () => {
     const f = q('#mins-fecha'); f.value = ''; H.madInsFechaChange(); await espera();

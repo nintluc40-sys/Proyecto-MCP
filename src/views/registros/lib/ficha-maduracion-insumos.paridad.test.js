@@ -17,7 +17,7 @@ function motor() {
   createContext(ctx);
   new Script(src.slice(i, j) + '\n;globalThis.__api = { MAD_INS_SHEET, MAD_INS_TURNOS, MAD_INS_TIPOS, MAD_INS_CATALOGO, MAD_INS_HEADERS,'
     + ' MAD_INS_EXCEL_CAB, madInsProducto, madInsCantidad, madInsFechaIso, madInsId, madInsBuildRows, buildMadInsPayload, madInsValidar,'
-    + ' madInsDesdeHoja, madInsExcelFilas, MAD_INS_EXCEL_DIA_CAB, madInsExcelDiaFilas };').runInContext(ctx);
+    + ' madInsDesdeHoja, madInsExcelFilas, MAD_INS_EXCEL_DIA_CAB, madInsExcelDiaFilas, MAD_INS_EXCEL_NOMBRE, madInsNombreExcel };').runInContext(ctx);
   return ctx.__api;
 }
 const api = motor();
@@ -64,6 +64,8 @@ describe('Insumos · el monolito y el módulo dicen lo mismo', () => {
     }
     // 2026-12-10 · el Excel del día por producto y turno
     expect(plano(api.MAD_INS_EXCEL_DIA_CAB)).toEqual(M.MAD_INS_EXCEL_DIA_CAB);
+    expect(plano(api.MAD_INS_EXCEL_NOMBRE), 'los nombres del Excel (10-12)').toEqual(M.MAD_INS_EXCEL_NOMBRE);
+    ['Fundas', 'Treflam', 'x'].forEach((p) => expect(api.madInsNombreExcel(p)).toBe(M.insNombreExcel(p)));
     for (const f of ['2026-12-04', '2026-12-02', '2026-12-09']) {
       expect(plano(api.madInsExcelDiaFilas(HOJA, f))).toEqual(M.insExcelDiaFilas(HOJA, f));
     }

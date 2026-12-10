@@ -319,9 +319,14 @@ describe('Alimentación · 📊 Excel del resumen general', () => {
     expect(aoa[2]).toHaveLength(tabla.querySelectorAll('thead th').length);
     const filas = [...tabla.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
     expect(filas.length).toBeGreaterThan(2);
+    // El alimento con el nombre de la lista del usuario (10-12); el resto de la fila, igual que en pantalla.
+    const NOMBRE = { Poliqueto: 'POLIQUETO', 'Redy Mate': 'REDIMATE', Calamar: 'FROZEN SQUID EMERALD',
+      'Mejillón': 'MEJILLONES CONGELADO ( KILOS )', Krill: 'KRILL CONGELADO', Vitallis: 'VITALIS', Total: 'Total' };
     filas.forEach((f, i) => {
-      expect(aoa[3 + i].map((v) => (v === '' ? '—' : String(v))), 'fila ' + f[0]).toEqual(f);
+      expect(NOMBRE[f[0]], 'alimento sin nombre de Excel: ' + f[0]).toBeTruthy();
+      expect(aoa[3 + i].map((v) => (v === '' ? '—' : String(v))), 'fila ' + f[0]).toEqual([NOMBRE[f[0]]].concat(f.slice(1)));
     });
+    expect(filas.some((f) => f[0] !== 'Total' && NOMBRE[f[0]] !== f[0]), 'el fixture ejerce algún cambio de nombre').toBe(true);
     const bio = aoa.find((r) => r[0] === 'Biomasa (kg)');
     expect(q('#ma-general').textContent).toContain('Biomasa ' + bio[1] + ' kg');
     expect(bio[1]).toBeGreaterThan(0);

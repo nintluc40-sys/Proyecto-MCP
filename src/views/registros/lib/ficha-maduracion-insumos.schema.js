@@ -52,6 +52,7 @@ export const MAD_INS_CATALOGO = [
   { p: 'Complex B', u: 'L', t: 'Químicos' },
   { p: 'Aqua Booster', u: 'L', t: 'Químicos' },
   { p: 'Garligano', u: 'L', t: 'Químicos' },
+  { p: 'Metabisulfito', u: 'g', t: 'Químicos' },
   { p: 'Cartones', u: 'ud', t: 'Utilitarios' },
   { p: 'Fundas', u: 'ud', t: 'Utilitarios' },
   { p: 'Ligas', u: 'kg', t: 'Utilitarios' },
@@ -166,6 +167,21 @@ export function insDesdeHoja(filas, fecha, turno) {
   return { responsable: resp, usos };
 }
 
+/* 2026-12-10 (usuario) · LOS NOMBRES EN EL EXCEL: «los insumos se modifiquen a estos nombres» (su lista), sólo en el Excel; la
+   ficha y la hoja siguen con los de siempre. Emparejados con su OK: Cloro líquido = hipoclorito, Cilindro de oxígeno = la carga
+   de Oxicamarón, Full Calcio = Full Camarón Calcium, Peróxido = el de hidrógeno 50 %, Cartones = Master Vanoni. Los que no
+   están en su lista salen con su nombre. «Metabisulfito» es nuevo en el catálogo (Químicos, g; su OK). */
+export const MAD_INS_EXCEL_NOMBRE = {
+  'Cloro líquido': 'HIPOCLORITO DE SODIO', 'Trilon B': 'TRILON B', Argentine: 'ARGENTYNE', 'Agua dulce': 'AGUA DULCE',
+  'Vitamina C': 'VITAMINA C', Formol: 'FORMOL', P24: 'CAL P24', 'Carbonato de calcio': 'CARBONATO DE CALCIO',
+  'Thiosulfato de sodio': 'THIOSULFATO DE SODIO', 'Prokura (shrimp live)': 'PROKURA', 'Peróxido': 'PEROXIDO DE HIDROGENO 50% 35kg',
+  'Full Calcio': 'FULL CAMARON CALCIUM', 'EM-1': 'EM 1', 'Complex B': 'COMPLEX-B FORTE', Metabisulfito: 'METABISULFITO',
+  Cartones: 'MASTER VANONI 20KG SIN FRANJA', Fundas: 'FUNDA LARVERA (19 X 33*** ESPESOR 2.00MIC', Ligas: 'LIGAS',
+  'Cilindro de oxígeno': 'CARGA DE OXICAMARON 10.5 MT3 X50S',
+};
+/** El nombre de un producto del catálogo en el Excel (el suyo si no tiene otro). */
+export function insNombreExcel(p) { return Object.prototype.hasOwnProperty.call(MAD_INS_EXCEL_NOMBRE, p) ? MAD_INS_EXCEL_NOMBRE[p] : p; }
+
 /* 2026-12-10 (usuario) · EL EXCEL DEL DÍA, por producto: «se descargue y permita su descarga cuando se tenga relleno y guardado
    los registros de ambos turnos de un día» y «solo saldrán los insumos con el valor total de la jornada matutina y nocturna en
    dos columnas a lado y al final de las mismas una diciendo total». Decisiones del usuario: guardado = EN LA HOJA (lo que sigue
@@ -187,7 +203,7 @@ export function insExcelDiaFilas(filas, fecha) {
   });
   const r3 = (x) => Math.round(x * 1000) / 1000;
   const out = claves.map((k) => por[k]).sort((a, b) => (a.o - b.o) || (a.p < b.p ? -1 : a.p > b.p ? 1 : 0))
-    .map((x) => [x.p, x.u, ...x.q.map(r3), r3(x.q.reduce((a, b) => a + b, 0))]);
+    .map((x) => [insNombreExcel(x.p), x.u, ...x.q.map(r3), r3(x.q.reduce((a, b) => a + b, 0))]);
   return { faltan: MAD_INS_TURNOS.filter((_t, i) => !con[i]), filas: out };
 }
 
@@ -205,7 +221,7 @@ export function insExcelFilas(filas, desde, hasta) {
     const c = insProducto(r.Producto);
     out.push({ i, f, t: MAD_INS_TURNOS.indexOf(String(r.Turno || '').trim()), o: c ? orden[c.p] : 999,
       fila: [f, String(r.Turno || '').trim(), String(r.Responsable || '').trim(), c ? c.t : String(r.Tipo || '').trim(),
-        c ? c.p : String(r.Producto || '').trim(), c ? c.u : String(r.Unidad || '').trim(), q, String(r.Uso || '').trim()] });
+        c ? insNombreExcel(c.p) : String(r.Producto || '').trim(), c ? c.u : String(r.Unidad || '').trim(), q, String(r.Uso || '').trim()] });
   });
   out.sort((a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : (a.t - b.t) || (a.o - b.o) || (a.i - b.i)));
   return out.map((x) => x.fila);

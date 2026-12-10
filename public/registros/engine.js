@@ -16515,7 +16515,7 @@ const MAD_INS_CATALOGO = [
   { p:"Full Magnesio", u:"kg", t:"Químicos" }, { p:"Full Potasio", u:"kg", t:"Químicos" }, { p:"Bicarbonato", u:"kg", t:"Químicos" },
   { p:"EM-1", u:"kg", t:"Químicos" }, { p:"Bacmil", u:"L", t:"Químicos" }, { p:"Lactosac", u:"L", t:"Químicos" },
   { p:"Lipofeed", u:"L", t:"Químicos" }, { p:"Complex B", u:"L", t:"Químicos" }, { p:"Aqua Booster", u:"L", t:"Químicos" },
-  { p:"Garligano", u:"L", t:"Químicos" },
+  { p:"Garligano", u:"L", t:"Químicos" }, { p:"Metabisulfito", u:"g", t:"Químicos" },
   { p:"Cartones", u:"ud", t:"Utilitarios" }, { p:"Fundas", u:"ud", t:"Utilitarios" }, { p:"Ligas", u:"kg", t:"Utilitarios" },
   { p:"Cilindro de oxígeno", u:"ud", t:"Utilitarios" }
 ];
@@ -16601,6 +16601,20 @@ function madInsDesdeHoja(filas, fecha, turno){
   const resp=mias.map(function(r){ return String(r.Responsable||"").trim(); }).filter(Boolean)[0] || "";
   return { responsable: resp, usos: usos };
 }
+/* 2026-12-10 (usuario) · LOS NOMBRES EN EL EXCEL: «los insumos se modifiquen a estos nombres» (su lista), sólo en el Excel; la
+   ficha y la hoja siguen con los de siempre. Emparejados con su OK: Cloro líquido = hipoclorito, Cilindro de oxígeno = la carga
+   de Oxicamarón, Full Calcio = Full Camarón Calcium, Peróxido = el de hidrógeno 50 %, Cartones = Master Vanoni. Los que no
+   están en su lista salen con su nombre. «Metabisulfito» es nuevo en el catálogo (Químicos, g; su OK). */
+const MAD_INS_EXCEL_NOMBRE = {
+  "Cloro líquido": "HIPOCLORITO DE SODIO", "Trilon B": "TRILON B", "Argentine": "ARGENTYNE", "Agua dulce": "AGUA DULCE",
+  "Vitamina C": "VITAMINA C", "Formol": "FORMOL", "P24": "CAL P24", "Carbonato de calcio": "CARBONATO DE CALCIO",
+  "Thiosulfato de sodio": "THIOSULFATO DE SODIO", "Prokura (shrimp live)": "PROKURA", "Peróxido": "PEROXIDO DE HIDROGENO 50% 35kg",
+  "Full Calcio": "FULL CAMARON CALCIUM", "EM-1": "EM 1", "Complex B": "COMPLEX-B FORTE", "Metabisulfito": "METABISULFITO",
+  "Cartones": "MASTER VANONI 20KG SIN FRANJA", "Fundas": "FUNDA LARVERA (19 X 33*** ESPESOR 2.00MIC", "Ligas": "LIGAS",
+  "Cilindro de oxígeno": "CARGA DE OXICAMARON 10.5 MT3 X50S"
+};
+/** El nombre de un producto del catálogo en el Excel (el suyo si no tiene otro). */
+function madInsNombreExcel(p){ return Object.prototype.hasOwnProperty.call(MAD_INS_EXCEL_NOMBRE, p) ? MAD_INS_EXCEL_NOMBRE[p] : p; }
 /** Lo que va al Excel: sólo filas con cantidad, ordenadas por fecha, turno y catálogo. Entran filas-objeto (la hoja). */
 const MAD_INS_EXCEL_CAB = ["Fecha","Turno","Responsable","Tipo","Producto","Unidad","Cantidad","Uso"];
 function madInsExcelFilas(filas, desde, hasta){
@@ -16615,7 +16629,7 @@ function madInsExcelFilas(filas, desde, hasta){
     const c=madInsProducto(r.Producto);
     out.push({ i:i, f:f, t:MAD_INS_TURNOS.indexOf(String(r.Turno||"").trim()), o:c ? orden[c.p] : 999,
       fila:[f, String(r.Turno||"").trim(), String(r.Responsable||"").trim(), c ? c.t : String(r.Tipo||"").trim(),
-        c ? c.p : String(r.Producto||"").trim(), c ? c.u : String(r.Unidad||"").trim(), q, String(r.Uso||"").trim()] });
+        c ? madInsNombreExcel(c.p) : String(r.Producto||"").trim(), c ? c.u : String(r.Unidad||"").trim(), q, String(r.Uso||"").trim()] });
   });
   out.sort(function(a, b){ return a.f<b.f ? -1 : a.f>b.f ? 1 : ((a.t-b.t) || (a.o-b.o) || (a.i-b.i)); });
   return out.map(function(x){ return x.fila; });
@@ -16642,7 +16656,7 @@ function madInsExcelDiaFilas(filas, fecha){
   const r3=function(x){ return Math.round(x*1000)/1000; };
   const filasOut=claves.map(function(k){ return por[k]; })
     .sort(function(a, b){ return (a.o-b.o) || (a.p<b.p ? -1 : a.p>b.p ? 1 : 0); })
-    .map(function(x){ return [x.p, x.u].concat(x.q.map(r3)).concat([r3(x.q.reduce(function(a, b){ return a+b; }, 0))]); });
+    .map(function(x){ return [madInsNombreExcel(x.p), x.u].concat(x.q.map(r3)).concat([r3(x.q.reduce(function(a, b){ return a+b; }, 0))]); });
   return { faltan:MAD_INS_TURNOS.filter(function(_t, i){ return !con[i]; }), filas:filasOut };
 }
 // ── fin del modelo de Insumos ──
@@ -16873,7 +16887,7 @@ function _madInsExcel(filas, nombre, aoaHecho){
   if(!X || !X.utils || typeof X.writeFile!=="function"){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.","err",7000); return false; }
   const aoa=aoaHecho || [MAD_INS_EXCEL_CAB.slice()].concat(filas.map(function(f){ return [f[0].split("-").reverse().join("/")].concat(f.slice(1)); }));
   const ws=X.utils.aoa_to_sheet(aoa);
-  ws["!cols"]=aoaHecho ? [{wch:28},{wch:8},{wch:11},{wch:11},{wch:11}] : [{wch:11},{wch:10},{wch:18},{wch:11},{wch:22},{wch:8},{wch:10},{wch:40}];
+  ws["!cols"]=aoaHecho ? [{wch:44},{wch:8},{wch:11},{wch:11},{wch:11}] : [{wch:11},{wch:10},{wch:18},{wch:11},{wch:22},{wch:8},{wch:10},{wch:40}];
   const wb=X.utils.book_new();
   X.utils.book_append_sheet(wb, ws, "Insumos");
   X.writeFile(wb, nombre);
@@ -18116,12 +18130,15 @@ function madAlimPdf(alcance){
 /* 2026-12-10 (usuario) · «a lado del PDF del resumen general … descargar en excel dicha tabla (similar a pdf del resumen
    general)». La MISMA tabla que _madAlimGeneralHTML —alimentos × salas en kg/día, Total kg/día y kg/mes, y la fila Total—
    y debajo la biomasa y la población, como el PDF. Una sala sin ese alimento va vacía (en pantalla, «—»). Pura. */
+// 2026-12-10 (usuario) · los alimentos con los nombres de su lista, sólo en el Excel (en pantalla y en el PDF, los de siempre).
+const MAD_ALIM_EXCEL_NOMBRE = { "Poliqueto": "POLIQUETO", "Redy Mate": "REDIMATE", "Calamar": "FROZEN SQUID EMERALD",
+  "Mejillón": "MEJILLONES CONGELADO ( KILOS )", "Krill": "KRILL CONGELADO", "Vitallis": "VITALIS" };
 function madAlimResumenAoa(salas, pob, fecha){
   const G=madAlimResumenGeneral(salas);
   const aoa=[["Maduración · Alimentación · Resumen general · "+fecha], [],
     ["Alimento"].concat(salas.map(function(C){ return C.sala+" (kg/día)"; })).concat(["Total kg/día", "kg/mes"])];
   G.productos.forEach(function(p){
-    aoa.push([p.producto].concat(salas.map(function(C){ const x=C.productos.filter(function(q){ return q.producto===p.producto; })[0]; return (x && x.kgDia) ? x.kgDia : ""; }))
+    aoa.push([Object.prototype.hasOwnProperty.call(MAD_ALIM_EXCEL_NOMBRE, p.producto) ? MAD_ALIM_EXCEL_NOMBRE[p.producto] : p.producto].concat(salas.map(function(C){ const x=C.productos.filter(function(q){ return q.producto===p.producto; })[0]; return (x && x.kgDia) ? x.kgDia : ""; }))
       .concat([p.kgDia, p.kgMes]));
   });
   aoa.push(["Total"].concat(salas.map(function(C){ return C.totales.kgDia; })).concat([G.totales.kgDia, G.totales.kgMes]));
@@ -18137,7 +18154,7 @@ function madAlimExcelResumen(){
   if(!X || !X.utils || typeof X.writeFile!=="function"){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.","err",7000); return; }
   const f=document.getElementById("ma-fecha"), fecha=(f && f.value) || today();
   const ws=X.utils.aoa_to_sheet(madAlimResumenAoa(salas, _madAlim ? _madAlim.poblacion : null, fecha));
-  ws["!cols"]=[{wch:26}].concat(salas.map(function(){ return {wch:14}; })).concat([{wch:13},{wch:11}]);
+  ws["!cols"]=[{wch:32}].concat(salas.map(function(){ return {wch:14}; })).concat([{wch:13},{wch:11}]);
   const wb=X.utils.book_new();
   X.utils.book_append_sheet(wb, ws, "Resumen general");
   X.writeFile(wb, "Alimentacion_Resumen_general_"+fecha+".xlsx");
