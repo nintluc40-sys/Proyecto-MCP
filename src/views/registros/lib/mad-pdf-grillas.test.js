@@ -95,6 +95,16 @@ describe('Maduración · PDF de Salas', () => {
     expect(fila[cab.indexOf('Amb 00:00')]).toBe('24');
     expect(fila[cab.indexOf('T 08:00')]).toBe('28.1');
   });
+  it('🔴 y la de ENTRADA del agua (10-12 noche), cada valor bajo su cabecera', () => {
+    sembrar('salas', [{ id: 'a', ts: 2000, synced: true, data: { fecha: '2026-09-10', sala: 'Sala 4', temp_08: 28.1, ent_08: 29.4, amb_08: 31.5, ent_00: 27 } }]);
+    H.downloadMadPDF('salas');
+    const doc = pdf();
+    const cab = Array.from(doc.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+    expect(cab.filter((t) => /^Ent /.test(t))).toHaveLength(12);
+    const fila = Array.from(doc.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent.trim());
+    expect(fila).toHaveLength(cab.length);
+    expect([fila[cab.indexOf('Ent 08:00')], fila[cab.indexOf('Ent 00:00')], fila[cab.indexOf('Amb 08:00')]]).toEqual(['29.4', '27', '31.5']);
+  });
 });
 
 describe('Maduración · PDF de Tanques', () => {

@@ -63,17 +63,17 @@ describe('🏠 Salas · Amb. · en la grilla', () => {
     AMB.forEach((k) => {
       const t = k.replace('amb_', 'temp_');
       const iT = tds.findIndex((td) => td.querySelector('[name$="_' + t + '"]'));
-      expect(tds.findIndex((td) => td.querySelector('[name$="_' + k + '"]')), k).toBe(iT + 1);
+      expect(tds.findIndex((td) => td.querySelector('[name$="_' + k + '"]')), k).toBe(iT + 2);   // entre las dos, la Ent. (10-12 noche)
     });
     const ths = Array.from(document.querySelectorAll('#fp-salas thead tr')[1].children).map((t) => t.textContent.trim());
     expect(ths.filter((t) => t === 'Amb.'), JSON.stringify(ths)).toHaveLength(12);
-    expect(ths[ths.indexOf('02:') + 1], JSON.stringify(ths)).toBe('Amb.');
-    expect(ths[ths.indexOf('00:') + 1]).toBe('Amb.');
+    expect(ths[ths.indexOf('02:') + 2], JSON.stringify(ths)).toBe('Amb.');
+    expect(ths[ths.indexOf('00:') + 2]).toBe('Amb.');
   });
   it('🔴 el grupo de arriba cubre las 24 (sala y Amb.): las dos filas de la cabecera casan', () => {
     const f0 = document.querySelectorAll('#fp-salas thead tr')[0];
     const g = Array.from(f0.children).find((t) => /Temperatura/.test(t.textContent));
-    expect(Number(g.getAttribute('colspan'))).toBe(24);
+    expect(Number(g.getAttribute('colspan'))).toBe(36);   // sala, Ent. y Amb.
     const tr = celda('Sala 1', 'temp_02').closest('tr');
     const anchoCab = Array.from(f0.children).reduce((n, t) => n + (Number(t.getAttribute('colspan')) || 1), 0);
     expect(anchoCab).toBe(tr.children.length);
@@ -86,7 +86,7 @@ describe('🏠 Salas · Amb. · en la grilla', () => {
     expect(cs).toEqual([...cs].sort((a, b) => a - b));
     expect(cs).toEqual(cs.map((_c, i) => i));   // sin huecos
     AMB.forEach((k) => expect(Number(celda('Sala 1', k).getAttribute('data-c')), k)
-      .toBe(Number(celda('Sala 1', k.replace('amb_', 'temp_')).getAttribute('data-c')) + 1));
+      .toBe(Number(celda('Sala 1', k.replace('amb_', 'temp_')).getAttribute('data-c')) + 2));
   });
   it('la celda es numérica, del mismo rango que la de la sala', () => {
     const c = celda('Sala 3', 'amb_14');
@@ -138,11 +138,11 @@ describe('🏠 Salas · Amb. · lo que se guarda', () => {
 describe('🏠 Salas · Amb. · en la hoja «Maduración Sala»', () => {
   it('🔴 12 columnas nuevas AL FINAL, una por hora y en el orden de las de la sala; lo de antes no se mueve', () => {
     const p = payload({ fecha: '2026-12-10', sala: 'Sala 2' });
-    expect(p.headers.slice(22)).toEqual(HORAS.map((h) => 'Temperatura ambiente ' + h));
+    expect(p.headers.slice(22, 34)).toEqual(HORAS.map((h) => 'Temperatura ambiente ' + h));
     expect(p.headers.slice(3, 15)).toEqual(HORAS.map((h) => 'Temperatura ' + h));
     expect(p.headers.slice(0, 2)).toEqual(['Fecha', 'Sala']);
     expect(p.headers[21]).toBe('Toneladas');
-    expect(p.headers).toHaveLength(34);
+    expect(p.headers).toHaveLength(46);   // detrás, las 12 de entrada (10-12 noche)
   });
   it('🔴 cada valor en su columna, y la fila tiene el ancho de la cabecera', () => {
     const d = { fecha: '2026-12-10', sala: 'Sala 2', temp_02: 28 };
@@ -154,12 +154,12 @@ describe('🏠 Salas · Amb. · en la hoja «Maduración Sala»', () => {
   });
   it('sin Amb. las columnas viajan vacías', () => {
     const p = payload({ fecha: '2026-12-10', sala: 'Sala 2', temp_02: 28 });
-    expect(p.rows[0].slice(22)).toEqual(Array(12).fill(''));
+    expect(p.rows[0].slice(22, 34)).toEqual(Array(12).fill(''));
   });
   it('🔴 cabe en el tope del GAS: más ancho, el GAS rechaza el envío entero', () => {
     const gs = readFileSync(join(process.cwd(), 'GAS/Code.gs'), 'utf8');
     const tope = Number(gs.match(/mad:\s*\{ maxRows: \d+, maxCols: (\d+) \}/)[1]);
     expect(payload({ fecha: '2026-12-10', sala: 'Sala 2' }).headers.length).toBeLessThanOrEqual(tope);
-    expect(tope).toBe(40);
+    expect(tope).toBe(52);
   });
 });

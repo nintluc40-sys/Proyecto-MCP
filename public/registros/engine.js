@@ -20789,6 +20789,10 @@ const _SALA_OX_KEYS   = ["ox_06","ox_12","ox_18","ox_00"];
    sala y a su lado la del ambiente. Una por cada hora de temperatura, en el MISMO orden; mismo rango (0–40 °C) y misma regla:
    fuera de rango se marca y no se guarda. En la hoja van AL FINAL (ver buildMadPayload): la llave es posicional [0,1]. */
 const _SALA_AMB_KEYS  = _SALA_TEMP_KEYS.map(function(k){ return k.replace("temp_", "amb_"); });
+/* 2026-12-10 noche (usuario) · LA TEMPERATURA DE ENTRADA DEL AGUA, cada 2 horas, «similar a la temperatura AMB.», bajo la misma
+   hora y con la abreviatura «Ent.». Orden decidido: Sala · Ent. · Amb. (Amb. no se mueve de la derecha). Mismo rango y regla
+   que las otras dos. En la hoja, 12 columnas AL FINAL, detrás de las de ambiente (ver buildMadPayload). */
+const _SALA_ENT_KEYS  = _SALA_TEMP_KEYS.map(function(k){ return k.replace("temp_", "ent_"); });
 /* ⚠⚠ RANGO DE TEMPERATURA DE SALA · decisión del usuario (2026-09-12, punto D13): una sala de
    maduración NO pasa de 40 °C. Vive en UN sitio porque lo usan dos —el min/max de la celda y
    el colector— y dos números escritos aparte divergen en silencio.
@@ -20842,11 +20846,12 @@ function renderMadSalas(){
     const d = r ? r.data : {};
     const st = r ? (r.synced ? "✅" : "⏳") : "○";
     const tempCells = _SALA_TEMP_KEYS.map((k,ki) =>
-      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${4+2*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-"></td>`
-      + `<td class="sal-amb"><input class="pinp" type="number" name="sg_${si}_${_SALA_AMB_KEYS[ki]}" data-r="${si}" data-c="${5+2*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,_SALA_AMB_KEYS[ki])}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-" title="Temperatura ambiente"></td>`
+      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${4+3*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-"></td>`
+      + `<td class="sal-ent"><input class="pinp" type="number" name="sg_${si}_${_SALA_ENT_KEYS[ki]}" data-r="${si}" data-c="${5+3*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,_SALA_ENT_KEYS[ki])}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-" title="Temperatura de entrada del agua"></td>`
+      + `<td class="sal-amb"><input class="pinp" type="number" name="sg_${si}_${_SALA_AMB_KEYS[ki]}" data-r="${si}" data-c="${6+3*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,_SALA_AMB_KEYS[ki])}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-" title="Temperatura ambiente"></td>`
     ).join("");
     const oxCells = _SALA_OX_KEYS.map((k,ki) =>
-      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${28+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="0" max="20" step="0.01" inputmode="decimal" placeholder="-"></td>`
+      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${40+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="0" max="20" step="0.01" inputmode="decimal" placeholder="-"></td>`
     ).join("");
     return `<tr>
       <td class="tqc" style="font-size:10px;min-width:60px">${escapeHtml(sala)}</td>
@@ -20861,7 +20866,7 @@ function renderMadSalas(){
 
   const thTemp = _SALA_TEMP_KEYS.map(k => {
     const h = k.replace("temp_","");
-    return `<th>${h.slice(0,2)}:${h.slice(2)}</th><th class="sal-amb" title="Temperatura ambiente">Amb.</th>`;
+    return `<th>${h.slice(0,2)}:${h.slice(2)}</th><th class="sal-ent" title="Temperatura de entrada del agua">Ent.</th><th class="sal-amb" title="Temperatura ambiente">Amb.</th>`;
   }).join("");
   const thOx = _SALA_OX_KEYS.map(k => {
     const h = k.replace("ox_","");
@@ -20892,7 +20897,7 @@ function renderMadSalas(){
             <th>Estado por lote</th>
             <th>RAS</th>
             <th>Toneladas<br><span style="font-weight:400;font-size:9px">por tanque</span></th>
-            <th colspan="${2*_SALA_TEMP_KEYS.length}" class="thg">Temperatura (°C) · cada 2 horas · sala y Amb. (ambiente)</th>
+            <th colspan="${3*_SALA_TEMP_KEYS.length}" class="thg">Temperatura (°C) · cada 2 horas · sala, Ent. (entrada del agua) y Amb. (ambiente)</th>
             <th colspan="4" class="thg2">O₂ (mg/L) · cada 6 horas</th>
           </tr>
           <tr>
@@ -20916,6 +20921,7 @@ function renderMadSalas(){
         <div class="sa-btns">
           <button class="btn bd" type="button" onclick="clearMadSalasGrid()" title="Borrar todos los registros de Salas y de las zonas del día seleccionado">🗑 Borrar día</button>
           <button class="btn bpdf" type="button" onclick="madGridPDFSalas()" title="PDF del día de la grilla">📄 PDF</button>
+          <button class="btn" type="button" id="sal-wsp-btn" onclick="madSalasCopiarWsp()" title="Copia para WhatsApp la última lectura de cada sala: entrada, tanques, ambiente y oxígeno">📋 Copiar Wsp</button>
           ${madRecBtn}
           <button class="btn bs" type="button" onclick="saveMadSalasGrid()">💾 Guardar local</button>
           <button class="btn bp" type="button" onclick="syncMadSalasGrid()">☁️ Guardar y sincronizar</button>
@@ -21008,6 +21014,81 @@ function _madSalasPintaEstado(libro){
   try{ fp.dispatchEvent(new Event("input", {bubbles:true})); }catch(_){}
 }
 
+// ── Maduración · Salas · 📋 COPIAR WSP (2026-12-10 noche, usuario) ─────────────
+/* «copiar el último registro realizado para todas las salas y mandarlo en un mensaje»: registrar, guardar, sincronizar y
+   pulsar. Decisiones del usuario: por sala, la ÚLTIMA hora con temperatura del tanque; Entrada y Ambiente de ESA hora; el
+   oxígeno, la última medición del día; una sala sin temperatura no sale. Cabecera con fecha y hora (si las salas difieren
+   de hora, va la de cada una), decimales con coma. Copia lo que está en PANTALLA y avisa si algo no está guardado o
+   sincronizado. Una línea sin valor no se escribe. */
+const _madWspNum = function(n){ return String(n).replace(".", ","); };
+function madSalasTextoWsp(filas, fecha){
+  const salas = [];
+  (filas || []).forEach(function(d){
+    let i = -1;
+    _SALA_TEMP_KEYS.forEach(function(k, ki){ if(d[k] !== "" && d[k] != null && isFinite(d[k])) i = ki; });
+    if(i < 0) return;
+    let ox = "";
+    _SALA_OX_KEYS.forEach(function(k){ if(d[k] !== "" && d[k] != null && isFinite(d[k])) ox = d[k]; });
+    const h = _SALA_TEMP_KEYS[i].replace("temp_", "");
+    salas.push({ sala: d.sala, hora: h + ":00", ent: d[_SALA_ENT_KEYS[i]], tq: d[_SALA_TEMP_KEYS[i]], amb: d[_SALA_AMB_KEYS[i]], ox: ox });
+  });
+  if(!salas.length) return { texto: "", salas: [] };
+  const unaHora = salas.every(function(x){ return x.hora === salas[0].hora; });
+  const f = String(fecha || "").split("-");
+  const cab = "Temperaturas de módulos · " + (f.length === 3 ? f[2] + "/" + f[1] : fecha) + (unaHora ? " · " + salas[0].hora : "");
+  const vale = function(v){ return v !== "" && v != null && isFinite(v); };
+  const bloques = salas.map(function(x){
+    const l = [x.sala + (unaHora ? "" : " (" + x.hora + ")") + ":"];
+    if(vale(x.ent)) l.push("Entrada: " + _madWspNum(x.ent));
+    l.push("Tanques: " + _madWspNum(x.tq));
+    if(vale(x.amb)) l.push("Ambiente: " + _madWspNum(x.amb));
+    if(vale(x.ox)) l.push("Oxígeno: " + _madWspNum(x.ox));
+    return l.join("\n");
+  });
+  return { texto: cab + "\n\n" + bloques.join("\n\n"), salas: salas.map(function(x){ return x.sala; }) };
+}
+/* Qué salas del mensaje no están guardadas (lo de pantalla difiere de lo guardado en las claves que se copian) o no
+   sincronizadas. */
+function _madWspPendientes(filas, fecha){
+  const guard = {};
+  loadMad("salas").forEach(function(r){ if(r && r.data && r.data.fecha === fecha) guard[r.data.sala] = r; });
+  const claves = _SALA_TEMP_KEYS.concat(_SALA_ENT_KEYS, _SALA_AMB_KEYS, _SALA_OX_KEYS);
+  const sinGuardar = [], sinSync = [];
+  filas.forEach(function(d){
+    const r = guard[d.sala];
+    const igual = r && claves.every(function(k){ const a = d[k], b = r.data[k]; return (a === "" || a == null ? "" : String(+a)) === (b === "" || b == null ? "" : String(+b)); });
+    if(!igual) sinGuardar.push(d.sala); else if(!r.synced) sinSync.push(d.sala);
+  });
+  return { sinGuardar: sinGuardar, sinSync: sinSync };
+}
+async function _madCopiarTexto(t){
+  try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(t); return true; } }catch(_){}
+  try{
+    const ta = document.createElement("textarea");
+    ta.value = t; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand && document.execCommand("copy");
+    document.body.removeChild(ta);
+    return !!ok;
+  }catch(_){ return false; }
+}
+async function madSalasCopiarWsp(){
+  const fechaEl = document.getElementById("mad-salas-fecha");
+  const fecha = (fechaEl && isValidDate(fechaEl.value)) ? fechaEl.value : today();
+  const filas = _collectSalasGrid(fecha);
+  const m = madSalasTextoWsp(filas, fecha);
+  if(!m.texto){ toast("No hay temperaturas de sala en la grilla para copiar.", "warn", 4000); return m; }
+  const usadas = filas.filter(function(d){ return m.salas.indexOf(d.sala) !== -1; });
+  const p = _madWspPendientes(usadas, fecha);
+  const ok = await _madCopiarTexto(m.texto);
+  if(!ok){ window.prompt("Copia el mensaje:", m.texto); return m; }
+  const ojo = (p.sinGuardar.length ? " · ⚠ Ojo: " + p.sinGuardar.join(", ") + " sin guardar" : "")
+            + (p.sinSync.length ? " · ⚠ " + p.sinSync.join(", ") + " sin sincronizar" : "");
+  toast("📋 Copiado para WhatsApp: " + m.salas.length + " sala(s)" + ojo, ojo ? "warn" : "ok", ojo ? 7000 : 3000);
+  m.pendientes = p;
+  return m;
+}
+
 // ── Recolecta las 7 filas de la grilla de Salas ────────
 function _collectSalasGrid(fechaOverride){
   const fp = document.getElementById("fp-salas");
@@ -21030,7 +21111,7 @@ function _collectSalasGrid(fechaOverride){
        hoja se llenaría de filas que sólo dicen el volumen del tanque, que es del catálogo y no
        una medición. Si la fila tiene algo más, las toneladas se persisten con ella. */
     let hasAny = !!(data.estado || data.estado_lote || data.ras);
-    _SALA_TEMP_KEYS.concat(_SALA_AMB_KEYS).forEach(k => {
+    _SALA_TEMP_KEYS.concat(_SALA_ENT_KEYS, _SALA_AMB_KEYS).forEach(k => {
       const el = fp.querySelector('[name="sg_' + si + '_' + k + '"]');
       const v = el ? el.value : "";
       if(v === ""){ data[k] = ""; if(el && el.classList) el.classList.remove("inp-bad"); return; }
@@ -21039,7 +21120,7 @@ function _collectSalasGrid(fechaOverride){
          en rojo y se anota, para que saveMadSalasGrid lo DIGA. Ver la cabecera de _SALA_TEMP_MAX. */
       const fuera = !isFinite(n) || n < _SALA_TEMP_MIN || n > _SALA_TEMP_MAX;
       if(el && el.classList) el.classList.toggle("inp-bad", fuera);
-      if(fuera){ fueraDeRango.push({ sala: sala, hora: (k.indexOf("amb_") === 0 ? "Temperatura ambiente " : "Temperatura ") + parseInt(k.replace(/^(temp|amb)_/,""),10) + ":00", valor: v }); data[k] = ""; return; }
+      if(fuera){ fueraDeRango.push({ sala: sala, hora: (k.indexOf("amb_") === 0 ? "Temperatura ambiente " : k.indexOf("ent_") === 0 ? "Temperatura de entrada " : "Temperatura ") + parseInt(k.replace(/^(temp|amb|ent)_/,""),10) + ":00", valor: v }); data[k] = ""; return; }
       data[k] = n; hasAny = true;
     });
     _SALA_OX_KEYS.forEach(k =>   { const v = g(k); if(v !== ""){ data[k] = sanitizeNum(v,0,20); hasAny = true; } else { data[k] = ""; } });
@@ -21064,7 +21145,7 @@ function _madSalasVaciar(fechaOverride){
   const fechaEl = document.getElementById("mad-salas-fecha");
   const fecha = isValidDate(fechaOverride) ? fechaOverride : ((fechaEl && isValidDate(fechaEl.value)) ? fechaEl.value : today());
   if(!r || !fp || r.fecha !== fecha) return 0;
-  const claves = ["estado", "estado_lote", "ras"].concat(_SALA_TEMP_KEYS, _SALA_AMB_KEYS, _SALA_OX_KEYS);
+  const claves = ["estado", "estado_lote", "ras"].concat(_SALA_TEMP_KEYS, _SALA_ENT_KEYS, _SALA_AMB_KEYS, _SALA_OX_KEYS);
   const list = loadMad("salas");
   let n = 0;
   const enHoja = [];
@@ -22903,7 +22984,7 @@ function downloadMadPDF(ficha){
        función y el PDF salió con las columnas corridas. Si tocas esta lista, baja a rowsHtml. */
     headers = ['#','Fecha','Sala','Estado','Estado por lote','RAS','Ton',
       'T 02:00','T 04:00','T 06:00','T 08:00','T 10:00','T 12:00','T 14:00','T 16:00','T 18:00','T 20:00','T 22:00','T 00:00',
-      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00'].concat(_SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), ['Estado sync']);
+      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00'].concat(_SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), _SALA_ENT_KEYS.map(function(k){ return 'Ent ' + k.replace("ent_","") + ':00'; }), ['Estado sync']);
     rowsHtml = list.map((r, idx) => {
       const d = r.data || {};
       const st = r.synced ? '<b style="color:#166534">✔ Sinc.</b>' : '<b style="color:#92400e">⏳ Pend.</b>';
@@ -22931,7 +23012,7 @@ function downloadMadPDF(ficha){
         <td>${pdfVal(d.ox_12)}</td>
         <td>${pdfVal(d.ox_18)}</td>
         <td>${pdfVal(d.ox_00)}</td>
-        ${_SALA_AMB_KEYS.map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
+        ${_SALA_AMB_KEYS.concat(_SALA_ENT_KEYS).map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
         <td>${st}</td>
       </tr>`;
     }).join('');
@@ -23082,14 +23163,17 @@ function buildMadPayload(ficha, records){
         /* 2026-12-10 · la temperatura AMBIENTE (12) va detrás de «Toneladas» por lo mismo: al final no mueve la llave [0,1] ni
            las filas que ya existen, y ensureHeaders crea las columnas. Con ellas la hoja pasa de 22 a 34 columnas: LIMITS.mad
            subió a 40 en el GAS (un envío más ancho que el tope se RECHAZA entero). */
-        "Temperatura ambiente 2:00","Temperatura ambiente 4:00","Temperatura ambiente 6:00","Temperatura ambiente 8:00","Temperatura ambiente 10:00","Temperatura ambiente 12:00","Temperatura ambiente 14:00","Temperatura ambiente 16:00","Temperatura ambiente 18:00","Temperatura ambiente 20:00","Temperatura ambiente 22:00","Temperatura ambiente 0:00"],
+        "Temperatura ambiente 2:00","Temperatura ambiente 4:00","Temperatura ambiente 6:00","Temperatura ambiente 8:00","Temperatura ambiente 10:00","Temperatura ambiente 12:00","Temperatura ambiente 14:00","Temperatura ambiente 16:00","Temperatura ambiente 18:00","Temperatura ambiente 20:00","Temperatura ambiente 22:00","Temperatura ambiente 0:00",
+        /* 2026-12-10 noche · la temperatura de ENTRADA del agua (12), detrás de las de ambiente por lo mismo. La hoja pasa de 34
+           a 46 columnas: LIMITS.mad.maxCols sube a 52 en el GAS. */
+        "Temperatura entrada 2:00","Temperatura entrada 4:00","Temperatura entrada 6:00","Temperatura entrada 8:00","Temperatura entrada 10:00","Temperatura entrada 12:00","Temperatura entrada 14:00","Temperatura entrada 16:00","Temperatura entrada 18:00","Temperatura entrada 20:00","Temperatura entrada 22:00","Temperatura entrada 0:00"],
       rows: records.map(r => {
         const d = r.data || {};
         return [d.fecha, d.sala, d.estado,
           num(d.temp_02), num(d.temp_04), num(d.temp_06), num(d.temp_08), num(d.temp_10), num(d.temp_12),
           num(d.temp_14), num(d.temp_16), num(d.temp_18), num(d.temp_20), num(d.temp_22), num(d.temp_00),
           num(d.ox_06), num(d.ox_12), num(d.ox_18), num(d.ox_00), d.ras,
-          d.estado_lote || "", num(d.toneladas)].concat(_SALA_AMB_KEYS.map(function(k){ return num(d[k]); }));
+          d.estado_lote || "", num(d.toneladas)].concat(_SALA_AMB_KEYS.concat(_SALA_ENT_KEYS).map(function(k){ return num(d[k]); }));
       })
     };
   }
@@ -34461,7 +34545,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "e7a36b7f6e92";
+const GAS_VERSION = "c882d662dd39";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -34561,7 +34645,8 @@ const LIMITS = {
   // El ancho NO se anota: lo dice buildMadPayload("salas") en el motor, o la propia hoja.
   // Subido de 32 a 40 el 2026-12-10: Sala gana la temperatura AMBIENTE de cada hora (12 columnas al final), y pasa a ser
   // más ancha que el tope anterior; con 40 queda el mismo margen de seis que se quiso al subirlo a 32.
-  mad:     { maxRows: 1000, maxCols: 40 },
+  // Subido de 40 a 52 el 2026-12-10 noche: la temperatura de ENTRADA (12 más) la deja en 46; mismo margen de seis.
+  mad:     { maxRows: 1000, maxCols: 52 },
   // Biomol: 23 columnas desde 2026-08-23 (las 19 anteriores MENOS la pareja
   // genérica, que se retiró, MÁS el Ct y las copias de WSSV, IHHNV y AHPND/EMS).
   // maxCols subió de 20 a 32 con holgura, y el despliegue lo lleva desde el 2026-08-24.

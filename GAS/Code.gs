@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "e7a36b7f6e92";
+const GAS_VERSION = "c882d662dd39";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -122,7 +122,8 @@ const LIMITS = {
   // El ancho NO se anota: lo dice buildMadPayload("salas") en el motor, o la propia hoja.
   // Subido de 32 a 40 el 2026-12-10: Sala gana la temperatura AMBIENTE de cada hora (12 columnas al final), y pasa a ser
   // más ancha que el tope anterior; con 40 queda el mismo margen de seis que se quiso al subirlo a 32.
-  mad:     { maxRows: 1000, maxCols: 40 },
+  // Subido de 40 a 52 el 2026-12-10 noche: la temperatura de ENTRADA (12 más) la deja en 46; mismo margen de seis.
+  mad:     { maxRows: 1000, maxCols: 52 },
   // Biomol: 23 columnas desde 2026-08-23 (las 19 anteriores MENOS la pareja
   // genérica, que se retiró, MÁS el Ct y las copias de WSSV, IHHNV y AHPND/EMS).
   // maxCols subió de 20 a 32 con holgura, y el despliegue lo lleva desde el 2026-08-24.

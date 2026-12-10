@@ -81,8 +81,8 @@ function pegar(el, txt) {
   return ev;
 }
 const temp = (si, n) => document.querySelectorAll('#fp-salas input[name^="sg_' + si + '_temp_"]')[n];
-// 2026-12-10 · al lado de cada hora va su «Amb.» (temperatura ambiente): la celda que sigue a temp(si, n) es amb(si, n).
-const amb = (si, n) => document.querySelectorAll('#fp-salas input[name^="sg_' + si + '_amb_"]')[n];
+// 2026-12-10 · al lado de cada hora va su «Ent.» (entrada del agua, desde la noche) y luego su «Amb.»: la celda que sigue a temp(si, n) es ent(si, n).
+const ent = (si, n) => document.querySelectorAll('#fp-salas input[name^="sg_' + si + '_ent_"]')[n];
 
 describe('Pegar en 🏠 Salas: la coma decimal', () => {
   beforeEach(() => { H.setVista(H.MAD_MOD, 'salas'); H.renderMadSalas(); });
@@ -92,7 +92,7 @@ describe('Pegar en 🏠 Salas: la coma decimal', () => {
     expect(ev.defaultPrevented).toBe(true);
     const d = H._collectSalasGrid()[0];
     expect(d[temp(0, 0).name.replace(/^sg_0_/, '')], 'la celda se quedaba vacía (Chrome) o en 28').toBe(28.5);
-    expect(d[amb(0, 0).name.replace(/^sg_0_/, '')], 'la de al lado es la Amb. de esa hora').toBe(29.1);
+    expect(d[ent(0, 0).name.replace(/^sg_0_/, '')], 'la de al lado es la Ent. de esa hora').toBe(29.1);
   });
 
   it('🔴 una sola celda «28,5» también (el pegado del navegador la dejaba vacía)', () => {
@@ -102,10 +102,10 @@ describe('Pegar en 🏠 Salas: la coma decimal', () => {
   });
 
   it('🔴 lo que no es un número no se pega (la celda se queda como estaba) y se dice cuántas', () => {
-    amb(0, 0).value = '27';
+    ent(0, 0).value = '27';
     pegar(temp(0, 0), '28,5\tabc');
     expect(temp(0, 0).value).toBe('28.5');
-    expect(amb(0, 0).value, 'el texto vaciaba la celda').toBe('27');
+    expect(ent(0, 0).value, 'el texto vaciaba la celda').toBe('27');
     expect(avisos.some((m) => /1 celda\(s\) no eran números/.test(m)), 'no avisó: ' + avisos.join(' | ')).toBe(true);
   });
 

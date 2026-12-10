@@ -1,0 +1,211 @@
+// @vitest-environment happy-dom
+/* MADURACIÓN · 🏠 SALAS · LA TEMPERATURA DE ENTRADA DEL AGUA y 📋 COPIAR WSP (2026-12-10 noche, usuario).
+   «Ent.»: cada 2 horas, bajo la misma hora, como «Amb.». Orden decidido: Sala · Ent. · Amb. En la hoja, 12 columnas AL FINAL
+   («Temperatura entrada 2:00» … «0:00»), detrás de las de ambiente: 46 columnas y LIMITS.mad.maxCols = 52.
+   «Copiar Wsp»: por sala, la última hora con temperatura del tanque; Entrada y Ambiente de esa hora; el O₂, la última
+   medición; sala sin temperatura no sale; cabecera con fecha y hora; coma decimal; copia lo de pantalla y avisa.
+   Arnés: el de mad-salas-amb.test.js. Cifras inventadas. */
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ENGINE = join(process.cwd(), 'public/registros/engine.js');
+const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
+const EXPORTAR = ['renderMadSalas', '_collectSalasGrid', 'buildMadPayload', 'loadMad', 'today', 'MAD_SALA_OPTS',
+  'saveMadSalasGrid', '_madSalasVaciar', 'madSalasTextoWsp', 'madSalasCopiarWsp', '_madWspPendientes'];
+const H = {};
+let avisos = [];
+let copiado = null;
+
+beforeAll(async () => {
+  if (typeof globalThis.localStorage === 'undefined') {
+    const m = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)),
+      removeItem: (k) => m.delete(k), clear: () => m.clear(),
+      key: (i) => Array.from(m.keys())[i] ?? null, get length() { return m.size; },
+    };
+  }
+  const seguridad = await import('./security.js');
+  const modulos = await import('./modules.js');
+  const repro = await import('./reproductivo.data.js');
+  window.__rgLib = { ...seguridad, ...modulos, ...repro };
+
+  const host = document.createElement('div');
+  host.className = 'registros-app';
+  host.innerHTML = readFileSync(SHELL, 'utf8');
+  document.body.appendChild(host);
+
+  const epilogo = '\n;(function(){ var H = globalThis.__ENG;\n'
+    + EXPORTAR.map((n) => 'try{ H[' + JSON.stringify(n) + '] = ' + n + '; }catch(_){}').join('\n')
+    + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}\n})();';
+  globalThis.__ENG = H;
+  new Function('window', 'document', 'localStorage', 'globalThis', readFileSync(ENGINE, 'utf8') + epilogo)(
+    window, document, globalThis.localStorage, globalThis,
+  );
+  H.setToast((m, t) => { avisos.push(t + '|' + m); });
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { copiado = t; } }, configurable: true });
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  avisos = []; copiado = null;
+  H.renderMadSalas();
+});
+
+const fila = (sala) => H.MAD_SALA_OPTS.indexOf(sala);
+const celda = (sala, k) => document.querySelector('[name="sg_' + fila(sala) + '_' + k + '"]');
+const HORAS = ['2:00', '4:00', '6:00', '8:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '0:00'];
+const ENT = ['ent_02', 'ent_04', 'ent_06', 'ent_08', 'ent_10', 'ent_12', 'ent_14', 'ent_16', 'ent_18', 'ent_20', 'ent_22', 'ent_00'];
+const payload = (d) => H.buildMadPayload('salas', [{ data: d }]);
+const pon = (sala, vals) => Object.keys(vals).forEach((k) => { celda(sala, k).value = String(vals[k]); });
+const fechaGrilla = () => document.getElementById('mad-salas-fecha').value;
+
+describe('🏠 Salas · Ent. · en la grilla', () => {
+  it('🔴 bajo CADA hora: Sala · Ent. · Amb., con sus cabeceras', () => {
+    const tds = Array.from(celda('Sala 1', 'temp_02').closest('tr').children);
+    const pos = (k) => tds.findIndex((td) => td.querySelector('[name$="_' + k + '"]'));
+    ENT.forEach((k) => {
+      expect(pos(k), k).toBe(pos(k.replace('ent_', 'temp_')) + 1);
+      expect(pos(k.replace('ent_', 'amb_')), k).toBe(pos(k) + 1);
+    });
+    const ths = Array.from(document.querySelectorAll('#fp-salas thead tr')[1].children).map((t) => t.textContent.trim());
+    expect(ths.filter((t) => t === 'Ent.')).toHaveLength(12);
+    expect(ths.slice(ths.indexOf('02:'), ths.indexOf('02:') + 3)).toEqual(['02:', 'Ent.', 'Amb.']);
+  });
+  it('🔴 `data-c` sigue el orden que se ve, sin huecos (pegado y flechas): Ent. justo tras su hora', () => {
+    const tr = celda('Sala 1', 'ras').closest('tr');
+    const cs = Array.from(tr.querySelectorAll('[data-c]')).map((el) => Number(el.getAttribute('data-c')));
+    expect(cs).toEqual(cs.map((_c, i) => i));
+    ENT.forEach((k) => expect(Number(celda('Sala 1', k).getAttribute('data-c')), k)
+      .toBe(Number(celda('Sala 1', k.replace('ent_', 'temp_')).getAttribute('data-c')) + 1));
+    expect(Number(celda('Sala 1', 'ox_06').getAttribute('data-c'))).toBe(40);
+  });
+  it('la celda es numérica, del mismo rango que la de la sala', () => {
+    expect([celda('Sala 3', 'ent_14').type, celda('Sala 3', 'ent_14').min, celda('Sala 3', 'ent_14').max])
+      .toEqual(['number', celda('Sala 3', 'temp_14').min, celda('Sala 3', 'temp_14').max]);
+  });
+});
+
+describe('🏠 Salas · Ent. · lo que se guarda', () => {
+  it('🔴 se guarda en su clave, como número; sola también es un registro', () => {
+    pon('Sala 4', { ent_22: '29.4' });
+    const r = H._collectSalasGrid();
+    expect(r.map((x) => [x.sala, x.ent_22])).toEqual([['Sala 4', 29.4]]);
+  });
+  it('🔴 fuera de rango no se guarda: se marca y se dice que es la de ENTRADA de esa hora', () => {
+    pon('Sala 1', { ent_10: '294', temp_10: '28' });
+    const r = H._collectSalasGrid();
+    expect(r[0].ent_10).toBe('');
+    expect(celda('Sala 1', 'ent_10').classList.contains('inp-bad')).toBe(true);
+    expect(r.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura de entrada 10:00', valor: '294' }]);
+  });
+  it('🔴 lo guardado vuelve al repintar y, borrado en pantalla, se guarda borrado', () => {
+    pon('Sala 5', { ent_00: '27.5' });
+    H.saveMadSalasGrid();
+    H.renderMadSalas();
+    expect(celda('Sala 5', 'ent_00').value).toBe('27.5');
+    celda('Sala 5', 'ent_00').value = '';
+    expect(H._madSalasVaciar()).toBe(1);
+    expect(H.loadMad('salas').find((x) => x.data.sala === 'Sala 5').data.ent_00).toBe('');
+  });
+});
+
+describe('🏠 Salas · Ent. · en la hoja «Maduración Sala»', () => {
+  it('🔴 12 columnas AL FINAL, detrás de las de ambiente; lo de antes no se mueve', () => {
+    const p = payload({ fecha: '2026-12-10', sala: 'Sala 2' });
+    expect(p.headers.slice(34)).toEqual(HORAS.map((h) => 'Temperatura entrada ' + h));
+    expect(p.headers.slice(22, 34)).toEqual(HORAS.map((h) => 'Temperatura ambiente ' + h));
+    expect(p.headers.slice(0, 2)).toEqual(['Fecha', 'Sala']);
+    expect(p.headers).toHaveLength(46);
+  });
+  it('🔴 cada valor en su columna, con el ancho de la cabecera', () => {
+    const d = { fecha: '2026-12-10', sala: 'Sala 2', amb_02: 31 };
+    ENT.forEach((k, i) => { d[k] = 20 + i; });
+    const p = payload(d);
+    expect(p.rows[0]).toHaveLength(p.headers.length);
+    HORAS.forEach((h, i) => expect(p.rows[0][p.headers.indexOf('Temperatura entrada ' + h)], h).toBe(20 + i));
+    expect(p.rows[0][p.headers.indexOf('Temperatura ambiente 2:00')]).toBe(31);
+  });
+  it('🔴 cabe en el tope del GAS, en las DOS copias (Code.gs y la que lleva el motor)', () => {
+    const tope = (txt) => Number(txt.match(/mad:\s*\{ maxRows: \d+, maxCols: (\d+) \}/)[1]);
+    const gs = tope(readFileSync(join(process.cwd(), 'GAS/Code.gs'), 'utf8'));
+    expect([gs, tope(readFileSync(ENGINE, 'utf8'))]).toEqual([52, 52]);
+    expect(payload({ fecha: '2026-12-10', sala: 'Sala 2' }).headers.length).toBeLessThanOrEqual(gs);
+  });
+});
+
+describe('📋 Copiar Wsp · el mensaje', () => {
+  const F = '2026-12-10';
+  it('🔴 por sala, la ÚLTIMA hora con temperatura del tanque; Entrada y Ambiente de esa hora; O₂ el último', () => {
+    const m = H.madSalasTextoWsp([
+      { sala: 'Sala 2', temp_12: 28.5, ent_12: 29, amb_12: 30, temp_14: 28.9, ent_14: 29.5, amb_14: 29.2, ent_16: 31, ox_06: 5.6, ox_12: 5.2 },
+      { sala: 'Sala 3', temp_14: 28.9, ent_14: 29.4, amb_14: 29.2, ox_06: 5.4 },
+    ], F);
+    expect(m.texto).toBe('Temperaturas de módulos · 10/12 · 14:00\n\n'
+      + 'Sala 2:\nEntrada: 29,5\nTanques: 28,9\nAmbiente: 29,2\nOxígeno: 5,2\n\n'
+      + 'Sala 3:\nEntrada: 29,4\nTanques: 28,9\nAmbiente: 29,2\nOxígeno: 5,4');
+    expect(m.salas).toEqual(['Sala 2', 'Sala 3']);
+  });
+  it('🔴 las 00:00 son la última hora del día (no la primera)', () => {
+    const m = H.madSalasTextoWsp([{ sala: 'Sala 4', temp_02: 27, temp_00: 28 }], F);
+    expect(m.texto).toBe('Temperaturas de módulos · 10/12 · 00:00\n\nSala 4:\nTanques: 28');
+  });
+  it('🔴 salas a horas distintas: la hora va al lado de cada sala, no en la cabecera', () => {
+    const m = H.madSalasTextoWsp([{ sala: 'Sala 2', temp_14: 28 }, { sala: 'Sala 5', temp_12: 27.5 }], F);
+    expect(m.texto).toBe('Temperaturas de módulos · 10/12\n\nSala 2 (14:00):\nTanques: 28\n\nSala 5 (12:00):\nTanques: 27,5');
+  });
+  it('🔴 una sala sin temperatura del tanque no sale (aunque tenga Amb., Ent. u O₂); sin ninguna, mensaje vacío', () => {
+    expect(H.madSalasTextoWsp([{ sala: 'Sala 1', amb_14: 30, ent_14: 29, ox_06: 5 }, { sala: 'Sala 2', temp_14: 28 }], F).salas).toEqual(['Sala 2']);
+    expect(H.madSalasTextoWsp([{ sala: 'Sala 1', amb_14: 30 }], F)).toEqual({ texto: '', salas: [] });
+  });
+});
+
+describe('📋 Copiar Wsp · el botón', () => {
+  it('🔴 está en la ficha y copia lo de PANTALLA', async () => {
+    expect(document.getElementById('sal-wsp-btn').getAttribute('onclick')).toBe('madSalasCopiarWsp()');
+    pon('Sala 3', { temp_08: '28.1', ent_08: '29', amb_08: '27.4', ox_06: '5.3' });
+    const m = await H.madSalasCopiarWsp();
+    expect(copiado).toBe(m.texto);
+    expect(copiado).toContain('Sala 3:\nEntrada: 29\nTanques: 28,1\nAmbiente: 27,4\nOxígeno: 5,3');
+  });
+  it('🔴 sin guardar → copia igual y AVISA cuál', async () => {
+    pon('Sala 3', { temp_08: '28.1' });
+    await H.madSalasCopiarWsp();
+    expect(copiado).toContain('Sala 3:');
+    expect(avisos.at(-1)).toMatch(/^warn\|.*Sala 3 sin guardar/);
+  });
+  it('🔴 guardada pero sin sincronizar → avisa «sin sincronizar»; cambiada tras guardar → «sin guardar»', async () => {
+    pon('Sala 3', { temp_08: '28.1' });
+    H.saveMadSalasGrid();
+    await H.madSalasCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/Sala 3 sin sincronizar/);
+    expect(avisos.at(-1)).not.toMatch(/sin guardar/);
+    celda('Sala 3', 'temp_08').value = '28.4';
+    await H.madSalasCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/Sala 3 sin guardar/);
+  });
+  it('🔴 guardada y sincronizada → sin aviso', async () => {
+    pon('Sala 3', { temp_08: '28.1' });
+    H.saveMadSalasGrid();
+    const L = H.loadMad('salas').map((r) => ({ ...r, synced: true }));
+    localStorage.setItem(Object.keys(localStorage).find((k) => localStorage.getItem(k) === JSON.stringify(H.loadMad('salas'))), JSON.stringify(L));
+    expect(H._madWspPendientes(H._collectSalasGrid(), fechaGrilla())).toEqual({ sinGuardar: [], sinSync: [] });
+    await H.madSalasCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/^ok\|📋 Copiado para WhatsApp: 1 sala/);
+  });
+  it('🔴 lo guardado de OTRO día no cuenta como guardado', () => {
+    pon('Sala 3', { temp_08: '28.1' });
+    H.saveMadSalasGrid();
+    const clave = Object.keys(localStorage).find((k) => localStorage.getItem(k) === JSON.stringify(H.loadMad('salas')));
+    const L = H.loadMad('salas').map((r) => ({ ...r, synced: true, data: { ...r.data, fecha: '2026-01-01' } }));
+    localStorage.setItem(clave, JSON.stringify(L));
+    expect(H._madWspPendientes(H._collectSalasGrid(), fechaGrilla())).toEqual({ sinGuardar: ['Sala 3'], sinSync: [] });
+  });
+  it('nada que copiar → no copia y lo dice', async () => {
+    await H.madSalasCopiarWsp();
+    expect(copiado).toBe(null);
+    expect(avisos.at(-1)).toMatch(/No hay temperaturas/);
+  });
+});
