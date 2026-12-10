@@ -6345,6 +6345,19 @@ const ALG_INS_DOSIS_MOD = {
 //   Masivos muestra sólo lo suyo; el Total suma los dos. Sin dosis propias: el bloque no tiene casillas en ⚗️ Dosis.
 // Nombres de ANTES en la hoja → los de ahora (10-12). Un producto con alias SUMA (el Total viejo traía las dos filas).
 const ALG_INS_ALIAS = { "Sulfato de hierro": "Cloruro férrico", "Sulfato de hierro en la solución madre": "Cloruro férrico en la solución madre" };
+// Y las CLAVES de dosis de antes (lo guardado en el equipo: el borrador y las dosis por módulos). Auditoría del 10-12: sin esto,
+// la dosis del sulfato puesta a mano se perdía en silencio y el Cloruro férrico de Fundas tomaba la de siempre.
+const ALG_INS_ALIAS_PARAM = { "fun.g.sulfatoFe": "fun.g.cloruroFe" };
+/** Unas dosis guardadas con claves de antes, con las de ahora (sin pisar una que ya traiga la clave nueva). Devuelve otro objeto. */
+function algInsParamsMigrar(params){
+  const o = {};
+  Object.keys(params || {}).forEach(function(x){ o[x] = params[x]; });
+  Object.keys(ALG_INS_ALIAS_PARAM).forEach(function(viejo){
+    const nuevo = ALG_INS_ALIAS_PARAM[viejo];
+    if(Object.prototype.hasOwnProperty.call(o, viejo)){ if(!Object.prototype.hasOwnProperty.call(o, nuevo)) o[nuevo] = o[viejo]; delete o[viejo]; }
+  });
+  return o;
+}
 function algInsSinAlias(txt){ const t = String(txt == null ? "" : txt).trim(); return Object.prototype.hasOwnProperty.call(ALG_INS_ALIAS, t) ? ALG_INS_ALIAS[t] : t; }
 /** Un número tecleado: null si está vacío, NaN si no es un número ≥ 0 («1,5» y «1.5» valen). */
 function algInsNum(v){
@@ -6522,6 +6535,7 @@ function algInsValidar(model){
     if(x.tn > 0 && x.tw === 0 && x.tt === 0) avisos.push(n + ": tiene toneladas pero no dice cuántos masivos son Tw o Tt; el metasilicato se calcula sobre todas.");
     if(x.pm > 0 && !(x.tnPm > 0)) avisos.push(n + ": tiene premasivos pero no toneladas de premasivos; sus químicos salen en 0.");
     if(x.tnPm > 0 && !(x.pm > 0)) avisos.push(n + ": tiene toneladas de premasivos pero no cuántos premasivos son.");
+    if(x.tnPm > 0 && !(x.tn > 0) && x.tw === 0 && x.tt === 0) avisos.push(n + ": tiene premasivos pero no dice cuántos masivos son Tw o Tt; el metasilicato de los premasivos se calcula sobre todas.");
   });
   ALG_INS_DATOS.forEach(function(f){
     const v = algInsNum(m[f.k]);
@@ -7809,7 +7823,7 @@ function _algInsBorrLeer(){
     const m = o.m;
     const viejo = !Object.prototype.hasOwnProperty.call(o, "dosisAuto") && !String(o.cargadaDe || "");
     const viejoSinTocar = viejo && _algInsBorrViejoSinTocar(o);
-    m.params = viejoSinTocar ? algInsParamsDef() : Object.assign(algInsParamsDef(), m.params || {});
+    m.params = viejoSinTocar ? algInsParamsDef() : Object.assign(algInsParamsDef(), algInsParamsMigrar(m.params));
     delete m.real;
     m.modulos = Array.isArray(m.modulos) ? m.modulos : [];
     m.pbrTn = m.pbrTn == null ? "" : String(m.pbrTn); m.pbrN = m.pbrN == null ? "" : String(m.pbrN);
@@ -8012,7 +8026,7 @@ function _algInsDosisPorModulos(){
   const loc = _algInsDosisLocal()[mt];
   if(loc && loc.params && typeof loc.params === "object" && String(loc.corrida) !== c && (!src || n(loc.corrida) > n(src.corrida))) src = { corrida: String(loc.corrida), params: loc.params };
   const ex = Object.prototype.hasOwnProperty.call(ALG_INS_DOSIS_MOD, mt) ? ALG_INS_DOSIS_MOD[mt] : null;
-  e.m.params = src ? Object.assign(algInsParamsDef(), src.params) : algInsParamsExcel(mt);
+  e.m.params = src ? Object.assign(algInsParamsDef(), algInsParamsMigrar(src.params)) : algInsParamsExcel(mt);
   e.dosisDe = src ? "de la corrida " + src.corrida + " (módulos " + mt + ")" : "del Excel" + (ex ? " (corrida " + ex.corrida + ", módulos " + mt + ")" : "");
   document.querySelectorAll("#fp-insalgas [data-ains-par]").forEach(function(inp){ inp.value = e.m.params[inp.getAttribute("data-ains-par")]; });
   _algInsBorrGuardar(); _algInsPintarCalc();

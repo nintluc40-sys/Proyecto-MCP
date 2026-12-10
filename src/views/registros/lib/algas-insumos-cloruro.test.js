@@ -4,7 +4,7 @@
    reabrirlas y en el Excel de varias; la hoja no se toca. Datos ficticios. */
 import { describe, it, expect } from 'vitest';
 import {
-  ALG_INS_PRODUCTOS, ALG_INS_PARAMS, algInsNuevo, algInsCalcular, algInsBuildRows, algInsDesdeHoja, algInsResumenHoja, algInsExcelVarias,
+  ALG_INS_PRODUCTOS, ALG_INS_PARAMS, algInsParamsMigrar, algInsNuevo, algInsCalcular, algInsBuildRows, algInsDesdeHoja, algInsResumenHoja, algInsExcelVarias,
 } from './algas-insumos.model.js';
 
 const k = (nombre) => ALG_INS_PRODUCTOS.find((p) => p.p === nombre).k;
@@ -48,6 +48,14 @@ describe('Insumos de Algas · Cloruro férrico (antes también «Sulfato de hier
     const ex = algInsExcelVarias(algInsResumenHoja(viejas), '', '');
     expect(ex.map((f) => f[4])).toEqual(['Cloruro férrico']);
     expect(ex[0][ex[0].length - 1]).toBe(5.5);
+  });
+  it('🔴 las dosis con la clave de antes pasan a la del Cloruro férrico, sin pisar una que ya traiga la nueva', () => {
+    expect(algInsParamsMigrar({ 'fun.g.sulfatoFe': '25', 'mas.cloro': '70' })).toEqual({ 'fun.g.cloruroFe': '25', 'mas.cloro': '70' });
+    expect(algInsParamsMigrar({ 'fun.g.sulfatoFe': '25', 'fun.g.cloruroFe': '30' })).toEqual({ 'fun.g.cloruroFe': '30' });
+    const p = { 'fun.g.sulfatoFe': '25' };
+    algInsParamsMigrar(p);
+    expect(p, 'no toca lo que recibe').toEqual({ 'fun.g.sulfatoFe': '25' });
+    expect(algInsParamsMigrar(null)).toEqual({});
   });
   it('una corrida NUEVA (sin alias) se lee igual que antes: sin sumas de más', () => {
     const r = algInsResumenHoja([fila('Resultado', 'Total', 'Cloruro férrico', 3, '902')])[0];

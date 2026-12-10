@@ -74,5 +74,9 @@ describe('Insumos de Algas · Premasivos', () => {
     const a = algInsValidar(m).avisos.join(' | ');
     expect(a).toContain('Día 1: tiene premasivos pero no toneladas de premasivos');
     expect(a).toContain('Día 2: tiene toneladas de premasivos pero no cuántos premasivos son');
+    // auditoría 10-12: el día 2 no dice cuántos masivos son Tw o Tt, así que el metasilicato de sus premasivos va sobre todo
+    expect(a).toContain('Día 2: tiene premasivos pero no dice cuántos masivos son Tw o Tt');
+    m.dias = [{ prod: '70', tw: '1', tt: '1', tn: '5', pm: '1', tnPm: '3' }];
+    expect(algInsValidar(m).avisos.join(' | ')).not.toContain('metasilicato de los premasivos');
   });
 });
