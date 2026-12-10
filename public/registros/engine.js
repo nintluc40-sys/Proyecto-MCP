@@ -16588,6 +16588,31 @@ function madInsExcelFilas(filas, desde, hasta){
   out.sort(function(a, b){ return a.f<b.f ? -1 : a.f>b.f ? 1 : ((a.t-b.t) || (a.o-b.o) || (a.i-b.i)); });
   return out.map(function(x){ return x.fila; });
 }
+/* 2026-12-10 (usuario) · EL EXCEL DEL DÍA, por producto: «se descargue y permita su descarga cuando se tenga relleno y guardado
+   los registros de ambos turnos de un día» y «solo saldrán los insumos con el valor total de la jornada matutina y nocturna en
+   dos columnas a lado y al final de las mismas una diciendo total». Decisiones del usuario: guardado = EN LA HOJA (lo que sigue
+   en la cola de un equipo no cuenta); columnas Producto · Unidad · Matutino · Nocturno · Total. Un turno «guardado» es uno con
+   al menos un insumo con cantidad ese día. `faltan`: los turnos que no lo están (con alguno, no hay Excel). */
+const MAD_INS_EXCEL_DIA_CAB = ["Producto","Unidad"].concat(MAD_INS_TURNOS).concat(["Total"]);
+function madInsExcelDiaFilas(filas, fecha){
+  const orden={};
+  MAD_INS_CATALOGO.forEach(function(c, i){ orden[c.p]=i; });
+  const por={}, claves=[], con={};
+  (filas||[]).forEach(function(r){
+    if(!r || madInsFechaIso(r.Fecha)!==fecha) return;
+    const t=MAD_INS_TURNOS.indexOf(String(r.Turno||"").trim()), q=madInsCantidad(r.Cantidad);
+    if(t===-1 || q===null || !(q>0)) return;
+    con[t]=true;
+    const c=madInsProducto(r.Producto), p=c ? c.p : String(r.Producto||"").trim(), u=c ? c.u : String(r.Unidad||"").trim(), k=p+"|"+u;
+    if(!por[k]){ por[k]={ p:p, u:u, o:c ? orden[c.p] : 999, q:MAD_INS_TURNOS.map(function(){ return 0; }) }; claves.push(k); }
+    por[k].q[t]+=q;
+  });
+  const r3=function(x){ return Math.round(x*1000)/1000; };
+  const filasOut=claves.map(function(k){ return por[k]; })
+    .sort(function(a, b){ return (a.o-b.o) || (a.p<b.p ? -1 : a.p>b.p ? 1 : 0); })
+    .map(function(x){ return [x.p, x.u].concat(x.q.map(r3)).concat([r3(x.q.reduce(function(a, b){ return a+b; }, 0))]); });
+  return { faltan:MAD_INS_TURNOS.filter(function(_t, i){ return !con[i]; }), filas:filasOut };
+}
 // ── fin del modelo de Insumos ──
 
 // ── Maduración · Insumos · interfaz ──────────────────────────────────────────
@@ -16811,38 +16836,36 @@ function madInsVaciar(){
   _madInsPintarTurno();
 }
 // ── Excel ──
-function _madInsExcel(filas, nombre){
+function _madInsExcel(filas, nombre, aoaHecho){
   const X=window.XLSX;
   if(!X || !X.utils || typeof X.writeFile!=="function"){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.","err",7000); return false; }
-  const aoa=[MAD_INS_EXCEL_CAB.slice()].concat(filas.map(function(f){ return [f[0].split("-").reverse().join("/")].concat(f.slice(1)); }));
+  const aoa=aoaHecho || [MAD_INS_EXCEL_CAB.slice()].concat(filas.map(function(f){ return [f[0].split("-").reverse().join("/")].concat(f.slice(1)); }));
   const ws=X.utils.aoa_to_sheet(aoa);
-  ws["!cols"]=[{wch:11},{wch:10},{wch:18},{wch:11},{wch:22},{wch:8},{wch:10},{wch:40}];
+  ws["!cols"]=aoaHecho ? [{wch:28},{wch:8},{wch:11},{wch:11},{wch:11}] : [{wch:11},{wch:10},{wch:18},{wch:11},{wch:22},{wch:8},{wch:10},{wch:40}];
   const wb=X.utils.book_new();
   X.utils.book_append_sheet(wb, ws, "Insumos");
   X.writeFile(wb, nombre);
   return true;
 }
-/** Una fila de la ficha (array de la hoja) como objeto por cabecera, para el mismo madInsExcelFilas que lee la hoja. */
-function _madInsComoObjeto(r){ const o={}; MAD_INS_HEADERS.forEach(function(h, i){ o[h]=r[i]; }); return o; }
+// 2026-12-10 (usuario) · sólo con los DOS turnos guardados EN LA HOJA, y por producto (ver madInsExcelDiaFilas). Lo de pantalla
+// sin guardar no entra: el Excel es de lo guardado.
 async function madInsExcelDia(){
   const e=_madInsEst; if(!e) return;
   if(!_madInsFechaValida(e.fecha)){ toast("Elige una fecha válida arriba para sacar su Excel.","warn",4000); return; }   // auditoría 04-12
-  _madInsTomarPantalla();
-  for(let i=0;i<MAD_INS_TURNOS.length;i++){
-    const t=MAD_INS_TURNOS[i];
-    if(!e.t[t].cargado && !e.t[t].sucio) await _madInsTraer(e.fecha, t, false);
+  const fecha=e.fecha;
+  toast("Leyendo la hoja de Insumos…","info",2500);
+  const hoja=await _madHojaFresca(MAD_INS_SHEET);
+  if(!hoja){ toast("No se pudo leer la hoja de Insumos (¿sin conexión?): el Excel del día sale de lo guardado en ella. Inténtalo de nuevo.","err",7000); return; }
+  const d=madInsExcelDiaFilas(hoja, fecha);
+  const enCola=_loadSyncQueue().some(function(it){ const p=it && it.payload; return p && p.sheetName===MAD_INS_SHEET && Array.isArray(p.rows) && p.rows.some(function(r){ return r && r[0]===fecha; }); });
+  if(d.faltan.length){
+    toast("El Excel del "+fecha+" se descarga cuando los dos turnos están guardados. "+(d.faltan.length===1 ? "Falta el turno " : "Faltan los turnos ")+d.faltan.join(" y ")
+      +(enCola ? " (hay envíos de ese día en la cola de este equipo, aún sin llegar a la hoja)" : "")+".","warn",8000);
+    return;
   }
-  if(_madInsEst!==e) return;
-  const filas=[];
-  MAD_INS_TURNOS.forEach(function(t){
-    const s=e.t[t];
-    madInsBuildRows({ fecha:e.fecha, turno:t, responsable:s.responsable, usos:s.usos }).forEach(function(r){ filas.push(_madInsComoObjeto(r)); });
-  });
-  const salida=madInsExcelFilas(filas, e.fecha, e.fecha);
-  if(!salida.length){ toast("No hay insumos registrados el "+e.fecha+".","warn",4500); return; }
-  const sinHoja=MAD_INS_TURNOS.filter(function(t){ return !e.t[t].cargado && !e.t[t].sucio; });
-  if(sinHoja.length) toast("⚠ No se pudo leer la hoja: el turno "+sinHoja.join(" y ")+" sale sólo con lo de este equipo.","warn",7000);
-  if(_madInsExcel(salida, "Insumos_Maduracion_"+e.fecha+".xlsx")) toast("📊 Excel del "+e.fecha+": "+salida.length+" fila(s).","ok",4000);
+  if(enCola) toast("⚠ Hay insumos del "+fecha+" en la cola de este equipo, aún sin llegar a la hoja: no salen en el Excel.","warn",7000);
+  const aoa=[MAD_INS_EXCEL_DIA_CAB.slice()].concat(d.filas);
+  if(_madInsExcel(null, "Insumos_Maduracion_"+fecha+".xlsx", aoa)) toast("📊 Excel del "+fecha+": "+d.filas.length+" insumo(s), los dos turnos.","ok",4000);
 }
 async function madInsExcelRango(){
   const g=function(id){ const x=document.getElementById(id); return x ? x.value : ""; };
@@ -16889,7 +16912,7 @@ function renderMadInsumos(){
     +   '<div style="margin-top:14px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">'
     +     '<div style="font-size:12px;font-weight:700;margin-bottom:6px">📊 Sacar a Excel <span style="font-weight:400;color:#64748b">(sólo los productos con registro)</span></div>'
     +     '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
-    +       '<button class="btn" type="button" onclick="madInsExcelDia()" title="Los dos turnos del día elegido arriba">📊 Excel del día</button>'
+    +       '<button class="btn" type="button" onclick="madInsExcelDia()" title="Lo guardado del día elegido arriba, por insumo: Matutino, Nocturno y Total. Sale cuando los dos turnos están guardados">📊 Excel del día</button>'
     +       '<label style="'+_MAD_ING_LBL+'">Desde<input type="date" id="mins-desde" value="'+escapeHtml(hoy)+'" style="'+_MAD_ING_INP+'"></label>'
     +       '<label style="'+_MAD_ING_LBL+'">Hasta<input type="date" id="mins-hasta" value="'+escapeHtml(hoy)+'" style="'+_MAD_ING_INP+'"></label>'
     +       '<button class="btn" type="button" onclick="madInsExcelRango()" title="Todo lo guardado en la hoja entre esas fechas">📊 Excel del rango</button>'

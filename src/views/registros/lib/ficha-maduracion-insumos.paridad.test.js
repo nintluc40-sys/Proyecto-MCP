@@ -17,7 +17,7 @@ function motor() {
   createContext(ctx);
   new Script(src.slice(i, j) + '\n;globalThis.__api = { MAD_INS_SHEET, MAD_INS_TURNOS, MAD_INS_TIPOS, MAD_INS_CATALOGO, MAD_INS_HEADERS,'
     + ' MAD_INS_EXCEL_CAB, madInsProducto, madInsCantidad, madInsFechaIso, madInsId, madInsBuildRows, buildMadInsPayload, madInsValidar,'
-    + ' madInsDesdeHoja, madInsExcelFilas };').runInContext(ctx);
+    + ' madInsDesdeHoja, madInsExcelFilas, MAD_INS_EXCEL_DIA_CAB, madInsExcelDiaFilas };').runInContext(ctx);
   return ctx.__api;
 }
 const api = motor();
@@ -61,6 +61,11 @@ describe('Insumos · el monolito y el módulo dicen lo mismo', () => {
     }
     for (const [d, h] of [['2026-12-01', '2026-12-31'], ['2026-12-04', '2026-12-04'], ['', '']]) {
       expect(plano(api.madInsExcelFilas(HOJA, d, h))).toEqual(M.insExcelFilas(HOJA, d, h));
+    }
+    // 2026-12-10 · el Excel del día por producto y turno
+    expect(plano(api.MAD_INS_EXCEL_DIA_CAB)).toEqual(M.MAD_INS_EXCEL_DIA_CAB);
+    for (const f of ['2026-12-04', '2026-12-02', '2026-12-09']) {
+      expect(plano(api.madInsExcelDiaFilas(HOJA, f))).toEqual(M.insExcelDiaFilas(HOJA, f));
     }
   });
 });

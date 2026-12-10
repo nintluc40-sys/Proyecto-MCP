@@ -193,19 +193,55 @@ describe('📦 Insumos · lo guardado vuelve', () => {
 });
 
 describe('📦 Insumos · Excel', () => {
-  it('🔴 el del día: los DOS turnos, sólo lo registrado', async () => {
+  /* 2026-12-10 (usuario) · el del día sale SÓLO con los dos turnos guardados EN LA HOJA, y por producto: Producto · Unidad ·
+     Matutino · Nocturno · Total. Lo de pantalla sin guardar no entra. */
+  it('🔴 el del día: con los DOS turnos guardados, un renglón por insumo con Matutino, Nocturno y su Total', async () => {
+    hoja = [   // Fundas primero: en el catálogo va DESPUÉS de Trilon B, así se ve que el Excel ordena por catálogo
+      { Fecha: hoy, Turno: 'Nocturno', Responsable: 'B', Producto: 'Fundas', Cantidad: 10, Uso: '' },
+      { Fecha: hoy, Turno: 'Matutino', Responsable: 'A', Producto: 'Trilon B', Cantidad: 840, Uso: 'desove' },
+      { Fecha: hoy, Turno: 'Matutino', Responsable: 'A', Producto: 'trilon b', Cantidad: '360,5', Uso: 'reservorio' },
+      { Fecha: hoy, Turno: 'Nocturno', Responsable: 'B', Producto: 'Trilon B', Cantidad: 100, Uso: '' },
+      { Fecha: '2026-01-02', Turno: 'Nocturno', Responsable: 'B', Producto: 'Fundas', Cantidad: 99, Uso: '' },
+    ];
+    await H.madInsExcelDia();
+    expect(excels).toHaveLength(1);
+    expect(excels[0].nombre).toBe('Insumos_Maduracion_' + hoy + '.xlsx');
+    const aoa = excels[0].aoa;
+    expect(aoa[0]).toEqual(['Producto', 'Unidad', 'Matutino', 'Nocturno', 'Total']);
+    expect(aoa.slice(1)).toHaveLength(2);
+    expect(aoa.find((f) => f[0] === 'Trilon B')).toEqual(['Trilon B', 'g', 1200.5, 100, 1300.5]);
+    expect(aoa.find((f) => f[0] === 'Fundas')).toEqual(['Fundas', 'ud', 0, 10, 10]);
+    const orden = MAD_INS_CATALOGO.map((c) => c.p);
+    expect(orden.indexOf('Trilon B')).toBeLessThan(orden.indexOf('Fundas'));   // el fixture ejerce algo
+    expect(aoa.slice(1).map((f) => f[0])).toEqual(['Trilon B', 'Fundas']);
+  });
+  it('🔴 con UN solo turno guardado no sale, y dice cuál falta', async () => {
+    hoja = [{ Fecha: hoy, Turno: 'Matutino', Responsable: 'A', Producto: 'Trilon B', Cantidad: 840, Uso: '' }];
+    await H.madInsExcelDia();
+    expect(excels).toHaveLength(0);
+    expect(avisos.some((a) => a.msg.indexOf('Falta el turno Nocturno') !== -1)).toBe(true);
+  });
+  it('🔴 lo tecleado en pantalla SIN guardar no cuenta como turno guardado', async () => {
     hoja = [{ Fecha: hoy, Turno: 'Nocturno', Responsable: 'B', Producto: 'Fundas', Cantidad: 10, Uso: '' }];
     await montar();
     q('#mins-resp').value = 'A'; pon('Trilon B', '840', 'desove');
     await H.madInsExcelDia();
-    expect(excels).toHaveLength(1);
-    expect(excels[0].nombre).toBe('Insumos_Maduracion_' + hoy + '.xlsx');
-    const dmy = hoy.split('-').reverse().join('/');
-    expect(excels[0].aoa).toEqual([
-      ['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso'],
-      [dmy, 'Matutino', 'A', 'Químicos', 'Trilon B', 'g', 840, 'desove'],
-      [dmy, 'Nocturno', 'B', 'Utilitarios', 'Fundas', 'ud', 10, ''],
-    ]);
+    expect(excels).toHaveLength(0);
+    expect(avisos.some((a) => a.msg.indexOf('Falta el turno Matutino') !== -1)).toBe(true);
+  });
+  it('lo que sigue en la cola del equipo tampoco cuenta, y lo avisa', async () => {
+    hoja = [{ Fecha: hoy, Turno: 'Nocturno', Responsable: 'B', Producto: 'Fundas', Cantidad: 10, Uso: '' }];
+    localStorage.setItem('larv4_syncqueue', JSON.stringify([{ payload: { sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+      rows: [[hoy, 'Matutino', 'C', 'Químicos', 'Alcohol', 'mL', 70, '', 'y']] }, reqId: 'r', url: '', ts: 1, mark: null }]));
+    await H.madInsExcelDia();
+    expect(excels).toHaveLength(0);
+    expect(avisos.some((a) => a.msg.indexOf('Falta el turno Matutino') !== -1 && a.msg.indexOf('cola') !== -1)).toBe(true);
+  });
+  it('sin poder leer la hoja no sale (el Excel del día es de lo guardado)', async () => {
+    hoja = null;
+    await H.madInsExcelDia();
+    expect(excels).toHaveLength(0);
+    expect(avisos.some((a) => a.msg.indexOf('No se pudo leer la hoja') !== -1)).toBe(true);
   });
   it('el del rango: lo de la hoja entre las dos fechas', async () => {
     hoja = [
@@ -225,9 +261,9 @@ describe('📦 Insumos · Excel', () => {
     expect(excels).toHaveLength(0);
     expect(avisos.some((a) => a.msg.indexOf('Elige una fecha válida') !== -1)).toBe(true);
   });
-  it('sin nada registrado no sale Excel', async () => {
+  it('sin nada registrado no sale Excel (faltan los dos turnos)', async () => {
     await H.madInsExcelDia();
     expect(excels).toHaveLength(0);
-    expect(avisos.some((a) => a.msg.indexOf('No hay insumos') !== -1)).toBe(true);
+    expect(avisos.some((a) => a.msg.indexOf('Faltan los turnos Matutino y Nocturno') !== -1)).toBe(true);
   });
 });

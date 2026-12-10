@@ -166,6 +166,31 @@ export function insDesdeHoja(filas, fecha, turno) {
   return { responsable: resp, usos };
 }
 
+/* 2026-12-10 (usuario) · EL EXCEL DEL DÍA, por producto: «se descargue y permita su descarga cuando se tenga relleno y guardado
+   los registros de ambos turnos de un día» y «solo saldrán los insumos con el valor total de la jornada matutina y nocturna en
+   dos columnas a lado y al final de las mismas una diciendo total». Decisiones del usuario: guardado = EN LA HOJA (lo que sigue
+   en la cola de un equipo no cuenta); columnas Producto · Unidad · Matutino · Nocturno · Total. Un turno «guardado» es uno con
+   al menos un insumo con cantidad ese día. `faltan`: los turnos que no lo están (con alguno, no hay Excel). */
+export const MAD_INS_EXCEL_DIA_CAB = ['Producto', 'Unidad', ...MAD_INS_TURNOS, 'Total'];
+export function insExcelDiaFilas(filas, fecha) {
+  const orden = {};
+  MAD_INS_CATALOGO.forEach((c, i) => { orden[c.p] = i; });
+  const por = {}, claves = [], con = {};
+  (filas || []).forEach((r) => {
+    if (!r || insFechaIso(r.Fecha) !== fecha) return;
+    const t = MAD_INS_TURNOS.indexOf(String(r.Turno || '').trim()), q = insCantidad(r.Cantidad);
+    if (t === -1 || q === null || !(q > 0)) return;
+    con[t] = true;
+    const c = insProducto(r.Producto), p = c ? c.p : String(r.Producto || '').trim(), u = c ? c.u : String(r.Unidad || '').trim(), k = p + '|' + u;
+    if (!por[k]) { por[k] = { p, u, o: c ? orden[c.p] : 999, q: MAD_INS_TURNOS.map(() => 0) }; claves.push(k); }
+    por[k].q[t] += q;
+  });
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const out = claves.map((k) => por[k]).sort((a, b) => (a.o - b.o) || (a.p < b.p ? -1 : a.p > b.p ? 1 : 0))
+    .map((x) => [x.p, x.u, ...x.q.map(r3), r3(x.q.reduce((a, b) => a + b, 0))]);
+  return { faltan: MAD_INS_TURNOS.filter((_t, i) => !con[i]), filas: out };
+}
+
 /** Lo que va al Excel: sólo filas con cantidad, ordenadas por fecha, turno y catálogo. Entran filas-objeto (la hoja). */
 export const MAD_INS_EXCEL_CAB = ['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso'];
 export function insExcelFilas(filas, desde, hasta) {
