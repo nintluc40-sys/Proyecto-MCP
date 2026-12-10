@@ -11653,6 +11653,11 @@ function madInfModelo(f, desde, hasta){
     if(so && to){ add(fe+"|"+K(so,to),"oH",H); add(fe+"|"+K(so,to),"oM",M); }
     if(sd && td){ add(fe+"|"+K(sd,td),"iH",H); add(fe+"|"+K(sd,td),"iM",M); }
     if(so && so===sd && (H||M)) movSala[fe+"|"+so]=1;
+    // las «Transferencia» aparte: el censo del día ya trae las agrupaciones pero no las transferencias (§5.3)
+    if(madLibroTxt(r.Tipo).toLowerCase()==="transferencia"){
+      if(so && to){ add(fe+"|"+K(so,to),"oTH",H); add(fe+"|"+K(so,to),"oTM",M); }
+      if(sd && td){ add(fe+"|"+K(sd,td),"iTH",H); add(fe+"|"+K(sd,td),"iTM",M); }
+    }
   });
   const ing=(f.ingresos||[]).map(function(r){ return { fecha:_madInfFecha(r.Fecha), lote:madLibroTxt(r.Lote).toUpperCase(),
     cg:madLibroTxt(r["Código genético"]), pis:madLibroTxt(r["Piscina Broodstock"]), s:_madInfSala(r.Sala), t:ent(r.Tanque),
@@ -11712,9 +11717,10 @@ function madInfModelo(f, desde, hasta){
       v.hf=v.h0+v.sH-v.mH-v.oH+v.iH-v.dH; v.mf=v.m0+v.sM-v.mM-v.oM+v.iM-v.dM;
       return v;
     });
-    // 2) §5.3 · reorganización (NO se aplica, se señala): traslados dentro de la sala y el balance lejos del censo (del día o
-    //    del siguiente, el más cercano) en algún tanque, sin que la sala pierda animales. Va ANTES del cierre: el saldo de un
-    //    tanque vaciado en una reorganización no es mortalidad (§5.2, condición 5).
+    // 2) §5.3 · reorganización: traslados dentro de la sala y el balance lejos del censo (del día o del siguiente, el más
+    //    cercano) en algún tanque, sin que la sala pierda animales. Va ANTES del cierre: el saldo de un tanque vaciado en una
+    //    reorganización no es mortalidad (§5.2, condición 5).
+    //    🔑 2026-12-10 (usuario, tras ver noviembre con LARC: sin ajustarla la sala 4 acababa en negativo) · SE AJUSTA AL CENSO.
     const enReorg={};
     [1,2,3,4,5].forEach(function(s){
       if(!movSala[dia+"|"+s]) return;
@@ -11737,10 +11743,27 @@ function madInfModelo(f, desde, hasta){
       });
       const grande=dif.some(function(x){ return Math.abs(x.dH)>MAD_INF_UMBRAL_REORG || Math.abs(x.dM)>MAD_INF_UMBRAL_REORG; });
       if(!grande || Math.abs(sH)>MAD_INF_UMBRAL_REORG || Math.abs(sM)>MAD_INF_UMBRAL_REORG) return;
+      // Objetivo de cada tanque señalado = censo del día − salidas «Transferencia» + entradas «Transferencia» (el censo se toma
+      // tras las agrupaciones y antes de las transferencias); sin censo ese día en el tanque (y la sala sí lo tiene), 0; si la
+      // sala no tiene censo ese día, el del siguiente tal cual. Los traslados del tanque ese día pasan a ser el NETO que lleva
+      // a ese objetivo: entrada si es positivo, salida si es negativo.
+      const salaHoy=vs.some(function(v){ return v.s===s && censo[dia+"|"+K(s,v.t)]; });
       dif.forEach(function(x){
         if(!x.dH && !x.dM) return;
-        enReorg[K(s,x.v.t)]=1;
-        reorg.push({ fecha:dia, s:s, t:x.v.t, v:x.v, hf:x.v.hf, mf:x.v.mf, cH:x.cH, cM:x.cM, dH:x.dH, dM:x.dM });
+        const v=x.v, k=K(s,v.t), tr=sum[dia+"|"+k] || {};
+        const c=salaHoy ? censo[dia+"|"+k] : censo[_madInfDia(dia,1)+"|"+k];
+        const ajT=!!(c && salaHoy);                          // un tanque que el censo no muestra queda en 0, sin más
+        const obj={ H:c ? c.h - (ajT ? (tr.oTH||0) - (tr.iTH||0) : 0) : 0, M:c ? c.m - (ajT ? (tr.oTM||0) - (tr.iTM||0) : 0) : 0 };
+        const antes=[v.hf, v.mf];
+        [["H","h0"],["M","m0"]].forEach(function(p){
+          const neto=obj[p[0]] - (v[p[1]] + v["s"+p[0]] - v["m"+p[0]] - v["d"+p[0]]);
+          v["i"+p[0]]=neto>=0 ? neto : 0; v["o"+p[0]]=neto<0 ? -neto : 0;
+        });
+        v.hf=v.h0+v.sH-v.mH-v.oH+v.iH-v.dH; v.mf=v.m0+v.sM-v.mM-v.oM+v.iM-v.dM;
+        v.reorg={ H:v.iH-v.oH, M:v.iM-v.oM, oH:obj.H, oM:obj.M };
+        enReorg[k]=1;
+        reorg.push({ fecha:dia, s:s, t:v.t, v:v, hf:antes[0], mf:antes[1], cH:x.cH, cM:x.cM, dH:x.dH, dM:x.dM });
+        ajustes.push({ fecha:dia, s:s, t:v.t, v:v, tipo:"Reorganización de sala", H:v.reorg.H, M:v.reorg.M });
       });
     });
     // 3) §5.2 · cierre de tanque, lote del día y balance.
@@ -11769,7 +11792,7 @@ function madInfModelo(f, desde, hasta){
       return v;
     });
   });
-  reorg.forEach(function(x){ x.lote=x.v.lote; delete x.v; });
+  reorg.concat(ajustes).forEach(function(x){ if(x.v){ x.lote=x.v.lote; delete x.v; } });
   // §5.4 · los partes excluidos, en Control y con comentario en la celda de Mortalidad.
   rep.casos.forEach(function(c){
     if(!filas[c.fecha]) return;
@@ -11990,6 +12013,11 @@ function madInfXlsxPartes(M, opts){
         const txt=v.repetido.map(function(p){ return "Se excluyó el parte repetido de las "+p.horaB+" (igual al de las "+p.horaA+"): "+p.H+" H / "+p.M+" M no se suman dos veces."; }).join(" ");
         marca[13]=1; ws.nota(r, 13, txt);
       }
+      if(v.reorg){
+        const txt="Reorganización de la sala: los traslados de este día se calcularon con el censo ("+v.reorg.oH+" H / "+v.reorg.oM+" M tras las transferencias del día); la hoja Movimientos no la registra completa.";
+        const con=[17,18,19,20].filter(function(c){ return x[c]; });
+        (con.length ? con : [17]).forEach(function(c){ marca[c]=1; ws.nota(r, c, txt); });
+      }
       Object.keys(MAD_INF_MOV).forEach(function(c){
         c=+c;
         const s=marca[c] ? (MAD_INF_AMARILLO[base[c-4]] || base[c-4]) : base[c-4];
@@ -12105,7 +12133,7 @@ function madInfControlXml(M, opts){
     "Lote del tanque = censo del día (Alimentación); si ese día no hay censo, el último conocido; si hay siembra, el de la siembra. Inicio de producción = primer desove del lote (hoja Lotes).",
     "Cierre de tanque: cuando un tanque se vacía (descarte final o traslado total) y el censo ya no lo muestra en los "+MAD_INF_DIAS_CENSO+" días siguientes, el saldo que quedaba sin registrar se suma a la Mortalidad de ese día, para que el tanque cierre en 0. Esas celdas van en amarillo con comentario.",
     "Partes repetidos: dos partes de la misma sala y día, a "+MAD_INF_MIN_REPETIDO+" minutos o menos y con cifras idénticas en todos sus tanques comunes; el segundo no se suma (celda en amarillo con comentario).",
-    "Reorganizaciones: no se ajustan. Si un día hubo traslados dentro de una sala y el balance se aleja del censo más de "+MAD_INF_UMBRAL_REORG+" animales sin que la sala pierda animales, se señala abajo para revisar la hoja Movimientos.",
+    "Reorganización de sala: si un día hubo traslados dentro de una sala y el balance se aleja del censo más de "+MAD_INF_UMBRAL_REORG+" animales sin que la sala pierda animales, los traslados de esos tanques se calculan con el censo de ese día (menos las transferencias, que el censo aún no trae). Celdas en amarillo con comentario; el detalle va abajo.",
     "Rótulo de lote: "+(cerrados.length ? cerrados.map(function(l){ return l+" cerrado el "+_madInfCorta(M.cierreLote[l]); }).join(", ")+" (Fin de Ciclo); desde el día siguiente ya no aparecen en el rótulo de los tanques mixtos." : "ningún lote se cerró en el periodo (Fin de Ciclo)."),
     "Los balances negativos se marcan en rojo; "+(M.neg.length ? "hay "+M.neg.length+" (ver abajo)." : "no queda ninguno.")
   ];
@@ -12153,8 +12181,8 @@ function madInfControlXml(M, opts){
   ws.put(r, 6, 101, "Sumado a Mortalidad"); ws.put(r, 7, 101, null);
   ws.put(r, 8, 78, tc.reduce(function(s,a){ return s+a.H; },0)); ws.put(r, 9, 78, tc.reduce(function(s,a){ return s+a.M; },0));
   ws.merge(r,6,r,7); r++;
-  ws.put(r, 2, 68, "Parte repetido excluido: valor negativo = animales que no se suman dos veces."); r+=2;
-  ws.put(r, 2, 70, "Posible reorganización sin registrar completa (NO se ajustó: revisar la hoja Movimientos)"); r++;
+  ws.put(r, 2, 68, "Parte repetido excluido: valor negativo = animales que no se suman dos veces. Reorganización de sala: positivo = entrada neta al tanque; negativo = salida neta."); r+=2;
+  ws.put(r, 2, 70, "Reorganizaciones ajustadas al censo (revisar la hoja Movimientos)"); r++;
   ["Fecha","Sala","TQ","Lote","Balance H","Balance M","Censo H","Censo M","Dif. H","Dif. M"].forEach(function(t,j){ ws.put(r, 2+j, 71, t); });
   ws.alto[r]=[25.5,0]; r++;
   if(M.reorg.length) M.reorg.forEach(function(x){
@@ -12163,7 +12191,7 @@ function madInfControlXml(M, opts){
     r++;
   });
   else { ws.put(r, 2, 72, "Ninguna"); for(let c=3; c<=11; c++) ws.put(r, c, 72, null); r++; }
-  ws.put(r, 2, 68, "Dif. = balance final del día − censo (del día o del siguiente, el más cercano). Valor positivo: el balance tiene más animales que el censo."); r+=2;
+  ws.put(r, 2, 68, "Balance = el de las hojas ANTES del ajuste. Dif. = ese balance − censo (del día o del siguiente, el más cercano): positivo, el balance tenía más animales que el censo."); r+=2;
   ws.put(r, 2, 70, "Días con balance negativo"); r++;
   ["Fecha","Sala","TQ","Lote","Balance final H","Balance final M"].forEach(function(t,j){ ws.put(r, 2+j, 71, t); });
   ws.alto[r]=[25.5,0]; r++;

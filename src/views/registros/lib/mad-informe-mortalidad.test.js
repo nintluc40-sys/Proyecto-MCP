@@ -247,43 +247,76 @@ describe('📊 Informe · partes repetidos (§5.4)', () => {
   });
 });
 
-describe('📊 Informe · reorganización (§5.3: se SEÑALA, no se ajusta)', () => {
+describe('📊 Informe · reorganización (§5.3: se AJUSTA al censo; decisión del 10-12 tras ver noviembre)', () => {
+  // T1 tenía 50 ♀; la agrupación de 10 a T2 está en el censo (T1 20, T2 30) pero Movimientos no trae el resto.
   const REORG = () => ({
     alimentacion: [cen('2030-02-28', 4, 1, 'ZC', 50, 0), cen(D1, 4, 1, 'ZC', 20, 0), cen(D1, 4, 2, 'ZC', 30, 0)],
-    tanques: [], movimientos: [mov(D1, 4, 1, 4, 2, 10, 0)], ingresos: [], lotes: [], cierres: [],
+    tanques: [], movimientos: [mov(D1, 4, 1, 4, 2, 10, 0, 'Agrupación')], ingresos: [], lotes: [], cierres: [],
   });
-  it('🔴 traslados dentro de la sala y balance lejos del censo sin que la sala pierda animales → aviso', () => {
+  it('🔴 se detecta: traslados dentro de la sala y balance lejos del censo sin que la sala pierda animales', () => {
     const m = H.madInfModelo(REORG(), D1, D1);
-    expect(m.reorg.map((x) => [x.t, x.hf, x.cH, x.dH])).toEqual([[1, 40, 20, 20], [2, 10, 30, -20]]);
+    expect(m.reorg.map((x) => [x.t, x.hf, x.cH, x.dH, x.lote])).toEqual([[1, 40, 20, 20, 'ZC'], [2, 10, 30, -20, 'ZC']]);
   });
-  it('🔴 y NO se aplica el cierre en esos tanques (su saldo no es mortalidad)', () => {
+  it('🔴 y los traslados del día pasan a ser el NETO que lleva al censo (salida o entrada), anotado en Control', () => {
     const m = H.madInfModelo(REORG(), D1, D1);
-    expect(fila(m, D1, 4, 1).cierre).toBeUndefined();
-    expect([fila(m, D1, 4, 1).hf, fila(m, D1, 4, 1).mH]).toEqual([40, 0]);
-    expect(m.ajustes).toEqual([]);
+    const t1 = fila(m, D1, 4, 1), t2 = fila(m, D1, 4, 2);
+    expect([t1.oH, t1.iH, t1.hf, t2.oH, t2.iH, t2.hf]).toEqual([30, 0, 20, 0, 30, 30]);
+    expect(t1.reorg).toEqual({ H: -30, M: 0, oH: 20, oM: 0 });
+    expect(m.ajustes).toEqual([
+      { fecha: D1, s: 4, t: 1, tipo: 'Reorganización de sala', H: -30, M: 0, lote: 'ZC' },
+      { fecha: D1, s: 4, t: 2, tipo: 'Reorganización de sala', H: 30, M: 0, lote: 'ZC' }]);
   });
-  it('un tanque que el censo ya no muestra cuenta como vacío', () => {
+  it('🔴 el censo aún no trae las TRANSFERENCIAS del día: se suman al objetivo', () => {
+    const f = REORG();
+    f.movimientos.push(mov(D1, 4, 2, 4, 1, 5, 0));
+    const m = H.madInfModelo(f, D1, D1);
+    expect([fila(m, D1, 4, 1).hf, fila(m, D1, 4, 2).hf]).toEqual([25, 25]);
+  });
+  it('🔴 sin censo ese día en la sala, el del día siguiente tal cual', () => {
+    const f = REORG();
+    f.alimentacion = [cen('2030-02-28', 4, 1, 'ZC', 50, 0), cen(D2, 4, 1, 'ZC', 20, 0), cen(D2, 4, 2, 'ZC', 30, 0)];
+    f.movimientos.push(mov(D1, 4, 2, 4, 1, 5, 0));
+    const m = H.madInfModelo(f, D1, D1);
+    expect([fila(m, D1, 4, 1).hf, fila(m, D1, 4, 2).hf]).toEqual([20, 30]);
+  });
+  it('🔴 no se aplica el cierre en esos tanques (su saldo no es mortalidad)', () => {
+    const m = H.madInfModelo(REORG(), D1, D1);
+    expect([fila(m, D1, 4, 1).cierre, fila(m, D1, 4, 1).mH]).toEqual([undefined, 0]);
+    expect(m.ajustes.filter((a) => a.tipo === 'Cierre de tanque')).toEqual([]);
+  });
+  it('🔴 un tanque que el censo ya no muestra cuenta como vacío y queda en 0 (nunca negativo)', () => {
     const f = REORG();
     f.alimentacion = [cen('2030-02-28', 4, 1, 'ZC', 50, 0), cen(D1, 4, 2, 'ZC', 50, 0)];
+    f.movimientos = [mov(D1, 4, 1, 4, 2, 10, 0)];
     const m = H.madInfModelo(f, D1, D1);
     expect(m.reorg.map((x) => [x.t, x.cH, x.dH])).toEqual([[1, 0, 40], [2, 50, -40]]);
+    expect([fila(m, D1, 4, 1).hf, fila(m, D1, 4, 2).hf, m.neg]).toEqual([0, 60, []]);
   });
-  it('diferencias de 10 o menos no avisan', () => {
+  it('diferencias de 10 o menos no se tocan', () => {
     const f = REORG();
     f.alimentacion = [cen('2030-02-28', 4, 1, 'ZC', 50, 0), cen(D1, 4, 1, 'ZC', 30, 0), cen(D1, 4, 2, 'ZC', 20, 0)];
-    expect(H.madInfModelo(f, D1, D1).reorg).toEqual([]);                // diferencias de ±10
+    const m = H.madInfModelo(f, D1, D1);
+    expect([m.reorg, fila(m, D1, 4, 1).oH, fila(m, D1, 4, 2).iH]).toEqual([[], 10, 10]);   // diferencias de ±10: lo de la hoja
   });
   it('si la sala PIERDE animales no es reorganización', () => {
     const f = REORG();
     f.alimentacion = [cen('2030-02-28', 4, 1, 'ZC', 50, 0), cen(D1, 4, 1, 'ZC', 20, 0), cen(D1, 4, 2, 'ZC', 10, 0)];
     expect(H.madInfModelo(f, D1, D1).reorg).toEqual([]);
   });
-  it('sin traslados dentro de la sala no avisa', () => {
+  it('sin traslados dentro de la sala no se toca', () => {
     const f = REORG();
     f.movimientos = [mov(D1, 4, 1, 5, 7, 10, 0)];
     expect(H.madInfModelo(f, D1, D1).reorg).toEqual([]);
   });
+  it('🔴 en el Excel: los traslados ajustados en amarillo con comentario', () => {
+    const x = H.madInfXlsxPartes(H.madInfModelo(REORG(), D1, D1), {}), s = x.partes['xl/worksheets/sheet1.xml'];
+    expect([estiloR(s, 'Q32'), estiloR(s, 'S33'), estiloR(s, 'Q33')]).toEqual([46, 46, 28]);
+    expect(x.partes['xl/comments1.xml']).toContain('<comment ref="Q32"');
+    expect(x.partes['xl/comments1.xml']).toContain('Reorganización de la sala: los traslados de este día se calcularon con el censo (20 H / 0 M');
+    expect(x.partes['xl/worksheets/sheet2.xml']).toContain('Reorganizaciones ajustadas al censo');
+  });
 });
+const estiloR = (xml, ref) => { const m = new RegExp('<c r="' + ref + '" s="(\\d+)"').exec(xml); return m ? +m[1] : null; };
 
 describe('📊 Informe · el resumen del periodo y Control', () => {
   it('🔴 el resumen suma cada columna de los días y empata con el último día', () => {
@@ -404,7 +437,7 @@ describe('📊 Informe · el Excel (§6)', () => {
     expect(c).toContain('Total cierres');
     expect(c).toContain('ZB cerrado el 2-mar');
     expect(c).toContain('hay 2 (ver abajo).');
-    expect(c).toContain('Posible reorganización sin registrar completa');
+    expect(c).toContain('Reorganizaciones ajustadas al censo');
     expect(c).toContain('>Ninguna<');
     expect(c).toContain('leídas el 2030-04-02');
   });
