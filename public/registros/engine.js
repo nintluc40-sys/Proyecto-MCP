@@ -20043,6 +20043,10 @@ async function _madReproRegistrarElegidas(seq){
 // Sin historial visual — la grilla ES la vista del día.
 const _SALA_TEMP_KEYS = ["temp_02","temp_04","temp_06","temp_08","temp_10","temp_12","temp_14","temp_16","temp_18","temp_20","temp_22","temp_00"];
 const _SALA_OX_KEYS   = ["ox_06","ox_12","ox_18","ox_00"];
+/* 2026-12-10 (usuario) · LA TEMPERATURA AMBIENTE, cada 2 horas: «a lado de cada hora … otra columna denominada: Amb.», la de la
+   sala y a su lado la del ambiente. Una por cada hora de temperatura, en el MISMO orden; mismo rango (0–40 °C) y misma regla:
+   fuera de rango se marca y no se guarda. En la hoja van AL FINAL (ver buildMadPayload): la llave es posicional [0,1]. */
+const _SALA_AMB_KEYS  = _SALA_TEMP_KEYS.map(function(k){ return k.replace("temp_", "amb_"); });
 /* ⚠⚠ RANGO DE TEMPERATURA DE SALA · decisión del usuario (2026-09-12, punto D13): una sala de
    maduración NO pasa de 40 °C. Vive en UN sitio porque lo usan dos —el min/max de la celda y
    el colector— y dos números escritos aparte divergen en silencio.
@@ -20096,10 +20100,11 @@ function renderMadSalas(){
     const d = r ? r.data : {};
     const st = r ? (r.synced ? "✅" : "⏳") : "○";
     const tempCells = _SALA_TEMP_KEYS.map((k,ki) =>
-      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${4+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-"></td>`
+      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${4+2*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-"></td>`
+      + `<td class="sal-amb"><input class="pinp" type="number" name="sg_${si}_${_SALA_AMB_KEYS[ki]}" data-r="${si}" data-c="${5+2*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,_SALA_AMB_KEYS[ki])}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-" title="Temperatura ambiente"></td>`
     ).join("");
     const oxCells = _SALA_OX_KEYS.map((k,ki) =>
-      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${16+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="0" max="20" step="0.01" inputmode="decimal" placeholder="-"></td>`
+      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${28+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="0" max="20" step="0.01" inputmode="decimal" placeholder="-"></td>`
     ).join("");
     return `<tr>
       <td class="tqc" style="font-size:10px;min-width:60px">${escapeHtml(sala)}</td>
@@ -20114,7 +20119,7 @@ function renderMadSalas(){
 
   const thTemp = _SALA_TEMP_KEYS.map(k => {
     const h = k.replace("temp_","");
-    return `<th>${h.slice(0,2)}:${h.slice(2)}</th>`;
+    return `<th>${h.slice(0,2)}:${h.slice(2)}</th><th class="sal-amb" title="Temperatura ambiente">Amb.</th>`;
   }).join("");
   const thOx = _SALA_OX_KEYS.map(k => {
     const h = k.replace("ox_","");
@@ -20145,7 +20150,7 @@ function renderMadSalas(){
             <th>Estado por lote</th>
             <th>RAS</th>
             <th>Toneladas<br><span style="font-weight:400;font-size:9px">por tanque</span></th>
-            <th colspan="12" class="thg">Temperatura (°C) · cada 2 horas</th>
+            <th colspan="${2*_SALA_TEMP_KEYS.length}" class="thg">Temperatura (°C) · cada 2 horas · sala y Amb. (ambiente)</th>
             <th colspan="4" class="thg2">O₂ (mg/L) · cada 6 horas</th>
           </tr>
           <tr>
@@ -20283,7 +20288,7 @@ function _collectSalasGrid(fechaOverride){
        hoja se llenaría de filas que sólo dicen el volumen del tanque, que es del catálogo y no
        una medición. Si la fila tiene algo más, las toneladas se persisten con ella. */
     let hasAny = !!(data.estado || data.estado_lote || data.ras);
-    _SALA_TEMP_KEYS.forEach(k => {
+    _SALA_TEMP_KEYS.concat(_SALA_AMB_KEYS).forEach(k => {
       const el = fp.querySelector('[name="sg_' + si + '_' + k + '"]');
       const v = el ? el.value : "";
       if(v === ""){ data[k] = ""; if(el && el.classList) el.classList.remove("inp-bad"); return; }
@@ -20292,7 +20297,7 @@ function _collectSalasGrid(fechaOverride){
          en rojo y se anota, para que saveMadSalasGrid lo DIGA. Ver la cabecera de _SALA_TEMP_MAX. */
       const fuera = !isFinite(n) || n < _SALA_TEMP_MIN || n > _SALA_TEMP_MAX;
       if(el && el.classList) el.classList.toggle("inp-bad", fuera);
-      if(fuera){ fueraDeRango.push({ sala: sala, hora: "Temperatura " + parseInt(k.replace("temp_",""),10) + ":00", valor: v }); data[k] = ""; return; }
+      if(fuera){ fueraDeRango.push({ sala: sala, hora: (k.indexOf("amb_") === 0 ? "Temperatura ambiente " : "Temperatura ") + parseInt(k.replace(/^(temp|amb)_/,""),10) + ":00", valor: v }); data[k] = ""; return; }
       data[k] = n; hasAny = true;
     });
     _SALA_OX_KEYS.forEach(k =>   { const v = g(k); if(v !== ""){ data[k] = sanitizeNum(v,0,20); hasAny = true; } else { data[k] = ""; } });
@@ -20317,7 +20322,7 @@ function _madSalasVaciar(fechaOverride){
   const fechaEl = document.getElementById("mad-salas-fecha");
   const fecha = isValidDate(fechaOverride) ? fechaOverride : ((fechaEl && isValidDate(fechaEl.value)) ? fechaEl.value : today());
   if(!r || !fp || r.fecha !== fecha) return 0;
-  const claves = ["estado", "estado_lote", "ras"].concat(_SALA_TEMP_KEYS, _SALA_OX_KEYS);
+  const claves = ["estado", "estado_lote", "ras"].concat(_SALA_TEMP_KEYS, _SALA_AMB_KEYS, _SALA_OX_KEYS);
   const list = loadMad("salas");
   let n = 0;
   const enHoja = [];
@@ -22156,7 +22161,7 @@ function downloadMadPDF(ficha){
        función y el PDF salió con las columnas corridas. Si tocas esta lista, baja a rowsHtml. */
     headers = ['#','Fecha','Sala','Estado','Estado por lote','RAS','Ton',
       'T 02:00','T 04:00','T 06:00','T 08:00','T 10:00','T 12:00','T 14:00','T 16:00','T 18:00','T 20:00','T 22:00','T 00:00',
-      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00','Estado sync'];
+      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00'].concat(_SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), ['Estado sync']);
     rowsHtml = list.map((r, idx) => {
       const d = r.data || {};
       const st = r.synced ? '<b style="color:#166534">✔ Sinc.</b>' : '<b style="color:#92400e">⏳ Pend.</b>';
@@ -22184,6 +22189,7 @@ function downloadMadPDF(ficha){
         <td>${pdfVal(d.ox_12)}</td>
         <td>${pdfVal(d.ox_18)}</td>
         <td>${pdfVal(d.ox_00)}</td>
+        ${_SALA_AMB_KEYS.map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
         <td>${st}</td>
       </tr>`;
     }).join('');
@@ -22330,14 +22336,18 @@ function buildMadPayload(ficha, records){
         /* «Toneladas» (2026-09-15) va DETRÁS de «Estado por lote» por lo mismo que aquélla fue
            la última en su día: añadir al final no mueve la llave posicional [0,1] ni toca las
            filas que ya existen. En la GRILLA sí va al lado del RAS, que es donde se lee. */
-        "Estado por lote", "Toneladas"],
+        "Estado por lote", "Toneladas",
+        /* 2026-12-10 · la temperatura AMBIENTE (12) va detrás de «Toneladas» por lo mismo: al final no mueve la llave [0,1] ni
+           las filas que ya existen, y ensureHeaders crea las columnas. Con ellas la hoja pasa de 22 a 34 columnas: LIMITS.mad
+           subió a 40 en el GAS (un envío más ancho que el tope se RECHAZA entero). */
+        "Temperatura ambiente 2:00","Temperatura ambiente 4:00","Temperatura ambiente 6:00","Temperatura ambiente 8:00","Temperatura ambiente 10:00","Temperatura ambiente 12:00","Temperatura ambiente 14:00","Temperatura ambiente 16:00","Temperatura ambiente 18:00","Temperatura ambiente 20:00","Temperatura ambiente 22:00","Temperatura ambiente 0:00"],
       rows: records.map(r => {
         const d = r.data || {};
         return [d.fecha, d.sala, d.estado,
           num(d.temp_02), num(d.temp_04), num(d.temp_06), num(d.temp_08), num(d.temp_10), num(d.temp_12),
           num(d.temp_14), num(d.temp_16), num(d.temp_18), num(d.temp_20), num(d.temp_22), num(d.temp_00),
           num(d.ox_06), num(d.ox_12), num(d.ox_18), num(d.ox_00), d.ras,
-          d.estado_lote || "", num(d.toneladas)];
+          d.estado_lote || "", num(d.toneladas)].concat(_SALA_AMB_KEYS.map(function(k){ return num(d[k]); }));
       })
     };
   }
@@ -33709,7 +33719,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "5c3ef6cb85df";
+const GAS_VERSION = "e7a36b7f6e92";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -33807,7 +33817,9 @@ const LIMITS = {
   // que el margen es lo que evita llegar siquiera al rechazo.
   // ⚠ AQUI PONIA "con 21 columnas" y caduco el 2026-09-15, cuando Sala gano "Toneladas".
   // El ancho NO se anota: lo dice buildMadPayload("salas") en el motor, o la propia hoja.
-  mad:     { maxRows: 1000, maxCols: 32 },
+  // Subido de 32 a 40 el 2026-12-10: Sala gana la temperatura AMBIENTE de cada hora (12 columnas al final), y pasa a ser
+  // más ancha que el tope anterior; con 40 queda el mismo margen de seis que se quiso al subirlo a 32.
+  mad:     { maxRows: 1000, maxCols: 40 },
   // Biomol: 23 columnas desde 2026-08-23 (las 19 anteriores MENOS la pareja
   // genérica, que se retiró, MÁS el Ct y las copias de WSSV, IHHNV y AHPND/EMS).
   // maxCols subió de 20 a 32 con holgura, y el despliegue lo lleva desde el 2026-08-24.

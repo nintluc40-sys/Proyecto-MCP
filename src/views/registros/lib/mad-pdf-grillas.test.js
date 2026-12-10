@@ -84,6 +84,17 @@ describe('Maduración · PDF de Salas', () => {
     expect(doc.querySelector('.doc-code').textContent).toBe('OMR-MAD-SAL');
     expect(doc.querySelector('title').textContent).toMatch(/^MAD-SAL_\d{8}_2reg$/);
   });
+  it('🔴 lleva la temperatura ambiente de cada hora (10-12), cada valor bajo su cabecera', () => {
+    sembrar('salas', [{ id: 'a', ts: 2000, synced: true, data: { fecha: '2026-09-10', sala: 'Sala 4', temp_08: 28.1, amb_08: 31.5, amb_00: 24 } }]);
+    H.downloadMadPDF('salas');
+    const doc = pdf();
+    const cab = Array.from(doc.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+    expect(cab.filter((t) => /^Amb /.test(t))).toHaveLength(12);
+    const fila = Array.from(doc.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent.trim());
+    expect(fila[cab.indexOf('Amb 08:00')]).toBe('31.5');
+    expect(fila[cab.indexOf('Amb 00:00')]).toBe('24');
+    expect(fila[cab.indexOf('T 08:00')]).toBe('28.1');
+  });
 });
 
 describe('Maduración · PDF de Tanques', () => {

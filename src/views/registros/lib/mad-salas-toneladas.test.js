@@ -203,10 +203,10 @@ describe('Maduración · Salas · Toneladas · se guarda lo que hay en la CELDA'
 describe('Maduración · Salas · Toneladas · dónde cae en la hoja', () => {
   const payload = (data) => H.buildMadPayload('salas', [{ data }]);
 
-  it('la columna va LA ÚLTIMA de la hoja, detrás de «Estado por lote»', () => {
+  it('la columna va detrás de «Estado por lote», en la 22.ª (desde el 10-12 la siguen las 12 de temperatura ambiente)', () => {
     const p = payload({ fecha: '2026-09-15', sala: 'Sala 2', toneladas: 21 });
-    expect(p.headers[p.headers.length - 1]).toBe('Toneladas');
-    expect(p.headers[p.headers.length - 2]).toBe('Estado por lote');
+    expect(p.headers.indexOf('Toneladas')).toBe(21);
+    expect(p.headers[20]).toBe('Estado por lote');
   });
 
   it('🔑 la llave posicional [0,1] del GAS sigue siendo Fecha y Sala', () => {
