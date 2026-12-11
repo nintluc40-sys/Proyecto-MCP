@@ -11,12 +11,13 @@ const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['madWspSaludo', 'madWspFechaLarga', 'madWspNum', 'madWspIngreso', 'madWspMovimientos', 'madWspDesoves', 'madWspTanques',
   'madIngCopiarWsp', 'madMovCopiarWsp', 'madDesCopiarWsp', 'madTqWspPanel', 'madTqCopiarWsp', 'MAD_WSP_TQ_KEY',
-  'renderMadIngreso', 'renderMadMovimientos', 'renderMadDesoves', 'renderMadTanques', 'madTanquesSalaChange'];
+  'renderMadIngreso', 'renderMadMovimientos', 'renderMadDesoves', 'renderMadTanques', 'madTanquesSalaChange', 'madWspSalasDeHoja'];
 const H = {};
 let avisos = [];
 let copiado = null;
 let hoja = [];
 let pedidas = [];
+let fallan = [];   // hojas que no responden
 
 beforeAll(async () => {
   if (typeof globalThis.localStorage === 'undefined') {
@@ -48,8 +49,10 @@ beforeAll(async () => {
   globalThis.fetch = async (url) => {
     const u = String(url);
     pedidas.push(decodeURIComponent((/sheet=([^&]*)/.exec(u) || [])[1] || ''));
-    if (hoja === null) throw new Error('sin red');
-    return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, rows: hoja }) };
+    const nombre = decodeURIComponent((/sheet=([^&]*)/.exec(u) || [])[1] || '');
+    if (hoja === null || fallan.includes(nombre)) throw new Error('sin red');
+    const filas = (hoja && !Array.isArray(hoja)) ? (hoja[nombre] || []) : hoja;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, rows: filas }) };
   };
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { copiado = t; } }, configurable: true });
@@ -57,7 +60,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
-  avisos = []; copiado = null; hoja = []; pedidas = [];
+  avisos = []; copiado = null; hoja = []; pedidas = []; fallan = [];
 });
 
 const F = '2026-12-03';
@@ -107,17 +110,17 @@ describe('🔀 Movimientos · el mensaje', () => {
 });
 
 describe('🥚 Desoves · el mensaje', () => {
-  it('🔴 por lote desoves y huevos (y no viables), el total; y los N2/N5 contados ese día', () => {
+  it('🔴 por lote desoves y huevos (y no viables), el total; y los N2/N5 contados ese día con su fertilidad y nauplios por hembra (idea 3)', () => {
     const DES = [
       { Fecha: F, Lote: 'Q4', Desoves: 30, 'Total de huevos': 3000000, 'Hembras no viables': 2 },
       { Fecha: F, Lote: 'Q4', Desoves: 10, 'Total de huevos': 1000000 },
       { Fecha: F, Lote: 'Q5', Desoves: 1, 'Total de huevos': 120000 },
-      { Fecha: '2026-12-01', Lote: 'Q3', Desoves: 8, 'Total de huevos': 1, 'Fecha N2': F, N2: 500000, 'Fecha N5': '2026-12-05', N5: 9 },
+      { Fecha: '2026-12-01', Lote: 'Q3', Desoves: 8, 'Total de huevos': 1000000, 'Fecha N2': F, N2: 500000, 'Fecha N5': '2026-12-05', N5: 9 },
       { Fecha: '2026-11-29', Lote: 'Q2', Desoves: 8, 'Total de huevos': 1, 'Fecha N5': F, N5: 250000 },
     ];
     expect(H.madWspDesoves(DES, F, 20)).toBe('Buenas noches, hoy 3 de diciembre desoves\n\n'
       + 'Lote Q4 = 40 desoves · 4.000.000 huevos (2 hembras no viables)\nLote Q5 = 1 desove · 120.000 huevos\nTotal = 41 desoves · 4.120.000 huevos\n\n'
-      + 'Nauplios N2:\nLote Q3 = 500.000\n\nNauplios N5:\nLote Q2 = 250.000');
+      + 'Nauplios N2:\nLote Q3 = 500.000 (fertilidad 50 %)\n\nNauplios N5:\nLote Q2 = 250.000 (31.250 por hembra)');
     expect(H.madWspDesoves(DES, '2026-12-09', 20)).toBe('');
   });
 });
@@ -148,23 +151,49 @@ describe('🛢️ Tanques · el mensaje por bloques', () => {
   });
   it('🔴 mortalidad y descartes por sala y tanque (machos y hembras), sumando los partes del día', () => {
     expect(H.madWspTanques(LIBRO, TQ, F, 9, { mort: true })).toBe('Buenos días\n\nMortalidad de hoy 3 de diciembre:\n'
-      + 'Sala 2 = muertas 3 ♀ · muertos 1 ♂ · descarte 4 ♀\n  T3 Q1: muertas 3 ♀ · muertos 1 ♂ · descarte 4 ♀\n'
-      + 'Total = muertas 3 ♀ · muertos 1 ♂ · descarte 4 ♀');
-    expect(H.madWspTanques(LIBRO, TQ, '2026-12-09', 9, { mort: true })).toContain('Sin mortalidad registrada');
+      + 'Sala 2 = muertas 3 ♀ · muertos 1 ♂ · descarte 4 ♀ · total 8 (ayer 0 ↑)\n  T3 Q1: muertas 3 ♀ · muertos 1 ♂ · descarte 4 ♀\n'
+      + 'Total = muertas 3 ♀ · muertos 1 ♂ · descarte 4 ♀ · total 8 (ayer 50 ↓)');
+    expect(H.madWspTanques(LIBRO, TQ, '2026-12-09', 9, { mort: true })).toMatch(/Sin mortalidad registrada$/);
+    expect(H.madWspTanques(LIBRO, TQ, '2026-12-04', 9, { mort: true })).toContain('Sin mortalidad registrada (ayer 8)');
   });
-  it('🔴 la pesca (cópulas) por sala, por lote y el total, como el ejemplo del usuario', () => {
+  it('🔴 la pesca (cópulas) por sala, por lote y el total, con el % sobre las hembras vivas del día y el de ayer (ideas 1 y 2)', () => {
     expect(H.madWspTanques(LIBRO, TQ, F, 21, { cop: true })).toBe('Buenas noches\n\nPesca de hoy 3 de diciembre (copuladas):\n'
-      + 'Sala 2 = 20 hembras\nSala 4 = 7 hembras\nPor lote:\nQ1 = 20 hembras\nQ4 = 7 hembras\nTotal = 27 hembras');
+      + 'Sala 2 = 20 hembras (67 % de 30 ♀) (ayer 0 ↑)\nSala 4 = 7 hembras (58 % de 12 ♀) (ayer 50 ↓)\nPor lote:\n'
+      + 'Q1 = 20 hembras (67 %) (ayer 0 ↑)\nQ4 = 7 hembras (58 %) (ayer 50 ↓)\nTotal = 27 hembras (64 % de 42 ♀) (ayer 50 ↓)');
+    expect(H.madWspTanques(LIBRO, TQ, '2026-12-04', 21, { cop: true })).toContain('Sin cópulas registradas (ayer 27)');
+    const igual = TQ.concat([{ Fecha: '2026-12-02', Sala: 'Sala 2', Tanque: 3, 'Cópulas': 20 }]);
+    expect(H.madWspTanques(LIBRO, igual, F, 21, { cop: true })).toContain('Sala 2 = 20 hembras (67 % de 30 ♀) (ayer 20 =)');
+    const sinVivas = { tanques: {}, lotes: {} };
+    expect(H.madWspTanques(sinVivas, TQ, F, 21, { cop: true })).toContain('Sala 2 = 20 hembras (ayer 0 ↑)');
   });
   it('🔴 las observaciones, por tanque y de qué tipo', () => {
     expect(H.madWspTanques(LIBRO, TQ, F, 9, { obs: true })).toBe('Buenos días\n\nObservaciones de hoy 3 de diciembre:\n'
       + 'Sala 2 T3 → sanitaria: Necrosis\nSala 4 T1 → operativa: Cambio de agua');
   });
+  const SAL = [
+    { Fecha: F, Sala: 'Sala 3', 'Temperatura 14:00': 20 },
+    { Fecha: F, Sala: 'Sala 1', 'Temperatura 2:00': 28, 'Temperatura 14:00': 29.5, 'Temperatura entrada 14:00': 27, 'Temperatura ambiente 14:00': 31, 'Oxígeno 12:00': 5.2 },
+    { Fecha: F, Sala: 'Sala 3', 'Temperatura 14:00': '28,4' },
+    { Fecha: '2026-12-02', Sala: 'Sala 2', 'Temperatura 14:00': 30 },
+  ];
+  it('🔴 la hoja de Salas se lee como la grilla: la última fila de cada sala ese día, con sus columnas de hora', () => {
+    const d = H.madWspSalasDeHoja(SAL, F);
+    expect(d.map((x) => [x.sala, x.temp_02, x.temp_14, x.ent_14, x.amb_14, x.ox_12, x.ox_06])).toEqual([
+      ['Sala 1', 28, 29.5, 27, 31, 5.2, ''], ['Sala 3', '', 28.4, '', '', '', '']]);
+  });
+  it('🔴 idea 4 · «Temperaturas de Salas» y «Desoves» en el mismo mensaje (el día completo)', () => {
+    const DES = [{ Fecha: F, Lote: 'Q4', Desoves: 3, 'Total de huevos': 300000 }];
+    const t = H.madWspTanques(LIBRO, TQ, F, 15, { sal: true, des: true }, { salas: SAL, desoves: DES });
+    expect(t).toBe('Buenas tardes\n\nTemperaturas de módulos · 03/12 · 14:00\n\nSala 1:\nEntrada: 27\nTanques: 29,5\nAmbiente: 31\nOxígeno: 5,2\n\nSala 3:\nTanques: 28,4\n\n'
+      + 'Desoves de hoy 3 de diciembre:\nLote Q4 = 3 desoves · 300.000 huevos\nTotal = 3 desoves · 300.000 huevos');
+    expect(H.madWspTanques(LIBRO, TQ, '2026-12-05', 15, { sal: true, des: true }, { salas: SAL, desoves: DES }))
+      .toBe('Buenas tardes\n\nTemperaturas de módulos: sin registros guardados\n\nDesoves de hoy 5 de diciembre:\nSin desoves registrados');
+  });
   it('🔴 varios bloques a la vez, en su orden; ninguno = vacío', () => {
-    const t = H.madWspTanques(LIBRO, TQ, F, 9, { obs: true, cop: true, saldo: true, mort: true });
-    expect(['Saldo vivo', 'Mortalidad', 'Pesca', 'Observaciones'].map((s) => t.indexOf(s))).toEqual(
-      ['Saldo vivo', 'Mortalidad', 'Pesca', 'Observaciones'].map((s) => t.indexOf(s)).slice().sort((a, b) => a - b));
-    expect(t.indexOf('Saldo vivo')).toBeGreaterThan(0);
+    const t = H.madWspTanques(LIBRO, TQ, F, 9, { obs: true, des: true, cop: true, saldo: true, mort: true, sal: true }, { salas: SAL, desoves: [] });
+    const pos = ['Temperaturas de módulos', 'Saldo vivo', 'Mortalidad', 'Pesca', 'Desoves de hoy', 'Observaciones'].map((x) => t.indexOf(x));
+    expect(pos[0]).toBeGreaterThan(0);
+    expect(pos).toEqual(pos.slice().sort((a, b) => a - b));
     expect(H.madWspTanques(LIBRO, TQ, F, 9, {})).toBe('');
   });
 });
@@ -202,24 +231,67 @@ describe('📋 Wsp · el botón de cada ficha', () => {
     expect(copiado).toBe(null);
     expect(avisos.at(-1)).toMatch(/No hay desoves guardados en la hoja el 2026-12-03/);
   });
-  it('🔴 Tanques: el panel con los 4 bloques (por defecto mortalidad y cópulas); lo elegido se recuerda; sin ninguno no copia', async () => {
+  it('🔴 Tanques: la caja con los 6 bloques (por defecto mortalidad y cópulas); lo elegido se recuerda; sin ninguno no copia', async () => {
     conSala();
     const btn = document.querySelector('[onclick="madTqWspPanel()"]');
     expect(btn).not.toBe(null);
     H.madTqWspPanel();
     const cajas = () => Array.from(document.querySelectorAll('#tq-wsp-panel .tq-wsp-b'));
-    expect(cajas().map((c) => [c.value, c.checked])).toEqual([['saldo', false], ['mort', true], ['cop', true], ['obs', false]]);
+    expect(cajas().map((c) => [c.value, c.checked])).toEqual([['sal', false], ['saldo', false], ['mort', true], ['cop', true], ['des', false], ['obs', false]]);
     cajas().forEach((c) => { c.checked = false; });
     expect(await H.madTqCopiarWsp()).toBe(null);
     expect(avisos.at(-1)).toMatch(/Marca al menos un bloque/);
-    cajas()[3].checked = true;
+    cajas()[5].checked = true;
     hoja = null;   // sin red: no hay libro → no copia, pero lo elegido ya quedó
     expect(await H.madTqCopiarWsp()).toBe(null);
     expect(copiado).toBe(null);
-    expect(JSON.parse(localStorage.getItem(H.MAD_WSP_TQ_KEY))).toEqual({ saldo: false, mort: false, cop: false, obs: true });
+    expect(JSON.parse(localStorage.getItem(H.MAD_WSP_TQ_KEY))).toEqual({ sal: false, saldo: false, mort: false, cop: false, des: false, obs: true });
     H.madTqWspPanel();   // cerrar
     expect(document.getElementById('tq-wsp-panel').innerHTML).toBe('');
     H.madTqWspPanel();   // y abrir
-    expect(cajas().map((c) => c.checked)).toEqual([false, false, false, true]);
+    expect(cajas().map((c) => c.checked)).toEqual([false, false, false, false, false, true]);
+  });
+});
+
+describe('📋 Wsp · la caja de Tanques lee Salas y Desoves sólo si están marcadas (idea 4)', () => {
+  const conSala = () => { H.renderMadTanques(); document.getElementById('mad-tanques-sala').value = 'Sala 1'; H.madTanquesSalaChange(); };
+  const marca = (vals) => { if (!document.getElementById('tq-wsp-panel').innerHTML) H.madTqWspPanel(); document.querySelectorAll('#tq-wsp-panel .tq-wsp-b').forEach((c) => { c.checked = vals.includes(c.value); }); };
+  it('🔴 con Salas y Desoves marcadas lee sus hojas y las pone en el mensaje; sin marcar, no las pide', async () => {
+    conSala();
+    document.getElementById('mad-tanques-fecha').value = F;
+    hoja = { 'Maduración Sala': [{ Fecha: F, Sala: 'Sala 1', 'Temperatura 14:00': 29 }], 'Maduración Lotes': [{ Fecha: F, Lote: 'Q4', Desoves: 2, 'Total de huevos': 9 }] };
+    marca(['sal', 'des']);
+    const t = await H.madTqCopiarWsp();
+    expect(t).toContain('Temperaturas de módulos · 03/12 · 14:00\n\nSala 1:\nTanques: 29');
+    expect(t).toContain('Desoves de hoy 3 de diciembre:\nLote Q4 = 2 desoves');
+    expect(copiado).toBe(t);
+    expect(pedidas).toContain('Maduración Sala');
+    expect(pedidas).toContain('Maduración Lotes');
+    pedidas = [];
+    marca(['mort']);
+    expect(await H.madTqCopiarWsp()).toContain('Mortalidad de hoy');
+    expect(pedidas).not.toContain('Maduración Sala');
+    expect(pedidas).not.toContain('Maduración Lotes');
+  });
+  it('🔴 si la hoja de Desoves no responde, no copia nada y lo dice', async () => {
+    conSala();
+    document.getElementById('mad-tanques-fecha').value = F;
+    hoja = {};
+    fallan = ['Maduración Lotes'];
+    marca(['cop', 'des']);
+    expect(await H.madTqCopiarWsp()).toBe(null);
+    expect(copiado).toBe(null);
+    expect(avisos.at(-1)).toMatch(/^err\|No se pudo leer la hoja «Maduración Lotes»/);
+  });
+  it('🔴 avisa de lo que sigue en la cola de Tanques y de las hojas marcadas', async () => {
+    conSala();
+    document.getElementById('mad-tanques-fecha').value = F;
+    hoja = {};
+    localStorage.setItem('larv4_syncqueue', JSON.stringify([
+      { payload: { sheetName: 'Maduración Lotes', rows: [[F, 'Q4']] } },
+      { payload: { sheetName: 'Maduración Tanques', rows: [[F, 'Sala 1'], [F, 'Sala 1']] } }]));
+    marca(['cop', 'des']);
+    await H.madTqCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/cola de este equipo, sin llegar a la hoja \(2 de Tanques, 1 de Desoves\)/);
   });
 });

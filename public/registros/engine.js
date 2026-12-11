@@ -10076,9 +10076,11 @@ function madWspMovimientos(filas, fecha, hora){
     +"\n\nTotal = "+[_madWspPlural(tH, "hembra", "hembras"), _madWspPlural(tM, "macho", "machos")].join(" y ");
 }
 
-/** 🥚 DESOVES · por lote, los desoves y huevos del día (y las hembras no viables); y los N2 y N5 contados ese día. */
-function madWspDesoves(filas, fecha, hora){
-  const por={}, orden=[], n2=[], n5=[];
+/** 🥚 DESOVES · por lote, los desoves y huevos del día (y las hembras no viables); y los N2 y N5 contados ese día, con la
+ *  FERTILIDAD (N2 ÷ huevos) y los NAUPLIOS POR HEMBRA (N5 ÷ desoves) de esos desoves (idea 3, 10-12 noche). Sin saludo:
+ *  [] si no hay nada. */
+function _madWspDesovesCuerpo(filas, fecha){
+  const por={}, orden=[], n2={}, o2=[], n5={}, o5=[];
   let tD=0, tH=0;
   (filas||[]).forEach(function(r){
     if(!r) return;
@@ -10089,35 +10091,69 @@ function madWspDesoves(filas, fecha, hora){
       L.d+=_madWspN(r.Desoves); L.h+=_madWspN(r["Total de huevos"]); L.nv+=_madWspN(r["Hembras no viables"]);
       tD+=_madWspN(r.Desoves); tH+=_madWspN(r["Total de huevos"]);
     }
-    if(_madWspDia(r["Fecha N2"])===fecha && _madWspN(r.N2)>0) n2.push("Lote "+l+" = "+madWspNum(_madWspN(r.N2)));
-    if(_madWspDia(r["Fecha N5"])===fecha && _madWspN(r.N5)>0) n5.push("Lote "+l+" = "+madWspNum(_madWspN(r.N5)));
+    if(_madWspDia(r["Fecha N2"])===fecha && _madWspN(r.N2)>0){
+      if(!n2[l]){ n2[l]={ n:0, base:0 }; o2.push(l); }
+      n2[l].n+=_madWspN(r.N2); n2[l].base+=_madWspN(r["Total de huevos"]);
+    }
+    if(_madWspDia(r["Fecha N5"])===fecha && _madWspN(r.N5)>0){
+      if(!n5[l]){ n5[l]={ n:0, base:0 }; o5.push(l); }
+      n5[l].n+=_madWspN(r.N5); n5[l].base+=_madWspN(r.Desoves);
+    }
   });
-  if(!orden.length && !n2.length && !n5.length) return "";
-  const out=[madWspSaludo(hora)+", hoy "+madWspFechaLarga(fecha)+" desoves"];
+  const out=[];
   if(orden.length){
     out.push(orden.map(function(l){ const L=por[l]; return "Lote "+l+" = "+_madWspPlural(L.d, "desove", "desoves")+" · "+madWspNum(L.h)+" huevos"+(L.nv>0 ? " ("+_madWspPlural(L.nv, "hembra no viable", "hembras no viables")+")" : ""); }).join("\n")
       +"\nTotal = "+_madWspPlural(tD, "desove", "desoves")+" · "+madWspNum(tH)+" huevos");
   }
-  if(n2.length) out.push("Nauplios N2:\n"+n2.join("\n"));
-  if(n5.length) out.push("Nauplios N5:\n"+n5.join("\n"));
-  return out.join("\n\n");
+  if(o2.length) out.push("Nauplios N2:\n"+o2.map(function(l){ const x=n2[l]; return "Lote "+l+" = "+madWspNum(x.n)+(x.base>0 ? " (fertilidad "+Math.round(x.n/x.base*100)+" %)" : ""); }).join("\n"));
+  if(o5.length) out.push("Nauplios N5:\n"+o5.map(function(l){ const x=n5[l]; return "Lote "+l+" = "+madWspNum(x.n)+(x.base>0 ? " ("+madWspNum(Math.round(x.n/x.base))+" por hembra)" : ""); }).join("\n"));
+  return out;
+}
+function madWspDesoves(filas, fecha, hora){
+  const c=_madWspDesovesCuerpo(filas, fecha);
+  return c.length ? madWspSaludo(hora)+", hoy "+madWspFechaLarga(fecha)+" desoves\n\n"+c.join("\n\n") : "";
+}
+/** 🏠 La hoja de Salas → las filas que lee madSalasTextoWsp (la última de cada sala ese día). */
+function madWspSalasDeHoja(filas, fecha){
+  const por={};
+  (filas||[]).forEach(function(r){ if(r && _madWspDia(r.Fecha)===fecha && _madWspT(r.Sala)) por[_madWspT(r.Sala)]=r; });
+  const v=function(x){ const t=_madWspT(x); if(t==="") return ""; const n=Number(t.replace(",", ".")); return isFinite(n) ? n : ""; };
+  return Object.keys(por).sort(function(a, b){ return a.localeCompare(b, "es", { numeric:true }); }).map(function(s){
+    const r=por[s], d={ sala:s };
+    _SALA_TEMP_KEYS.forEach(function(k, i){
+      const h=String(+k.slice(5))+":00";
+      d[k]=v(r["Temperatura "+h]); d[_SALA_ENT_KEYS[i]]=v(r["Temperatura entrada "+h]); d[_SALA_AMB_KEYS[i]]=v(r["Temperatura ambiente "+h]);
+    });
+    _SALA_OX_KEYS.forEach(function(k){ d[k]=v(r["Oxígeno "+k.slice(3)+":00"]); });
+    return d;
+  });
 }
 
-/** 🛢️ TANQUES · los bloques que elige el usuario: { saldo, mort, cop, obs }. `libro` = el libro al cierre del día (madLibroAlDia),
- *  para los vivos, los lotes de cada tanque y sus días; `filas` = las de la hoja de Tanques (todas las salas). */
-const MAD_WSP_TQ_BLOQUES = [["saldo","Saldo vivo y días de producción"], ["mort","Mortalidad y descartes"], ["cop","Cópulas (pesca)"], ["obs","Observaciones sanitarias y operativas"]];
+/** 🛢️ TANQUES · los bloques que elige el usuario: { sal, saldo, mort, cop, des, obs }. `libro` = el libro al cierre del día
+ *  (madLibroAlDia), para los vivos, los lotes de cada tanque y sus días; `filas` = las de la hoja de Tanques (todas las salas).
+ *  `extra` (idea 4, 10-12 noche: la caja es el «mensaje del día completo»): { salas: filas de la hoja de Salas, desoves: las de
+ *  Desoves }. La pesca lleva el % sobre las hembras VIVAS del día y, con la mortalidad, «(ayer N ↑)» (ideas 1 y 2). */
+const MAD_WSP_TQ_BLOQUES = [["sal","Temperaturas de Salas"], ["saldo","Saldo vivo y días de producción"], ["mort","Mortalidad y descartes"],
+  ["cop","Cópulas (pesca)"], ["des","Desoves"], ["obs","Observaciones sanitarias y operativas"]];
 function _madWspEdad(r, dia){
   const e=madEdadDeReloj(r, dia);
   const m=/^0 \((\d+) C\)$/.exec(e);
   if(m) return "cuarentena "+_madWspPlural(+m[1], "día", "días");
   return /^\d+$/.test(e) ? _madWspPlural(+e, "día", "días")+" de producción" : "días sin dato";
 }
-function madWspTanques(libro, filas, fecha, hora, bloques){
-  const B=bloques||{}, out=[];
+function _madWspVsAyer(n, a){ return " (ayer "+madWspNum(a)+" "+(n>a ? "↑" : n<a ? "↓" : "=")+")"; }
+function madWspTanques(libro, filas, fecha, hora, bloques, extra){
+  const B=bloques||{}, X=extra||{}, out=[];
   const tanques=(libro && libro.tanques) || {};
   const loteDe=function(sala, tq){ const T=tanques[madUbicKey(sala, tq)]; return T && T.composicion ? madNombreComposicion(T) : ""; };
   const ordenSala=function(a, b){ return a.localeCompare(b, "es", { numeric:true }); };
+  const ayer=madSumarDias(fecha, -1);
   const delDia=(filas||[]).filter(function(f){ return f && _madWspDia(f.Fecha)===fecha; });
+  const deAyer=(filas||[]).filter(function(f){ return f && _madWspDia(f.Fecha)===ayer; });
+  if(B.sal){
+    const t=madSalasTextoWsp(madWspSalasDeHoja(X.salas, fecha), fecha).texto;
+    out.push(t || "Temperaturas de módulos: sin registros guardados");
+  }
   if(B.saldo){
     const porSala={};
     Object.keys(tanques).forEach(function(k){
@@ -10145,53 +10181,79 @@ function madWspTanques(libro, filas, fecha, hora, bloques){
     }
   }
   if(B.mort){
-    const porSala={};
+    const MK=["mh","mm","dh","dm"];
+    const conteo=function(f){ return { mh:_madWspN(f["Hembras muertas"]), mm:_madWspN(f["Machos muertos"]), dh:_madWspN(f["Hembras muertas por descarte de selección"]), dm:_madWspN(f["Machos muertos por descarte de selección"]) }; };
+    const suma=function(c){ return c.mh+c.mm+c.dh+c.dm; };
+    const porSala={}, ayerSala={};
+    let ayerTot=0;
+    deAyer.forEach(function(f){ const n=suma(conteo(f)); ayerSala[_madWspT(f.Sala)]=(ayerSala[_madWspT(f.Sala)]||0)+n; ayerTot+=n; });
     delDia.forEach(function(f){
       const s=_madWspT(f.Sala), t=_madWspT(f.Tanque);
-      const c={ mh:_madWspN(f["Hembras muertas"]), mm:_madWspN(f["Machos muertos"]), dh:_madWspN(f["Hembras muertas por descarte de selección"]), dm:_madWspN(f["Machos muertos por descarte de selección"]) };
-      if(!(c.mh+c.mm+c.dh+c.dm>0)) return;
+      const c=conteo(f);
+      if(!(suma(c)>0)) return;
       const S=porSala[s] || (porSala[s]={ tq:{}, mh:0, mm:0, dh:0, dm:0 });
       const T=S.tq[t] || (S.tq[t]={ mh:0, mm:0, dh:0, dm:0 });
-      ["mh","mm","dh","dm"].forEach(function(k){ S[k]+=c[k]; T[k]+=c[k]; });
+      MK.forEach(function(k){ S[k]+=c[k]; T[k]+=c[k]; });
     });
     const salas=Object.keys(porSala).sort(ordenSala);
     const txt=function(c){ return [c.mh ? "muertas "+madWspNum(c.mh)+" ♀" : "", c.mm ? "muertos "+madWspNum(c.mm)+" ♂" : "", c.dh ? "descarte "+madWspNum(c.dh)+" ♀" : "", c.dm ? "descarte "+madWspNum(c.dm)+" ♂" : ""].filter(Boolean).join(" · "); };
+    const conAyer=function(c, a){ return txt(c)+" · total "+madWspNum(suma(c))+_madWspVsAyer(suma(c), a); };
     const lin=["Mortalidad de hoy "+madWspFechaLarga(fecha)+":"];
     const tot={ mh:0, mm:0, dh:0, dm:0 };
-    if(!salas.length) lin.push("Sin mortalidad registrada");
+    if(!salas.length) lin.push("Sin mortalidad registrada"+(ayerTot>0 ? " (ayer "+madWspNum(ayerTot)+")" : ""));
     salas.forEach(function(s){
       const S=porSala[s];
-      ["mh","mm","dh","dm"].forEach(function(k){ tot[k]+=S[k]; });
-      lin.push(s+" = "+txt(S));
+      MK.forEach(function(k){ tot[k]+=S[k]; });
+      lin.push(s+" = "+conAyer(S, ayerSala[s]||0));
       Object.keys(S.tq).sort(function(a, b){ return madLibroEnt(a)-madLibroEnt(b); }).forEach(function(t){
         const lt=loteDe(s, t);
         lin.push("  T"+t+(lt ? " "+lt : "")+": "+txt(S.tq[t]));
       });
     });
-    if(salas.length) lin.push("Total = "+txt(tot));
+    if(salas.length) lin.push("Total = "+conAyer(tot, ayerTot));
     out.push(lin.join("\n"));
   }
   if(B.cop){
-    const porSala={}, porLote={}, ordenL=[];
-    let tot=0;
-    delDia.forEach(function(f){
-      const n=_madWspN(f["Cópulas"]);
-      if(!(n>0)) return;
-      const s=_madWspT(f.Sala), l=loteDe(s, f.Tanque) || "sin lote";
-      porSala[s]=(porSala[s]||0)+n;
-      if(!(l in porLote)){ porLote[l]=0; ordenL.push(l); }
-      porLote[l]+=n; tot+=n;
+    const cuenta=function(fs){
+      const porSala={}, porLote={}, ordenL=[];
+      let tot=0;
+      fs.forEach(function(f){
+        const n=_madWspN(f["Cópulas"]);
+        if(!(n>0)) return;
+        const s=_madWspT(f.Sala), l=loteDe(s, f.Tanque) || "sin lote";
+        porSala[s]=(porSala[s]||0)+n;
+        if(!(l in porLote)){ porLote[l]=0; ordenL.push(l); }
+        porLote[l]+=n; tot+=n;
+      });
+      return { porSala:porSala, porLote:porLote, ordenL:ordenL, tot:tot };
+    };
+    const hoy=cuenta(delDia), ay=cuenta(deAyer);
+    // las hembras VIVAS del día (el libro al cierre), por sala, por lote (el nombre del tanque, como la pesca) y en total
+    const vivS={}, vivL={};
+    let vivT=0;
+    Object.keys(tanques).forEach(function(k){
+      const T=tanques[k];
+      if(!T || !(T.hembras>0)) return;
+      vivS[T.sala]=(vivS[T.sala]||0)+T.hembras;
+      const l=madNombreComposicion(T) || "sin lote";
+      vivL[l]=(vivL[l]||0)+T.hembras;
+      vivT+=T.hembras;
     });
-    const salas=Object.keys(porSala).sort(ordenSala);
+    const pct=function(n, d, conDe){ return d>0 ? " ("+Math.round(n/d*100)+" %"+(conDe ? " de "+madWspNum(d)+" ♀" : "")+")" : ""; };
+    const salas=Object.keys(hoy.porSala).sort(ordenSala);
     const lin=["Pesca de hoy "+madWspFechaLarga(fecha)+" (copuladas):"];
-    if(!salas.length) lin.push("Sin cópulas registradas");
+    if(!salas.length) lin.push("Sin cópulas registradas"+(ay.tot>0 ? " (ayer "+madWspNum(ay.tot)+")" : ""));
     else {
-      salas.forEach(function(s){ lin.push(s+" = "+_madWspPlural(porSala[s], "hembra", "hembras")); });
+      salas.forEach(function(s){ const n=hoy.porSala[s]; lin.push(s+" = "+_madWspPlural(n, "hembra", "hembras")+pct(n, vivS[s], true)+_madWspVsAyer(n, ay.porSala[s]||0)); });
       lin.push("Por lote:");
-      ordenL.sort(ordenSala).forEach(function(l){ lin.push(l+" = "+_madWspPlural(porLote[l], "hembra", "hembras")); });
-      lin.push("Total = "+_madWspPlural(tot, "hembra", "hembras"));
+      hoy.ordenL.sort(ordenSala).forEach(function(l){ const n=hoy.porLote[l]; lin.push(l+" = "+_madWspPlural(n, "hembra", "hembras")+pct(n, vivL[l], false)+_madWspVsAyer(n, ay.porLote[l]||0)); });
+      lin.push("Total = "+_madWspPlural(hoy.tot, "hembra", "hembras")+pct(hoy.tot, vivT, true)+_madWspVsAyer(hoy.tot, ay.tot));
     }
     out.push(lin.join("\n"));
+  }
+  if(B.des){
+    const c=_madWspDesovesCuerpo(X.desoves, fecha);
+    out.push("Desoves de hoy "+madWspFechaLarga(fecha)+":\n"+(c.length ? c.join("\n\n") : "Sin desoves registrados"));
   }
   if(B.obs){
     const lin=["Observaciones de hoy "+madWspFechaLarga(fecha)+":"];
@@ -10245,7 +10307,7 @@ function madDesCopiarWsp(){ return _madWspCopiarDeHoja(MAD_DESOVE_SHEET, "md-fec
 const MAD_WSP_TQ_KEY = "larv4_mad_wsp_tq";
 function _madWspTqElegidos(){
   try{ const o=JSON.parse(localStorage.getItem(MAD_WSP_TQ_KEY)||"null"); if(o && typeof o==="object") return o; }catch(_){}
-  return { saldo:false, mort:true, cop:true, obs:false };
+  return { sal:false, saldo:false, mort:true, cop:true, des:false, obs:false };
 }
 function madTqWspPanel(){
   const box=document.getElementById("tq-wsp-panel"); if(!box) return;
@@ -10271,9 +10333,20 @@ async function madTqCopiarWsp(){
   const mal=madLibroIncompleto(base);
   if(mal){ toast("⚠ "+mal+": el mensaje no se copió para no dar cifras a medias. Inténtalo de nuevo.","err",9000); return null; }
   const libro=madLibroAlDia(base, fecha);
-  const texto=madWspTanques(libro, _reproReadRows(MAD_LIBRO_SHEETS.tanques), fecha, new Date().getHours(), sel);
-  const cola=_madWspEnCola(MAD_LIBRO_SHEETS.tanques, fecha);
-  const ojo=cola ? " · ⚠ Ojo: "+cola+" fila(s) de Tanques del "+fecha+" siguen en la cola de este equipo, sin llegar a la hoja: no salen en el mensaje." : "";
+  /* Idea 4 (10-12 noche) · «Temperaturas de Salas» y «Desoves» hacen de la caja el mensaje del DÍA COMPLETO: sus hojas se leen
+     sólo si están marcadas, y si no se pueden leer no se copia nada (no se da un mensaje a medias). */
+  const extra={};
+  const hojas=[[MAD_LIBRO_SHEETS.tanques, "Tanques"]];
+  for(const [b, hoja, nombre] of [["sal", MAD_SHEET.salas, "Salas"], ["des", MAD_DESOVE_SHEET, "Desoves"]]){
+    if(!sel[b]) continue;
+    const f=await _madHojaFresca(hoja);
+    if(!f){ toast("No se pudo leer la hoja «"+hoja+"» (¿sin conexión?): el mensaje no se copió. Inténtalo de nuevo.","err",7000); return null; }
+    extra[b==="sal" ? "salas" : "desoves"]=f;
+    hojas.push([hoja, nombre]);
+  }
+  const texto=madWspTanques(libro, _reproReadRows(MAD_LIBRO_SHEETS.tanques), fecha, new Date().getHours(), sel, extra);
+  const colas=hojas.map(function(h){ const n=_madWspEnCola(h[0], fecha); return n ? n+" de "+h[1] : ""; }).filter(Boolean);
+  const ojo=colas.length ? " · ⚠ Ojo: hay fila(s) del "+fecha+" en la cola de este equipo, sin llegar a la hoja ("+colas.join(", ")+"): no salen en el mensaje." : "";
   if(!texto){ toast("No hay nada que copiar.","warn",3500); return ""; }
   if(!(await _madCopiarTexto(texto))){ window.prompt("Copia el mensaje:", texto); return texto; }
   toast("📋 Copiado para WhatsApp"+ojo, ojo ? "warn" : "ok", ojo ? 8000 : 3000);
