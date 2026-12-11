@@ -72,7 +72,7 @@ describe('🏠 Salas · Ent. · en la grilla', () => {
     });
     const ths = Array.from(document.querySelectorAll('#fp-salas thead tr')[1].children).map((t) => t.textContent.trim());
     expect(ths.filter((t) => t === 'Ent.')).toHaveLength(12);
-    expect(ths.slice(ths.indexOf('02:'), ths.indexOf('02:') + 3)).toEqual(['02:', 'Ent.', 'Amb.']);
+    expect(ths.slice(ths.indexOf('02:00'), ths.indexOf('02:00') + 3)).toEqual(['02:00', 'Ent.', 'Amb.']);
   });
   it('🔴 `data-c` sigue el orden que se ve, sin huecos (pegado y flechas): Ent. justo tras su hora', () => {
     const tr = celda('Sala 1', 'ras').closest('tr');
@@ -81,6 +81,16 @@ describe('🏠 Salas · Ent. · en la grilla', () => {
     ENT.forEach((k) => expect(Number(celda('Sala 1', k).getAttribute('data-c')), k)
       .toBe(Number(celda('Sala 1', k.replace('ent_', 'temp_')).getAttribute('data-c')) + 1));
     expect(Number(celda('Sala 1', 'ox_06').getAttribute('data-c'))).toBe(40);
+  });
+  it('🔴 las cabeceras de hora dicen «HH:00» (salían «02:»), en Salas y en Zonas, temperatura y O₂', () => {
+    const horas = (sel) => Array.from(document.querySelectorAll(sel + ' thead tr:last-child th'))
+      .map((t) => t.textContent.trim()).filter((t) => /^\d/.test(t));
+    const temp = ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '00'].map((h) => h + ':00');
+    const ox = ['06:00', '12:00', '18:00', '00:00'];
+    expect(horas('#fp-zonas')).toEqual(temp.concat(ox));
+    const sala = Array.from(celda('Sala 1', 'ras').closest('table').querySelectorAll('thead tr:last-child th'))
+      .map((t) => t.textContent.trim()).filter((t) => /^\d/.test(t));
+    expect(sala).toEqual(temp.concat(ox));
   });
   it('la celda es numérica, del mismo rango que la de la sala', () => {
     expect([celda('Sala 3', 'ent_14').type, celda('Sala 3', 'ent_14').min, celda('Sala 3', 'ent_14').max])

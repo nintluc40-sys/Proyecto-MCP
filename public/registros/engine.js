@@ -20866,11 +20866,11 @@ function renderMadSalas(){
 
   const thTemp = _SALA_TEMP_KEYS.map(k => {
     const h = k.replace("temp_","");
-    return `<th>${h.slice(0,2)}:${h.slice(2)}</th><th class="sal-ent" title="Temperatura de entrada del agua">Ent.</th><th class="sal-amb" title="Temperatura ambiente">Amb.</th>`;
+    return `<th>${h}:00</th><th class="sal-ent" title="Temperatura de entrada del agua">Ent.</th><th class="sal-amb" title="Temperatura ambiente">Amb.</th>`;
   }).join("");
   const thOx = _SALA_OX_KEYS.map(k => {
     const h = k.replace("ox_","");
-    return `<th>${h.slice(0,2)}:${h.slice(2)}</th>`;
+    return `<th>${h}:00</th>`;
   }).join("");
 
   const pending = list.filter(r => r.data && r.data.fecha === todayStr && !r.synced).length;
@@ -21359,8 +21359,8 @@ function _madZonasTablaHTML(fecha){
       ${tempCells}${oxCells}
     </tr>`;
   }).join("");
-  const thTemp = _SALA_TEMP_KEYS.map(k => { const h = k.replace("temp_",""); return `<th>${h.slice(0,2)}:${h.slice(2)}</th>`; }).join("");
-  const thOx = _SALA_OX_KEYS.map(k => { const h = k.replace("ox_",""); return `<th>${h.slice(0,2)}:${h.slice(2)}</th>`; }).join("");
+  const thTemp = _SALA_TEMP_KEYS.map(k => { const h = k.replace("temp_",""); return `<th>${h}:00</th>`; }).join("");
+  const thOx = _SALA_OX_KEYS.map(k => { const h = k.replace("ox_",""); return `<th>${h}:00</th>`; }).join("");
   const pend = list.filter(r => r.data && r.data.fecha === fecha && !r.synced).length;
   return `<div id="fp-zonas" style="margin-top:14px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;font-weight:700;color:#0f172a">

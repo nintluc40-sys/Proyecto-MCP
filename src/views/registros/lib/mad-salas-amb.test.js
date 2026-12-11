@@ -67,8 +67,8 @@ describe('🏠 Salas · Amb. · en la grilla', () => {
     });
     const ths = Array.from(document.querySelectorAll('#fp-salas thead tr')[1].children).map((t) => t.textContent.trim());
     expect(ths.filter((t) => t === 'Amb.'), JSON.stringify(ths)).toHaveLength(12);
-    expect(ths[ths.indexOf('02:') + 2], JSON.stringify(ths)).toBe('Amb.');
-    expect(ths[ths.indexOf('00:') + 2]).toBe('Amb.');
+    expect(ths[ths.indexOf('02:00') + 2], JSON.stringify(ths)).toBe('Amb.');
+    expect(ths[ths.indexOf('00:00') + 2]).toBe('Amb.');
   });
   it('🔴 el grupo de arriba cubre las 24 (sala y Amb.): las dos filas de la cabecera casan', () => {
     const f0 = document.querySelectorAll('#fp-salas thead tr')[0];
