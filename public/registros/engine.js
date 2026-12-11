@@ -11532,8 +11532,8 @@ function renderMadSaldo(){
 // genere un informe» con la METODOLOGÍA «Informe diario mortalidad reproductores maduracion (formato Yugcha)» y el FORMATO
 // «Informe Mortalidad Reproductores Maduracion - Noviembre 2026.xlsx». Decisiones del usuario (10-12):
 //   · CON COLORES: el Excel lleva los estilos del formato (se escribe a mano: el SheetJS de la página no guarda estilos).
-//   · Ajustes automáticos: CIERRE DE TANQUE (§5.2) y PARTES REPETIDOS (§5.4). La REORGANIZACIÓN (§5.3) NO se aplica:
-//     sólo se SEÑALA en la hoja Control para revisar Movimientos.
+//   · Ajustes automáticos: CIERRE DE TANQUE (§5.2) y PARTES REPETIDOS (§5.4). Y, desde la tarde del 10-12 (tras ver noviembre),
+//     la REORGANIZACIÓN DE SALA (§5.3) se AJUSTA al censo: celdas en amarillo y detalle en Control (ver madInfModelo, paso 2).
 //   · Sin el Excel de auditoría (§8).
 //   · Periodo: un mes (por defecto, el último terminado) o un rango desde–hasta.
 // 🔑 Todo sale de las hojas de la app (Alimentación = censo, Tanques, Movimientos, Ingreso, Lotes, Fin de Ciclo). SÓLO SE LEEN.
@@ -12257,7 +12257,7 @@ async function madInfDescargar(){
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
     const nC=M.ajustes.filter(function(j){ return j.tipo==="Cierre de tanque"; }).length;
     toast("📥 «"+x.nombre+"»: "+M.dias.length+" día(s), "+nC+" cierre(s) de tanque, "+M.repetidos.length+" parte(s) repetido(s), "
-      +M.reorg.length+" aviso(s) de reorganización y "+M.neg.length+" balance(s) negativo(s). El detalle va en la hoja Control.", M.neg.length || M.reorg.length ? "warn" : "ok", 10000);
+      +M.reorg.length+" tanque(s) ajustado(s) por reorganización de sala y "+M.neg.length+" balance(s) negativo(s). El detalle va en la hoja Control.", M.neg.length || M.reorg.length ? "warn" : "ok", 10000);
   } finally { _madInfOcupado=false; }
 }
 
