@@ -17264,7 +17264,11 @@ const MAD_INS_CATALOGO = [
 const MAD_INS_COLUMNS = [
   { h:"Fecha", k:"fecha" }, { h:"Turno", k:"turno" }, { h:"Responsable", k:"responsable" }, { h:"Tipo", k:"tipo" },
   { h:"Producto", k:"producto" }, { h:"Unidad", k:"unidad" }, { h:"Cantidad", k:"cantidad" }, { h:"Uso", k:"uso" },
-  { h:"ID", k:"id" }   // ⚠ el ÚLTIMO, como en las demás hojas de Maduración
+  { h:"ID", k:"id" },  // ⚠ el último de los de SIEMPRE, como en las demás hojas de Maduración…
+  /* …y «Fecha hasta» (2026-12-10 noche, usuario: «que solicite la fecha de un punto a otro») va DETRÁS: la hoja se escribe por
+     posición y meterla antes del ID correría el ID de las filas que ya existen. Vacía = un día; con fecha = un registro de TODO el
+     periodo «Fecha … Fecha hasta» (lo consumido en esos días, una sola vez). El GAS reemplaza por (Fecha · Turno · Fecha hasta). */
+  { h:"Fecha hasta", k:"hasta" }
 ];
 const MAD_INS_HEADERS = MAD_INS_COLUMNS.map(function(c){ return c.h; });
 function _madInsNorm(s){ return String(s==null?"":s).trim().replace(/\s+/g," ").toLowerCase(); }
@@ -17298,11 +17302,15 @@ function _madInsFechaValida(s){
 }
 const _MAD_INS_TURNO_TAG = { "Matutino":"M", "Nocturno":"N" };
 function _madInsSlug(p){ return String(p).normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z0-9]+/g,""); }
-/** ID de la fila: fecha · turno · producto · n.º del uso de ese producto en el turno (1, 2…). */
-function madInsId(fecha, turno, producto, n){ return String(fecha)+"-"+(_MAD_INS_TURNO_TAG[turno]||"X")+"-"+_madInsSlug(producto)+"-"+n; }
+/** ID de la fila: fecha (y «_hasta» si es un periodo) · turno · producto · n.º del uso de ese producto en el turno (1, 2…). */
+function madInsId(fecha, turno, producto, n, hasta){ return String(fecha)+(hasta ? "_"+hasta : "")+"-"+(_MAD_INS_TURNO_TAG[turno]||"X")+"-"+_madInsSlug(producto)+"-"+n; }
+/** La «Fecha hasta» de una fila de la hoja, como «yyyy-mm-dd»; «» = un solo día. */
+function madInsHastaIso(r){ return r ? madInsFechaIso(r["Fecha hasta"]) : ""; }
+/** El tope de un periodo, en días (decisión de diseño: un mes y un poco). */
+const MAD_INS_MAX_DIAS = 31;
 function madInsBuildRows(model){
   const m=model||{};
-  const fecha=sanitizeStr(m.fecha,10), turno=sanitizeStr(m.turno,20), resp=sanitizeStr(m.responsable,60);
+  const fecha=sanitizeStr(m.fecha,10), turno=sanitizeStr(m.turno,20), resp=sanitizeStr(m.responsable,60), hasta=sanitizeStr(m.hasta,10);
   const por={};
   (Array.isArray(m.usos) ? m.usos : []).forEach(function(u){
     const x=u||{}, c=madInsProducto(x.producto), q=madInsCantidad(x.cantidad);
@@ -17311,7 +17319,7 @@ function madInsBuildRows(model){
   });
   const rows=[];
   MAD_INS_CATALOGO.forEach(function(c){
-    (por[c.p]||[]).forEach(function(u, i){ rows.push([fecha, turno, resp, c.t, c.p, c.u, u.q, u.uso, madInsId(fecha, turno, c.p, i+1)]); });
+    (por[c.p]||[]).forEach(function(u, i){ rows.push([fecha, turno, resp, c.t, c.p, c.u, u.q, u.uso, madInsId(fecha, turno, c.p, i+1, hasta), hasta]); });
   });
   return rows;
 }
@@ -17320,6 +17328,12 @@ function madInsValidar(model){
   const m=model||{};
   const errores=[], avisos=[];
   if(!_madInsFechaValida(m.fecha)) errores.push("Falta la fecha, o no es válida.");
+  const hasta=String(m.hasta==null ? "" : m.hasta).trim();
+  if(hasta){
+    if(!_madInsFechaValida(hasta)) errores.push("La fecha «hasta» no es válida.");
+    else if(_madInsFechaValida(m.fecha) && hasta<=m.fecha) errores.push("La fecha «hasta» tiene que ser posterior a la fecha de inicio (para un solo día, déjala vacía).");
+    else if(_madInsFechaValida(m.fecha) && (Date.parse(hasta)-Date.parse(m.fecha))/86400000+1>MAD_INS_MAX_DIAS) errores.push("El periodo pasa de "+MAD_INS_MAX_DIAS+" días.");
+  }
   if(MAD_INS_TURNOS.indexOf(m.turno)===-1) errores.push("Elige el turno (Matutino o Nocturno).");
   if(sanitizeStr(m.responsable,60)==="") errores.push("Falta el responsable del turno.");
   let validos=0;
@@ -17336,8 +17350,9 @@ function madInsValidar(model){
   return { errores: errores, avisos: avisos };
 }
 /** Lo guardado en la hoja para un día y turno, como lo pinta la ficha: { responsable, usos }; null si no hay filas. */
-function madInsDesdeHoja(filas, fecha, turno){
-  const mias=(filas||[]).filter(function(r){ return r && madInsFechaIso(r.Fecha)===fecha && String(r.Turno||"").trim()===turno; });
+function madInsDesdeHoja(filas, fecha, turno, hasta){
+  const h=String(hasta||"");
+  const mias=(filas||[]).filter(function(r){ return r && madInsFechaIso(r.Fecha)===fecha && String(r.Turno||"").trim()===turno && madInsHastaIso(r)===h; });
   if(!mias.length) return null;
   const usos=mias.map(function(r){ return { producto:String(r.Producto||"").trim(), cantidad:String(r.Cantidad==null?"":r.Cantidad).trim(), uso:String(r.Uso||"").trim() }; });
   const resp=mias.map(function(r){ return String(r.Responsable||"").trim(); }).filter(Boolean)[0] || "";
@@ -17358,7 +17373,7 @@ const MAD_INS_EXCEL_NOMBRE = {
 /** El nombre de un producto del catálogo en el Excel (el suyo si no tiene otro). */
 function madInsNombreExcel(p){ return Object.prototype.hasOwnProperty.call(MAD_INS_EXCEL_NOMBRE, p) ? MAD_INS_EXCEL_NOMBRE[p] : p; }
 /** Lo que va al Excel: sólo filas con cantidad, ordenadas por fecha, turno y catálogo. Entran filas-objeto (la hoja). */
-const MAD_INS_EXCEL_CAB = ["Fecha","Turno","Responsable","Tipo","Producto","Unidad","Cantidad","Uso"];
+const MAD_INS_EXCEL_CAB = ["Fecha","Fecha hasta","Turno","Responsable","Tipo","Producto","Unidad","Cantidad","Uso"];
 function madInsExcelFilas(filas, desde, hasta){
   const orden={};
   MAD_INS_CATALOGO.forEach(function(c, i){ orden[c.p]=i; });
@@ -17367,10 +17382,11 @@ function madInsExcelFilas(filas, desde, hasta){
     if(!r) return;
     const f=madInsFechaIso(r.Fecha), q=madInsCantidad(r.Cantidad);
     if(!f || q===null || !(q>0)) return;
-    if((desde && f<desde) || (hasta && f>hasta)) return;
+    const h=madInsHastaIso(r);
+    if((desde && (h||f)<desde) || (hasta && f>hasta)) return;   // un periodo entra si se cruza con el rango
     const c=madInsProducto(r.Producto);
     out.push({ i:i, f:f, t:MAD_INS_TURNOS.indexOf(String(r.Turno||"").trim()), o:c ? orden[c.p] : 999,
-      fila:[f, String(r.Turno||"").trim(), String(r.Responsable||"").trim(), c ? c.t : String(r.Tipo||"").trim(),
+      fila:[f, h, String(r.Turno||"").trim(), String(r.Responsable||"").trim(), c ? c.t : String(r.Tipo||"").trim(),
         c ? madInsNombreExcel(c.p) : String(r.Producto||"").trim(), c ? c.u : String(r.Unidad||"").trim(), q, String(r.Uso||"").trim()] });
   });
   out.sort(function(a, b){ return a.f<b.f ? -1 : a.f>b.f ? 1 : ((a.t-b.t) || (a.o-b.o) || (a.i-b.i)); });
@@ -17387,7 +17403,7 @@ function madInsExcelDiaFilas(filas, fecha){
   MAD_INS_CATALOGO.forEach(function(c, i){ orden[c.p]=i; });
   const por={}, claves=[], con={};
   (filas||[]).forEach(function(r){
-    if(!r || madInsFechaIso(r.Fecha)!==fecha) return;
+    if(!r || madInsFechaIso(r.Fecha)!==fecha || madInsHastaIso(r)) return;   // un registro de periodo no es de un día
     const t=MAD_INS_TURNOS.indexOf(String(r.Turno||"").trim()), q=madInsCantidad(r.Cantidad);
     if(t===-1 || q===null || !(q>0)) return;
     con[t]=true;
@@ -17410,7 +17426,7 @@ let _madInsEst = null;
 function _madInsNuevo(fecha){
   const t={};
   MAD_INS_TURNOS.forEach(function(x){ t[x]={ cargado:false, sucio:false, origen:"", responsable:"", usos:[] }; });
-  return { fecha:fecha, turno:MAD_INS_TURNOS[0], t:t };
+  return { fecha:fecha, hasta:"", turno:MAD_INS_TURNOS[0], t:t };
 }
 function _madInsFilaHTML(p, q, uso, primera){
   const c=madInsProducto(p);
@@ -17461,7 +17477,7 @@ function _madInsPintarOrigen(){
   const txt = s.origen==="buscando" ? "⏳ Buscando lo guardado de este día y turno…"
     : s.origen==="hoja" ? "📄 Es lo guardado en la hoja para este día y turno: corrígelo y vuelve a guardar (reemplaza lo anterior)."
     : s.origen==="cola" ? "📶 Es lo enviado desde este equipo que espera en la cola (aún no está en la hoja)."
-    : s.origen==="vacio" ? "🆕 No hay nada guardado de este día y turno."
+    : s.origen==="vacio" ? (e.hasta ? "🆕 No hay nada guardado de este periodo y turno (un registro de periodo es aparte de los de cada día)." : "🆕 No hay nada guardado de este día y turno.")
     : s.origen==="sinhoja" ? "⚠ No se pudo leer la hoja (¿sin conexión?): no se sabe qué hay guardado de este turno. Al guardar, lo de pantalla REEMPLAZA todo lo del turno. Usa 📥 cuando haya conexión."
     : s.origen==="enviado" ? "✅ Guardado. Si corriges algo, vuelve a guardar: reemplaza lo de este turno."
     : "";
@@ -17483,12 +17499,12 @@ function madInsOtroUso(btn){
 }
 function madInsQuitarUso(btn){ const tr=btn.closest(".mins-fila"); if(tr){ tr.remove(); madInsSucio(); } }
 /** Lo último de ese día y turno que espera en la COLA (más nuevo que la hoja), como lo pinta la ficha; null si no hay. */
-function _madInsDeCola(fecha, turno){
+function _madInsDeCola(fecha, turno, hasta){
   let ult=null;
   _loadSyncQueue().forEach(function(it){
     const p=it && it.payload;
     if(!p || p.sheetName!==MAD_INS_SHEET || !Array.isArray(p.rows)) return;
-    const mias=p.rows.filter(function(r){ return r && r[0]===fecha && r[1]===turno; });
+    const mias=p.rows.filter(function(r){ return r && r[0]===fecha && r[1]===turno && String(r[9]||"")===String(hasta||""); });
     if(mias.length) ult=mias;
   });
   if(!ult) return null;
@@ -17502,14 +17518,15 @@ async function _madInsTraer(fecha, turno, forzar){
   if(s.sucio && !forzar) return;
   s.origen="buscando";
   if(e.turno===turno) _madInsPintarOrigen();
-  let dato=_madInsDeCola(fecha, turno), origen="cola";
+  const hasta=e.hasta||"";
+  let dato=_madInsDeCola(fecha, turno, hasta), origen="cola";
   if(!dato){
     const hoja=await _madHojaFresca(MAD_INS_SHEET);
     if(!hoja){ origen="sinhoja"; }
-    else { dato=madInsDesdeHoja(hoja, fecha, turno); origen=dato ? "hoja" : "vacio"; }
+    else { dato=madInsDesdeHoja(hoja, fecha, turno, hasta); origen=dato ? "hoja" : "vacio"; }
   }
-  // Mientras se leía, ¿cambió el día, o alguien tecleó en ese turno? Entonces esto ya no manda.
-  if(_madInsEst!==e || e.fecha!==fecha) return;
+  // Mientras se leía, ¿cambió el día (o el periodo), o alguien tecleó en ese turno? Entonces esto ya no manda.
+  if(_madInsEst!==e || e.fecha!==fecha || (e.hasta||"")!==hasta) return;
   // Sin la hoja no hay con qué reemplazar: lo de pantalla se queda tal cual (también con 📥), y se avisa.
   if((s.sucio && !forzar) || origen==="sinhoja"){ s.origen=origen==="sinhoja" ? "sinhoja" : ""; if(e.turno===turno) _madInsPintarOrigen(); return; }
   s.origen=origen;
@@ -17529,11 +17546,13 @@ function madInsTurnoChange(t){
 }
 function _madInsHaySucio(){ const e=_madInsEst; return !!e && MAD_INS_TURNOS.some(function(t){ return e.t[t].sucio; }); }
 function madInsFechaChange(){
-  const el=document.getElementById("mins-fecha"), e=_madInsEst; if(!el || !e) return;
-  if(el.value===e.fecha) return;
-  if(_madInsHaySucio() && !confirm("Hay cambios sin guardar del "+e.fecha+".\n¿Cambiar de fecha y descartarlos?")){ el.value=e.fecha; return; }
+  const el=document.getElementById("mins-fecha"), eh=document.getElementById("mins-fecha-hasta"), e=_madInsEst; if(!el || !e) return;
+  const hasta=eh ? eh.value : "";
+  if(el.value===e.fecha && hasta===(e.hasta||"")) return;
+  if(_madInsHaySucio() && !confirm("Hay cambios sin guardar del "+_madInsPeriodoTxt(e.fecha, e.hasta)+".\n¿Cambiar de fecha y descartarlos?")){ el.value=e.fecha; if(eh) eh.value=e.hasta||""; return; }
   const turno=e.turno;
   _madInsEst=_madInsNuevo(el.value);
+  _madInsEst.hasta=hasta;
   _madInsEst.turno=turno;
   _madInsPintarTurno();
   const rep=document.getElementById("mins-report"); if(rep) rep.innerHTML="";
@@ -17549,7 +17568,15 @@ function madInsCollect(){
   _madInsTomarPantalla();
   const e=_madInsEst || _madInsNuevo("");
   const s=e.t[e.turno];
-  return { fecha:e.fecha, turno:e.turno, responsable:s.responsable, usos:s.usos };
+  return { fecha:e.fecha, hasta:e.hasta||"", turno:e.turno, responsable:s.responsable, usos:s.usos };
+}
+/** «2026-12-05» o, con periodo, «2026-12-05 al 2026-12-10» (para los avisos y el historial). */
+function _madInsPeriodoTxt(fecha, hasta){ return String(fecha||"")+(hasta ? " al "+hasta : ""); }
+/* Insumos con periodo: la fecha «hasta» tampoco puede ser futura (como la de inicio, _madFechaPosterior). */
+function _madInsFechasPosteriores(res, model){
+  _madFechaPosterior(res, model.fecha);
+  if(model.hasta) _madFechaPosterior(res, model.hasta);
+  return res;
 }
 function _madInsPinta(res, filas){
   const box=document.getElementById("mins-report"); if(!box) return;
@@ -17562,16 +17589,16 @@ function _madInsPinta(res, filas){
 }
 function madInsRevisar(){
   const model=madInsCollect();
-  const res=_madFechaPosterior(madInsValidar(model), model.fecha);
+  const res=_madInsFechasPosteriores(madInsValidar(model), model);
   _madInsPinta(res, madInsBuildRows(model).length);
   return _madRevisarRemata("mins-report", res, MAD_INS_SHEET);
 }
 const MAD_INS_LOG_KEY = "larv4_mad_ins_log";
 function madInsLogLeer(){ try{ const v=JSON.parse(localStorage.getItem(MAD_INS_LOG_KEY)||"[]"); return Array.isArray(v)?v:[]; }catch(_){ return []; } }
 function madInsLogGuardar(list){ try{ localStorage.setItem(MAD_INS_LOG_KEY, JSON.stringify(list.slice(-40))); }catch(_){} }
-function madInsLogAnota(fecha, turno, filas, estado, envioId){
+function madInsLogAnota(fecha, turno, filas, estado, envioId, hasta){
   const l=madInsLogLeer();
-  l.push({ id:envioId, marca:true, ts:Date.now(), fecha:fecha, turno:turno, filas:filas, estado:estado });
+  l.push({ id:envioId, marca:true, ts:Date.now(), fecha:fecha, hasta:hasta||"", turno:turno, filas:filas, estado:estado });
   madInsLogGuardar(l);
 }
 function madInsLogHTML(){
@@ -17582,9 +17609,9 @@ function madInsLogHTML(){
     const d=new Date(e.ts), hh=("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
     // 2026-12-10 noche (usuario) · ✏️ abre ese día y turno arriba, con lo último guardado, para corregirlo (ver madInsEditar).
     const lapiz = _madInsFechaValida(String(e.fecha||"")) && MAD_INS_TURNOS.indexOf(e.turno)!==-1
-      ? '<button class="btn" type="button" data-f="'+escapeHtml(String(e.fecha))+'" data-t="'+escapeHtml(String(e.turno))+'" onclick="madInsEditar(this.dataset.f, this.dataset.t)" title="Editar este registro: lo abre arriba con lo guardado" style="font-size:11px;padding:2px 8px">✏️</button>'
+      ? '<button class="btn" type="button" data-f="'+escapeHtml(String(e.fecha))+'" data-h="'+escapeHtml(String(e.hasta||""))+'" data-t="'+escapeHtml(String(e.turno))+'" onclick="madInsEditar(this.dataset.f, this.dataset.t, this.dataset.h)" title="Editar este registro: lo abre arriba con lo guardado" style="font-size:11px;padding:2px 8px">✏️</button>'
       : '';
-    return '<tr><td>'+escapeHtml(String(e.fecha||""))+' · '+escapeHtml(String(e.turno||""))+'</td><td>'+hh+'</td><td style="text-align:right">'+(e.filas||0)+'</td><td>'+st+'</td><td>'+lapiz+'</td></tr>';
+    return '<tr><td>'+escapeHtml(_madInsPeriodoTxt(e.fecha, e.hasta))+' · '+escapeHtml(String(e.turno||""))+'</td><td>'+hh+'</td><td style="text-align:right">'+(e.filas||0)+'</td><td>'+st+'</td><td>'+lapiz+'</td></tr>';
   }).join("");
   return '<div style="margin-top:18px"><h3 style="margin:0 0 4px;font-size:13px">Registrado desde este dispositivo</h3>'
     + '<div class="tw"><table class="ft" style="font-size:11px"><thead><tr><th>Día · turno</th><th>Hora</th><th>Usos</th><th>Estado</th><th>Editar</th></tr></thead><tbody>'+filas+'</tbody></table></div></div>';
@@ -17593,25 +17620,28 @@ function madInsLogHTML(){
    editar un registro guardado». Decisión: abre ese día y turno ARRIBA trayendo lo último guardado (la cola de este equipo o la
    hoja, aunque lo haya cambiado otro equipo); se corrige y «Guardar y sincronizar» reemplaza ese día y turno. Si arriba hay
    cambios sin guardar, pregunta antes de descartarlos. */
-function madInsEditar(fecha, turno){
+function madInsEditar(fecha, turno, hasta){
   const e=_madInsEst;
-  if(!e || !_madInsFechaValida(fecha) || MAD_INS_TURNOS.indexOf(turno)===-1) return false;
+  hasta=String(hasta||"");
+  if(!e || !_madInsFechaValida(fecha) || MAD_INS_TURNOS.indexOf(turno)===-1 || (hasta && !_madInsFechaValida(hasta))) return false;
   _madInsTomarPantalla();
-  if(_madInsHaySucio() && !confirm("Hay cambios sin guardar del "+e.fecha+".\n¿Descartarlos y abrir el registro del "+fecha+" · "+turno+"?")) return false;
+  if(_madInsHaySucio() && !confirm("Hay cambios sin guardar del "+_madInsPeriodoTxt(e.fecha, e.hasta)+".\n¿Descartarlos y abrir el registro del "+_madInsPeriodoTxt(fecha, hasta)+" · "+turno+"?")) return false;
   const el=document.getElementById("mins-fecha"); if(el) el.value=fecha;
+  const eh=document.getElementById("mins-fecha-hasta"); if(eh) eh.value=hasta;
   _madInsEst=_madInsNuevo(fecha);
+  _madInsEst.hasta=hasta;
   _madInsEst.turno=turno;
   _madInsPintarTurno();
   const rep=document.getElementById("mins-report"); if(rep) rep.innerHTML="";
   _madInsTraer(fecha, turno, true);
   const fp=document.getElementById("fp-insumos"); if(fp && fp.scrollIntoView) try{ fp.scrollIntoView({ behavior:"smooth", block:"start" }); }catch(_){}
-  toast("✏️ Abierto el "+fecha+" · "+turno+": corrígelo y pulsa «Guardar y sincronizar».","info",4500);
+  toast("✏️ Abierto el "+_madInsPeriodoTxt(fecha, hasta)+" · "+turno+": corrígelo y pulsa «Guardar y sincronizar».","info",4500);
   return true;
 }
 function _madInsPintaLog(){ const b=document.getElementById("mins-log"); if(b) b.innerHTML=madInsLogHTML(); }
 async function madInsGuardar(){ return _madGridBloqueada("fp-insumos", async function(){
   const model=madInsCollect();
-  const res=_madFechaPosterior(madInsValidar(model), model.fecha);
+  const res=_madInsFechasPosteriores(madInsValidar(model), model);
   const payload=buildMadInsPayload(model);
   _madInsPinta(res, payload.rows.length);
   if(res.errores.length){ toast("Corrige los errores antes de guardar.","err",4000); return; }
@@ -17631,9 +17661,9 @@ async function madInsGuardar(){ return _madGridBloqueada("fp-insumos", async fun
   const _envio=_madLogEnvioId(), _t={ mark:_madLogMarca("insumos", _envio) };
   const ok=await _madPostConSello(payload, _gas, _t);
   if(ok || _t.outcome==="queued"){
-    madInsLogAnota(model.fecha, model.turno, payload.rows.length, ok ? "ok" : "cola", _envio);
+    madInsLogAnota(model.fecha, model.turno, payload.rows.length, ok ? "ok" : "cola", _envio, model.hasta);
     _madInsPintaLog();
-    if(_madInsEst && _madInsEst.fecha===model.fecha){ s.sucio=false; s.cargado=true; s.origen=ok ? "enviado" : "cola"; if(_madInsEst.turno===model.turno) _madInsPintarOrigen(); }
+    if(_madInsEst && _madInsEst.fecha===model.fecha && (_madInsEst.hasta||"")===model.hasta){ s.sucio=false; s.cargado=true; s.origen=ok ? "enviado" : "cola"; if(_madInsEst.turno===model.turno) _madInsPintarOrigen(); }
     if(ok){ toast("✅ Insumos registrados · "+model.turno+" · "+payload.rows.length+" fila(s)","ok",5000); return; }
   }
   _syncNotOkUI(_t.outcome, "No se pudieron registrar los insumos", null, _t.gasMessage);
@@ -17650,9 +17680,10 @@ function madInsVaciar(){
 function _madInsExcel(filas, nombre, aoaHecho){
   const X=window.XLSX;
   if(!X || !X.utils || typeof X.writeFile!=="function"){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.","err",7000); return false; }
-  const aoa=aoaHecho || [MAD_INS_EXCEL_CAB.slice()].concat(filas.map(function(f){ return [f[0].split("-").reverse().join("/")].concat(f.slice(1)); }));
+  const dmy=function(x){ return x ? String(x).split("-").reverse().join("/") : ""; };
+  const aoa=aoaHecho || [MAD_INS_EXCEL_CAB.slice()].concat(filas.map(function(f){ return [dmy(f[0]), dmy(f[1])].concat(f.slice(2)); }));
   const ws=X.utils.aoa_to_sheet(aoa);
-  ws["!cols"]=aoaHecho ? [{wch:44},{wch:8},{wch:11},{wch:11},{wch:11}] : [{wch:11},{wch:10},{wch:18},{wch:11},{wch:22},{wch:8},{wch:10},{wch:40}];
+  ws["!cols"]=aoaHecho ? [{wch:44},{wch:8},{wch:11},{wch:11},{wch:11}] : [{wch:11},{wch:11},{wch:10},{wch:18},{wch:11},{wch:22},{wch:8},{wch:10},{wch:40}];
   const wb=X.utils.book_new();
   X.utils.book_append_sheet(wb, ws, "Insumos");
   X.writeFile(wb, nombre);
@@ -17668,7 +17699,7 @@ async function madInsExcelDia(){
   const hoja=await _madHojaFresca(MAD_INS_SHEET);
   if(!hoja){ toast("No se pudo leer la hoja de Insumos (¿sin conexión?): el Excel del día sale de lo guardado en ella. Inténtalo de nuevo.","err",7000); return; }
   const d=madInsExcelDiaFilas(hoja, fecha);
-  const enCola=_loadSyncQueue().some(function(it){ const p=it && it.payload; return p && p.sheetName===MAD_INS_SHEET && Array.isArray(p.rows) && p.rows.some(function(r){ return r && r[0]===fecha; }); });
+  const enCola=_loadSyncQueue().some(function(it){ const p=it && it.payload; return p && p.sheetName===MAD_INS_SHEET && Array.isArray(p.rows) && p.rows.some(function(r){ return r && r[0]===fecha && !r[9]; }); });
   if(d.faltan.length){
     toast("El Excel del "+fecha+" se descarga cuando los dos turnos están guardados. "+(d.faltan.length===1 ? "Falta el turno " : "Faltan los turnos ")+d.faltan.join(" y ")
       +(enCola ? " (hay envíos de ese día en la cola de este equipo, aún sin llegar a la hoja)" : "")+".","warn",8000);
@@ -17706,6 +17737,8 @@ function renderMadInsumos(){
     +   '</div>'
     +   '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">'
     +     '<label style="'+_MAD_ING_LBL+'">📅 Fecha<input type="date" id="mins-fecha" value="'+escapeHtml(hoy)+'" onchange="madInsFechaChange()" style="'+_MAD_ING_INP+'"></label>'
+    // 2026-12-10 noche (usuario) · «de un punto a otro»: con «hasta», es UN registro de lo consumido en todo el periodo.
+    +     '<label style="'+_MAD_ING_LBL+'" title="Déjala vacía para un solo día. Con fecha, el registro es de todo el periodo (lo consumido en esos días, una sola vez)">hasta <span style="font-weight:400;color:#64748b">(opcional, periodo)</span><input type="date" id="mins-fecha-hasta" value="" onchange="madInsFechaChange()" style="'+_MAD_ING_INP+'"></label>'
     +     '<div style="'+_MAD_ING_LBL+'">Turno<div style="display:flex;gap:10px;padding:6px 0">'
     +       MAD_INS_TURNOS.map(function(t, i){ return '<label style="display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;cursor:pointer"><input type="radio" name="mins-turno" class="mins-turno" value="'+t+'"'+(i===0?' checked':'')+' onchange="madInsTurnoChange(this.value)">'+(t==="Matutino"?"☀️ ":"🌙 ")+t+'</label>'; }).join("")
     +     '</div></div>'
@@ -34568,7 +34601,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "c882d662dd39";
+const GAS_VERSION = "45f956da3204";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -34578,7 +34611,7 @@ const GAS_VERSION = "c882d662dd39";
 //    nombraba la regla anterior: un chip = una hembra viva, y sólo se reutilizaba el de una muerta.
 //  · "mad-alimentacion" (2026-09-15): conoce la hoja «Maduración Alimentación». Un GAS anterior
 //    la rechazaría («Hoja no permitida») y el envío esperaría en la cola hasta caducar.
-//  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno).
+//  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno · Fecha hasta, 10-12).
 //  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
 const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
 
@@ -35221,7 +35254,15 @@ function doPost(e) {
     }
     // 📦 Insumos de Maduración (2026-12-04, usuario): REEMPLAZO por (Fecha · Turno), con la llave fijada AQUÍ, como Broodstock.
     // El cliente manda el turno ENTERO: el uso que ya no viene desaparece, y el otro turno y los otros días no se tocan.
-    else if (isIns) result = replaceByKeyRows(ws, rows, [0, 1]);
+    // 2026-12-10 noche (usuario): y la «Fecha hasta» (columna 9) entra en la llave: un registro de PERIODO no pisa los del día
+    // que empieza igual, ni al revés. Vacía en las filas viejas y en las de un día: su llave es la de siempre. Sin pasar por
+    // keyColsValidas_: un envío de 9 columnas (un equipo sin actualizar) tiene la «hasta» vacía, que es justo lo que es.
+    else if (isIns) {
+      var kIns = [0, 1, 9], presIns = {};
+      for (var ri = 0; ri < rows.length; ri++) presIns[madInKey(rows[ri], kIns)] = 1;
+      var resIns = _replaceMatched(ws, rows, function(row){ return presIns[madRowKey(row, kIns)] === 1; });
+      result = { upserted: resIns.removed, appended: resIns.added };
+    }
     // 🧪 Insumos de Algas (2026-12-04, usuario): REEMPLAZO por Corrida, con la llave fijada AQUÍ. El cliente manda la corrida ENTERA
     // (días, dosis y resultados): lo que ya no viene desaparece y las demás corridas no se tocan. La Corrida va como TEXTO antes de
     // escribir, como la Piscina de Broodstock: si Sheets la convirtiera en número, «0577» ya no casaría al volver a guardarla.

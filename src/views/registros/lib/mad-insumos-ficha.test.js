@@ -254,7 +254,7 @@ describe('📦 Insumos · Excel', () => {
     await H.madInsExcelRango();
     expect(excels).toHaveLength(1);
     expect(excels[0].nombre).toBe('Insumos_Maduracion_2026-11-30_a_2026-12-08.xlsx');
-    expect(excels[0].aoa.slice(1).map((f) => f[0] + ' ' + f[4] + ' ' + f[6])).toEqual(['30/11/2026 FORMOL 5', '01/12/2026 LIGAS 0.5']);
+    expect(excels[0].aoa.slice(1).map((f) => f[0] + ' ' + f[5] + ' ' + f[7])).toEqual(['30/11/2026 FORMOL 5', '01/12/2026 LIGAS 0.5']);
   });
   it('con la fecha borrada no intenta el Excel del día (auditoría 04-12)', async () => {
     const f = q('#mins-fecha'); f.value = ''; H.madInsFechaChange(); await espera();
@@ -307,5 +307,65 @@ describe('📦 Insumos · ✏️ editar un registro del historial (10-12 noche)'
   });
   it('una fecha o turno que no valen no abren nada', () => {
     expect([H.madInsEditar('2026-13-40', 'Matutino'), H.madInsEditar(ayer, 'Tarde')]).toEqual([false, false]);
+  });
+});
+
+describe('📦 Insumos · fecha DESDE–HASTA: un registro de todo el periodo (10-12 noche)', () => {
+  const dia = (n) => { const d = new Date(Date.now() - n * 86400000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  const periodo = async (desde, hasta) => { q('#mins-fecha').value = desde; q('#mins-fecha-hasta').value = hasta; H.madInsFechaChange(); await espera(); };
+  it('🔴 con «hasta», el envío lleva la fecha hasta en cada fila (columna 10) y el historial dice el periodo', async () => {
+    await periodo(dia(5), dia(1));
+    q('#mins-resp').value = 'Operario A';
+    pon('Formol', '40', 'semana');
+    await H.madInsGuardar();
+    expect(envios.at(-1).headers.at(-1)).toBe('Fecha hasta');
+    expect(envios.at(-1).rows.map((r) => [r[0], r[9], r[6]])).toEqual([[dia(5), dia(1), 40]]);
+    expect(q('#mins-log').textContent).toContain(dia(5) + ' al ' + dia(1));
+    expect(q('#mins-log button[onclick^="madInsEditar"]').getAttribute('data-h')).toBe(dia(1));
+    expect(q('#mins-log button[onclick^="madInsEditar"]').getAttribute('onclick')).toContain('this.dataset.h');
+  });
+  it('🔴 trae de la hoja lo del PERIODO, no lo del día que empieza igual', async () => {
+    hoja = [
+      { Fecha: dia(5), Turno: 'Matutino', Responsable: 'X', Producto: 'Formol', Cantidad: 5, Uso: '' },
+      { Fecha: dia(5), Turno: 'Matutino', Responsable: 'Y', Producto: 'Formol', Cantidad: 40, Uso: '', 'Fecha hasta': dia(1) },
+    ];
+    await periodo(dia(5), dia(1));
+    expect([q('#mins-resp').value, fila('Formol').querySelector('.mins-q').value]).toEqual(['Y', '40']);
+    await periodo(dia(5), '');
+    expect([q('#mins-resp').value, fila('Formol').querySelector('.mins-q').value]).toEqual(['X', '5']);
+  });
+  it('🔴 lo del DÍA que espera en la cola no se toma por el periodo', async () => {
+    localStorage.setItem('larv4_syncqueue', JSON.stringify([{ payload: { sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+      rows: [[dia(5), 'Matutino', 'Z', 'Químicos', 'Formol', 'mL', 7, '', 'id', '']] } }]));
+    await periodo(dia(5), dia(1));
+    expect(fila('Formol').querySelector('.mins-q').value).toBe('');
+    await periodo(dia(5), '');
+    expect(fila('Formol').querySelector('.mins-q').value).toBe('7');
+  });
+  it('🔴 una «hasta» futura no se guarda', async () => {
+    await periodo(dia(2), dia(-1));
+    q('#mins-resp').value = 'Operario A';
+    pon('Formol', '40');
+    await H.madInsGuardar();
+    expect(envios).toHaveLength(0);
+  });
+  it('🔴 el ✏️ de un periodo lo reabre con su «hasta»', async () => {
+    hoja = [{ Fecha: dia(5), Turno: 'Nocturno', Responsable: 'Y', Producto: 'Fundas', Cantidad: 9, Uso: '', 'Fecha hasta': dia(2) }];
+    expect(H.madInsEditar(dia(5), 'Nocturno', dia(2))).toBe(true);
+    await espera();
+    expect([q('#mins-fecha').value, q('#mins-fecha-hasta').value, fila('Fundas').querySelector('.mins-q').value]).toEqual([dia(5), dia(2), '9']);
+  });
+  it('🔴 el Excel del día no espera a los periodos ni los suma', async () => {
+    hoja = [
+      { Fecha: hoy, Turno: 'Matutino', Responsable: 'A', Producto: 'Formol', Cantidad: 5, Uso: '' },
+      { Fecha: hoy, Turno: 'Nocturno', Responsable: 'B', Producto: 'Formol', Cantidad: 40, Uso: '', 'Fecha hasta': dia(-3) },
+    ];
+    localStorage.setItem('larv4_syncqueue', JSON.stringify([{ payload: { sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+      rows: [[hoy, 'Nocturno', 'Z', 'Químicos', 'Formol', 'mL', 7, '', 'id', dia(-2)]] } }]));
+    await H.madInsExcelDia();
+    expect(excels).toHaveLength(0);
+    const av = avisos.find((a) => a.msg.indexOf('Falta el turno Nocturno') !== -1);
+    expect(av).toBeTruthy();
+    expect(av.msg).not.toContain('en la cola');   // un periodo en la cola no es «el día» que falta
   });
 });

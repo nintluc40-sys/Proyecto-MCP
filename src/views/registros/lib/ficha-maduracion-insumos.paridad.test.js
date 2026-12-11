@@ -30,6 +30,11 @@ const MODELOS = [
     { producto: 'Ligas', cantidad: 'abc' }, null] },
   { fecha: '2026-13-01', turno: 'Tarde', responsable: '', usos: [] },
   { fecha: '2026-12-04', turno: 'Nocturno', responsable: 'B', usos: [{ producto: 'Ácido nítrico', cantidad: '.5' }] },
+  // 10-12 noche · los periodos (Fecha hasta)
+  { fecha: '2026-12-04', hasta: '2026-12-10', turno: 'Matutino', responsable: 'C', usos: [{ producto: 'Formol', cantidad: '40' }] },
+  { fecha: '2026-12-04', hasta: '2026-12-04', turno: 'Matutino', responsable: 'C', usos: [] },
+  { fecha: '2026-12-04', hasta: '2027-02-01', turno: 'Matutino', responsable: 'C', usos: [] },
+  { fecha: '2026-12-04', hasta: 'x', turno: 'Matutino', responsable: 'C', usos: [] },
   {},
 ];
 const HOJA = [
@@ -37,6 +42,8 @@ const HOJA = [
   { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: '', Producto: 'Fundas', Cantidad: '20', Uso: 'x' },
   { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: 'A', Producto: 'Otro', Tipo: 'T', Unidad: 'U', Cantidad: '3', Uso: '' },
   { Fecha: '2026-12-02', Turno: 'Matutino', Responsable: 'A', Producto: 'Formol', Cantidad: '0', Uso: '' },
+  { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: 'C', Producto: 'Formol', Cantidad: 40, Uso: '', 'Fecha hasta': '10/12/2026' },
+  { Fecha: '2026-11-28', Turno: 'Nocturno', Responsable: 'C', Producto: 'Fundas', Cantidad: 9, Uso: '', 'Fecha hasta': '2026-12-02' },
 ];
 
 describe('Insumos · el monolito y el módulo dicen lo mismo', () => {
@@ -49,6 +56,7 @@ describe('Insumos · el monolito y el módulo dicen lo mismo', () => {
     for (const v of ['840', '1,5', '.5', '0', 'abc', '', null, '1.000,5']) expect(String(api.madInsCantidad(v)), String(v)).toBe(String(M.insCantidad(v)));
     for (const v of ['2026-12-04', '4/12/2026', '2026-12-04T05:00:00Z', 'x', null]) expect(api.madInsFechaIso(v)).toBe(M.insFechaIso(v));
     expect(api.madInsId('2026-12-04', 'Nocturno', 'Ácido nítrico', 2)).toBe(M.insId('2026-12-04', 'Nocturno', 'Ácido nítrico', 2));
+    expect(api.madInsId('2026-12-04', 'Nocturno', 'Formol', 1, '2026-12-10')).toBe(M.insId('2026-12-04', 'Nocturno', 'Formol', 1, '2026-12-10'));
   });
   it('las mismas filas, validación, lo guardado y el Excel', () => {
     for (const m of MODELOS) {
@@ -56,10 +64,10 @@ describe('Insumos · el monolito y el módulo dicen lo mismo', () => {
       expect(plano(api.buildMadInsPayload(m))).toEqual(M.buildInsPayload(m));
       expect(plano(api.madInsValidar(m))).toEqual(M.validarIns(m));
     }
-    for (const [f, t] of [['2026-12-04', 'Matutino'], ['2026-12-04', 'Nocturno'], ['2026-12-09', 'Matutino']]) {
-      expect(plano(api.madInsDesdeHoja(HOJA, f, t))).toEqual(M.insDesdeHoja(HOJA, f, t));
+    for (const [f, t, h] of [['2026-12-04', 'Matutino'], ['2026-12-04', 'Nocturno'], ['2026-12-09', 'Matutino'], ['2026-12-04', 'Matutino', '2026-12-10'], ['2026-11-28', 'Nocturno', '2026-12-02']]) {
+      expect(plano(api.madInsDesdeHoja(HOJA, f, t, h))).toEqual(M.insDesdeHoja(HOJA, f, t, h));
     }
-    for (const [d, h] of [['2026-12-01', '2026-12-31'], ['2026-12-04', '2026-12-04'], ['', '']]) {
+    for (const [d, h] of [['2026-12-01', '2026-12-31'], ['2026-12-04', '2026-12-04'], ['', ''], ['2026-12-01', '2026-12-03'], ['2026-12-08', '2026-12-31']]) {
       expect(plano(api.madInsExcelFilas(HOJA, d, h))).toEqual(M.insExcelFilas(HOJA, d, h));
     }
     // 2026-12-10 · el Excel del día por producto y turno

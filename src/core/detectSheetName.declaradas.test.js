@@ -98,6 +98,8 @@ describe('detectSheetName · las hojas de Maduración cuya cabecera declara el c
       else if (n === MAD_INGRESO_SHEET) expect(cab.slice(-3), n + ': el ID y, detrás, la guía y la piscina de origen').toEqual(['ID', 'Guía de ingreso', 'Piscina origen']);
       // 2026-10-04 · y Mortalidad Desove, su «Temperatura tanque desove» (lo mismo: al final para no migrar la hoja).
       else if (n === MAD_MORT_SHEET) expect(cab.slice(-2), n + ': el ID y, detrás, la temperatura').toEqual(['ID', 'Temperatura tanque desove']);
+      // 2026-12-10 noche · y Insumos, su «Fecha hasta» (el periodo; lo mismo: al final para no correr el ID).
+      else if (n === MAD_INS_SHEET) expect(cab.slice(-2), n + ': el ID y, detrás, la fecha hasta').toEqual(['ID', 'Fecha hasta']);
       else expect(cab[cab.length - 1], n + ' no acaba en ID').toBe('ID');
     }
   });

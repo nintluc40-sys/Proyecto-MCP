@@ -62,7 +62,10 @@ export const MAD_INS_CATALOGO = [
 export const MAD_INS_COLUMNS = [
   { h: 'Fecha', k: 'fecha' }, { h: 'Turno', k: 'turno' }, { h: 'Responsable', k: 'responsable' }, { h: 'Tipo', k: 'tipo' },
   { h: 'Producto', k: 'producto' }, { h: 'Unidad', k: 'unidad' }, { h: 'Cantidad', k: 'cantidad' }, { h: 'Uso', k: 'uso' },
-  { h: 'ID', k: 'id' },   // ⚠ el ÚLTIMO, como en las demás hojas de Maduración
+  { h: 'ID', k: 'id' },   // ⚠ el último de los de SIEMPRE, como en las demás hojas de Maduración…
+  // …y «Fecha hasta» (10-12 noche) DETRÁS, para no correr el ID de las filas que ya existen. Vacía = un día; con fecha = un
+  // registro de todo el periodo. El GAS reemplaza por (Fecha · Turno · Fecha hasta).
+  { h: 'Fecha hasta', k: 'hasta' },
 ];
 export const MAD_INS_HEADERS = MAD_INS_COLUMNS.map((c) => c.h);
 
@@ -107,16 +110,19 @@ const _TURNO_TAG = { Matutino: 'M', Nocturno: 'N' };
 function _slug(p) {
   return String(p).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
 }
-/** ID de la fila: fecha · turno · producto · n.º del uso de ese producto en el turno (1, 2…). */
-export function insId(fecha, turno, producto, n) {
-  return String(fecha) + '-' + (_TURNO_TAG[turno] || 'X') + '-' + _slug(producto) + '-' + n;
+/** ID de la fila: fecha (y «_hasta» si es un periodo) · turno · producto · n.º del uso de ese producto en el turno (1, 2…). */
+export function insId(fecha, turno, producto, n, hasta) {
+  return String(fecha) + (hasta ? '_' + hasta : '') + '-' + (_TURNO_TAG[turno] || 'X') + '-' + _slug(producto) + '-' + n;
 }
+/** La «Fecha hasta» de una fila de la hoja, como «yyyy-mm-dd»; «» = un solo día. */
+export function insHastaIso(r) { return r ? insFechaIso(r['Fecha hasta']) : ''; }
+export const MAD_INS_MAX_DIAS = 31;
 
 /** model = { fecha, turno, responsable, usos: [{ producto, cantidad, uso }] }. Una fila por uso con producto CONOCIDO y
  *  cantidad válida, en el orden del catálogo (y, dentro de un producto, en el que se teclearon). */
 export function buildInsRows(model) {
   const m = model || {};
-  const fecha = sanitizeStr(m.fecha, 10), turno = sanitizeStr(m.turno, 20), resp = sanitizeStr(m.responsable, 60);
+  const fecha = sanitizeStr(m.fecha, 10), turno = sanitizeStr(m.turno, 20), resp = sanitizeStr(m.responsable, 60), hasta = sanitizeStr(m.hasta, 10);
   const por = {};
   (Array.isArray(m.usos) ? m.usos : []).forEach((u) => {
     const x = u || {}, c = insProducto(x.producto), q = insCantidad(x.cantidad);
@@ -126,7 +132,7 @@ export function buildInsRows(model) {
   const rows = [];
   MAD_INS_CATALOGO.forEach((c) => {
     (por[c.p] || []).forEach((u, i) => {
-      rows.push([fecha, turno, resp, c.t, c.p, c.u, u.q, u.uso, insId(fecha, turno, c.p, i + 1)]);
+      rows.push([fecha, turno, resp, c.t, c.p, c.u, u.q, u.uso, insId(fecha, turno, c.p, i + 1, hasta), hasta]);
     });
   });
   return rows;
@@ -141,6 +147,12 @@ export function validarIns(model) {
   const m = model || {};
   const errores = [], avisos = [];
   if (!_fechaValida(m.fecha)) errores.push('Falta la fecha, o no es válida.');
+  const hasta = String(m.hasta == null ? '' : m.hasta).trim();
+  if (hasta) {
+    if (!_fechaValida(hasta)) errores.push('La fecha «hasta» no es válida.');
+    else if (_fechaValida(m.fecha) && hasta <= m.fecha) errores.push('La fecha «hasta» tiene que ser posterior a la fecha de inicio (para un solo día, déjala vacía).');
+    else if (_fechaValida(m.fecha) && (Date.parse(hasta) - Date.parse(m.fecha)) / 86400000 + 1 > MAD_INS_MAX_DIAS) errores.push('El periodo pasa de ' + MAD_INS_MAX_DIAS + ' días.');
+  }
   if (MAD_INS_TURNOS.indexOf(m.turno) === -1) errores.push('Elige el turno (Matutino o Nocturno).');
   if (sanitizeStr(m.responsable, 60) === '') errores.push('Falta el responsable del turno.');
   let validos = 0;
@@ -159,8 +171,9 @@ export function validarIns(model) {
 
 /** Lo guardado en la hoja para un día y turno, como lo pinta la ficha: { responsable, usos }. Las filas llegan como objetos
  *  por cabecera (las de la exportación o del GAS). Sin filas de ese día y turno → null. */
-export function insDesdeHoja(filas, fecha, turno) {
-  const mias = (filas || []).filter((r) => r && insFechaIso(r.Fecha) === fecha && String(r.Turno || '').trim() === turno);
+export function insDesdeHoja(filas, fecha, turno, hasta) {
+  const h = String(hasta || '');
+  const mias = (filas || []).filter((r) => r && insFechaIso(r.Fecha) === fecha && String(r.Turno || '').trim() === turno && insHastaIso(r) === h);
   if (!mias.length) return null;
   const usos = mias.map((r) => ({ producto: String(r.Producto || '').trim(), cantidad: String(r.Cantidad == null ? '' : r.Cantidad).trim(), uso: String(r.Uso || '').trim() }));
   const resp = mias.map((r) => String(r.Responsable || '').trim()).filter(Boolean)[0] || '';
@@ -193,7 +206,7 @@ export function insExcelDiaFilas(filas, fecha) {
   MAD_INS_CATALOGO.forEach((c, i) => { orden[c.p] = i; });
   const por = {}, claves = [], con = {};
   (filas || []).forEach((r) => {
-    if (!r || insFechaIso(r.Fecha) !== fecha) return;
+    if (!r || insFechaIso(r.Fecha) !== fecha || insHastaIso(r)) return;   // un registro de periodo no es de un día
     const t = MAD_INS_TURNOS.indexOf(String(r.Turno || '').trim()), q = insCantidad(r.Cantidad);
     if (t === -1 || q === null || !(q > 0)) return;
     con[t] = true;
@@ -208,7 +221,7 @@ export function insExcelDiaFilas(filas, fecha) {
 }
 
 /** Lo que va al Excel: sólo filas con cantidad, ordenadas por fecha, turno y catálogo. Entran filas-objeto (la hoja). */
-export const MAD_INS_EXCEL_CAB = ['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso'];
+export const MAD_INS_EXCEL_CAB = ['Fecha', 'Fecha hasta', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso'];
 export function insExcelFilas(filas, desde, hasta) {
   const orden = {};
   MAD_INS_CATALOGO.forEach((c, i) => { orden[c.p] = i; });
@@ -217,10 +230,11 @@ export function insExcelFilas(filas, desde, hasta) {
     if (!r) return;
     const f = insFechaIso(r.Fecha), q = insCantidad(r.Cantidad);
     if (!f || q === null || !(q > 0)) return;
-    if ((desde && f < desde) || (hasta && f > hasta)) return;
+    const h = insHastaIso(r);
+    if ((desde && (h || f) < desde) || (hasta && f > hasta)) return;   // un periodo entra si se cruza con el rango
     const c = insProducto(r.Producto);
     out.push({ i, f, t: MAD_INS_TURNOS.indexOf(String(r.Turno || '').trim()), o: c ? orden[c.p] : 999,
-      fila: [f, String(r.Turno || '').trim(), String(r.Responsable || '').trim(), c ? c.t : String(r.Tipo || '').trim(),
+      fila: [f, h, String(r.Turno || '').trim(), String(r.Responsable || '').trim(), c ? c.t : String(r.Tipo || '').trim(),
         c ? insNombreExcel(c.p) : String(r.Producto || '').trim(), c ? c.u : String(r.Unidad || '').trim(), q, String(r.Uso || '').trim()] });
   });
   out.sort((a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : (a.t - b.t) || (a.o - b.o) || (a.i - b.i)));

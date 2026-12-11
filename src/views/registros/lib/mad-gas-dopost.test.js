@@ -2257,6 +2257,31 @@ describe('GAS · 📦 Maduración Insumos', () => {
     expect(hoja.filas.slice(1).map((f) => f[6])).toEqual([60]);
   });
 
+  // 2026-12-10 noche (usuario) · el registro de PERIODO («Fecha hasta», columna 9) es aparte de los de cada día.
+  it('🔴 un periodo no pisa el día que empieza igual, y re-guardar el periodo lo reemplaza sólo a él', () => {
+    const g = gas({});
+    g.post(envio('Matutino', [{ producto: 'Formol', cantidad: '5' }]));
+    const per = (cant) => ({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+      rows: buildInsRows({ fecha: '2026-09-04', hasta: '2026-09-09', turno: 'Matutino', responsable: 'R', usos: [{ producto: 'Formol', cantidad: cant }] }) });
+    expect(g.post(per('40')).status).toBe('ok');
+    expect(g.post(per('45')).status).toBe('ok');
+    const filas = g.hojas['Maduración Insumos'].filas.slice(1).map((f) => [String(f[0]).slice(0, 10), String(f[9] == null ? '' : f[9]).slice(0, 10), f[6]]);
+    expect(filas.sort()).toEqual([['2026-09-04', '', 5], ['2026-09-04', '2026-09-09', 45]].sort());
+    // y re-guardar el día no toca el periodo
+    g.post(envio('Matutino', [{ producto: 'Formol', cantidad: '6' }]));
+    expect(g.hojas['Maduración Insumos'].filas.slice(1).map((f) => f[6]).sort()).toEqual([45, 6].sort());
+  });
+  it('🔴 un envío de 9 columnas (un equipo sin actualizar) reemplaza su día como siempre, sin tocar el periodo', () => {
+    const g = gas({});
+    g.post({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+      rows: buildInsRows({ fecha: '2026-09-04', hasta: '2026-09-09', turno: 'Matutino', responsable: 'R', usos: [{ producto: 'Formol', cantidad: '40' }] }) });
+    g.post(envio('Matutino', [{ producto: 'Formol', cantidad: '5' }]));
+    const viejo = (cant) => ({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS.slice(0, 9),
+      rows: buildInsRows({ fecha: '2026-09-04', turno: 'Matutino', responsable: 'R', usos: [{ producto: 'Formol', cantidad: cant }] }).map((r) => r.slice(0, 9)) });
+    expect(g.post(viejo('7')).status).toBe('ok');
+    expect(g.hojas['Maduración Insumos'].filas.slice(1).map((f) => f[6]).sort()).toEqual([40, 7].sort());
+  });
+
   it('🔴 una cabecera sin «Cantidad» en la 7 se rechaza y la hoja NO nace', () => {
     const hojas = {};
     const cab = MAD_INS_HEADERS.filter((h) => h !== 'Unidad');

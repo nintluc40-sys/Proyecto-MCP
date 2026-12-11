@@ -3,15 +3,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   MAD_INS_SHEET, MAD_INS_HEADERS, MAD_INS_CATALOGO, MAD_INS_TURNOS, insProducto, insCantidad, insFechaIso, insId,
-  buildInsRows, buildInsPayload, validarIns, insDesdeHoja, insExcelFilas, MAD_INS_EXCEL_NOMBRE, insNombreExcel,
+  buildInsRows, buildInsPayload, validarIns, insDesdeHoja, insExcelFilas, MAD_INS_EXCEL_NOMBRE, insNombreExcel, insExcelDiaFilas,
 } from './ficha-maduracion-insumos.schema.js';
 
 const BASE = { fecha: '2026-12-04', turno: 'Matutino', responsable: 'Operario A' };
 
 describe('Insumos · el catálogo del usuario', () => {
-  it('la hoja y sus columnas (el ID el último)', () => {
+  it('la hoja y sus columnas (el ID el último de los de siempre y, detrás, la fecha hasta del periodo, 10-12)', () => {
     expect(MAD_INS_SHEET).toBe('Maduración Insumos');
-    expect(MAD_INS_HEADERS).toEqual(['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso', 'ID']);
+    expect(MAD_INS_HEADERS).toEqual(['Fecha', 'Turno', 'Responsable', 'Tipo', 'Producto', 'Unidad', 'Cantidad', 'Uso', 'ID', 'Fecha hasta']);
     expect(MAD_INS_TURNOS).toEqual(['Matutino', 'Nocturno']);
   });
   it('29 químicos y 4 utilitarios, en su orden y con sus unidades (consulta del 04-12; Metabisulfito, 10-12)', () => {
@@ -57,9 +57,9 @@ describe('Insumos · una fila por uso', () => {
       { producto: 'Trilon B', cantidad: '360', uso: 'Limpieza del reservorio' },
     ] });
     expect(rows).toEqual([
-      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Cloro líquido', 'mL', 100, '', '2026-12-04-M-CLOROLIQUIDO-1'],
-      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Trilon B', 'g', 840, 'Limpieza tanques de desove', '2026-12-04-M-TRILONB-1'],
-      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Trilon B', 'g', 360, 'Limpieza del reservorio', '2026-12-04-M-TRILONB-2'],
+      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Cloro líquido', 'mL', 100, '', '2026-12-04-M-CLOROLIQUIDO-1', ''],
+      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Trilon B', 'g', 840, 'Limpieza tanques de desove', '2026-12-04-M-TRILONB-1', ''],
+      ['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Trilon B', 'g', 360, 'Limpieza del reservorio', '2026-12-04-M-TRILONB-2', ''],
     ]);
   });
   it('sólo los productos con cantidad; lo vacío o inválido no escribe fila', () => {
@@ -116,9 +116,9 @@ describe('Insumos · lo guardado y el Excel', () => {
   });
   it('🔴 el Excel: sólo filas con cantidad, del rango, por fecha · turno · catálogo (con los nombres del Excel, 10-12)', () => {
     const x = insExcelFilas(HOJA, '2026-12-04', '2026-12-05');
-    expect(x.map((f) => f[0] + ' ' + f[1] + ' ' + f[4])).toEqual([
+    expect(x.map((f) => f[0] + ' ' + f[2] + ' ' + f[5])).toEqual([
       '2026-12-04 Matutino TRILON B', '2026-12-04 Matutino FUNDA LARVERA (19 X 33*** ESPESOR 2.00MIC', '2026-12-04 Nocturno HIPOCLORITO DE SODIO']);
-    expect(x[0]).toEqual(['2026-12-04', 'Matutino', 'A', 'Químicos', 'TRILON B', 'g', 840, 'Desove']);
+    expect(x[0]).toEqual(['2026-12-04', '', 'Matutino', 'A', 'Químicos', 'TRILON B', 'g', 840, 'Desove']);
     expect(insExcelFilas(HOJA, '', '')).toHaveLength(4);
   });
 });
@@ -136,5 +136,44 @@ describe('Insumos · los nombres en el Excel (10-12)', () => {
     // todos son productos del catálogo (un nombre mal escrito no se usaría nunca)
     const cat = MAD_INS_CATALOGO.map((c) => c.p);
     Object.keys(MAD_INS_EXCEL_NOMBRE).forEach((p) => expect(cat, p).toContain(p));
+  });
+});
+
+/* 2026-12-10 noche (usuario) · «que solicite la fecha de un punto a otro»: UN registro de todo el periodo (Fecha … Fecha hasta). */
+describe('Insumos · registro de un PERIODO (10-12 noche)', () => {
+  const PER = { ...BASE, hasta: '2026-12-10', usos: [{ producto: 'Formol', cantidad: '40', uso: 'semana' }] };
+  it('🔴 la fila lleva la fecha hasta al final y un ID propio del periodo', () => {
+    expect(buildInsRows(PER)).toEqual([['2026-12-04', 'Matutino', 'Operario A', 'Químicos', 'Formol', 'mL', 40, 'semana', '2026-12-04_2026-12-10-M-FORMOL-1', '2026-12-10']]);
+    expect(insId('2026-12-04', 'Matutino', 'Formol', 1, '')).toBe('2026-12-04-M-FORMOL-1');
+  });
+  it('🔴 la hasta: válida, posterior al inicio y como mucho 31 días; vacía = un día', () => {
+    expect(validarIns(PER).errores).toEqual([]);
+    expect(validarIns({ ...PER, hasta: '2026-12-04' }).errores[0]).toMatch(/posterior a la fecha de inicio/);
+    expect(validarIns({ ...PER, hasta: '2026-12-01' }).errores[0]).toMatch(/posterior/);
+    expect(validarIns({ ...PER, hasta: '2026-02-30' }).errores[0]).toMatch(/«hasta» no es válida/);
+    expect(validarIns({ ...PER, hasta: '2027-01-04' }).errores[0]).toMatch(/pasa de 31 días/);   // 4-dic → 4-ene = 32 días
+    expect(validarIns({ ...PER, hasta: '2027-01-03' }).errores).toEqual([]);                        // 4-dic → 3-ene = 31 días
+    expect(validarIns({ ...PER, hasta: '' }).errores).toEqual([]);
+  });
+  const HOJA_P = [
+    { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: 'A', Producto: 'Formol', Cantidad: 5, Uso: 'día' },
+    { Fecha: '2026-12-04', Turno: 'Matutino', Responsable: 'B', Producto: 'Formol', Cantidad: 40, Uso: 'semana', 'Fecha hasta': '10/12/2026' },
+    { Fecha: '2026-11-28', Turno: 'Nocturno', Responsable: 'C', Producto: 'Fundas', Cantidad: 9, Uso: '', 'Fecha hasta': '2026-12-02' },
+  ];
+  it('🔴 lo guardado del día y lo del periodo se leen por separado', () => {
+    expect(insDesdeHoja(HOJA_P, '2026-12-04', 'Matutino').usos.map((u) => u.cantidad)).toEqual(['5']);
+    expect(insDesdeHoja(HOJA_P, '2026-12-04', 'Matutino', '2026-12-10').usos.map((u) => u.cantidad)).toEqual(['40']);
+    expect(insDesdeHoja(HOJA_P, '2026-12-04', 'Matutino', '2026-12-09')).toBe(null);
+  });
+  it('🔴 el Excel del día no cuenta los periodos (ni como turno guardado)', () => {
+    const d = insExcelDiaFilas(HOJA_P, '2026-12-04');
+    expect(d.filas.map((f) => f[2])).toEqual([5]);
+    expect(d.faltan).toEqual(['Nocturno']);
+  });
+  it('🔴 el Excel del rango: un periodo entra si se cruza con el rango, con su fecha hasta', () => {
+    expect(insExcelFilas(HOJA_P, '2026-12-01', '2026-12-03').map((f) => [f[0], f[1], f[7]])).toEqual([['2026-11-28', '2026-12-02', 9]]);
+    expect(insExcelFilas(HOJA_P, '2026-12-03', '2026-12-03')).toEqual([]);
+    expect(insExcelFilas(HOJA_P, '2026-12-08', '2026-12-31').map((f) => f[7])).toEqual([40]);   // 04→10 se cruza con 08→31
+    expect(insExcelFilas(HOJA_P, '2026-12-11', '2026-12-31')).toEqual([]);
   });
 });

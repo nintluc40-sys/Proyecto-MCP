@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "c882d662dd39";
+const GAS_VERSION = "45f956da3204";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -32,7 +32,7 @@ const GAS_VERSION = "c882d662dd39";
 //    nombraba la regla anterior: un chip = una hembra viva, y sólo se reutilizaba el de una muerta.
 //  · "mad-alimentacion" (2026-09-15): conoce la hoja «Maduración Alimentación». Un GAS anterior
 //    la rechazaría («Hoja no permitida») y el envío esperaría en la cola hasta caducar.
-//  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno).
+//  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno · Fecha hasta, 10-12).
 //  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
 const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
 
@@ -675,7 +675,15 @@ function doPost(e) {
     }
     // 📦 Insumos de Maduración (2026-12-04, usuario): REEMPLAZO por (Fecha · Turno), con la llave fijada AQUÍ, como Broodstock.
     // El cliente manda el turno ENTERO: el uso que ya no viene desaparece, y el otro turno y los otros días no se tocan.
-    else if (isIns) result = replaceByKeyRows(ws, rows, [0, 1]);
+    // 2026-12-10 noche (usuario): y la «Fecha hasta» (columna 9) entra en la llave: un registro de PERIODO no pisa los del día
+    // que empieza igual, ni al revés. Vacía en las filas viejas y en las de un día: su llave es la de siempre. Sin pasar por
+    // keyColsValidas_: un envío de 9 columnas (un equipo sin actualizar) tiene la «hasta» vacía, que es justo lo que es.
+    else if (isIns) {
+      var kIns = [0, 1, 9], presIns = {};
+      for (var ri = 0; ri < rows.length; ri++) presIns[madInKey(rows[ri], kIns)] = 1;
+      var resIns = _replaceMatched(ws, rows, function(row){ return presIns[madRowKey(row, kIns)] === 1; });
+      result = { upserted: resIns.removed, appended: resIns.added };
+    }
     // 🧪 Insumos de Algas (2026-12-04, usuario): REEMPLAZO por Corrida, con la llave fijada AQUÍ. El cliente manda la corrida ENTERA
     // (días, dosis y resultados): lo que ya no viene desaparece y las demás corridas no se tocan. La Corrida va como TEXTO antes de
     // escribir, como la Piscina de Broodstock: si Sheets la convirtiera en número, «0577» ya no casaría al volver a guardarla.
