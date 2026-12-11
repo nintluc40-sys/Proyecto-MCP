@@ -1006,7 +1006,9 @@ describe('Libro · «Recalcular» RECALCULA de verdad (2026-09-09)', () => {
     // 2026-09-15: el sexto es «🔄 Leer saldo y pesos» de Alimentación.
     // 2026-09-24 (punto 5): el séptimo es la lectura de «📥 Cargar» de Desoves y su «🔄 Releer».
     // 2026-11-26 (usuario): el octavo es «⬇ Cargar» de los pesos promedio en Fin de Ciclo.
-    expect(veces, 'se esperaban las 8 llamadas forzadas del libro').toBe(8);
+    // 2026-12-10 noche (usuario): el noveno es «📋 Copiar» del Wsp de Tanques (saldo vivo y días, del libro al día).
+    expect(veces, 'se esperaban las 9 llamadas forzadas del libro').toBe(9);
+    expect(src).toContain('async function madTqCopiarWsp(){');
     expect(src).toContain('async function madAlimLeer(){');
     expect(src).toContain('async function madIngVerOcupacion(){');
     expect(src).toContain('async function madDesCargarReleer(el){');

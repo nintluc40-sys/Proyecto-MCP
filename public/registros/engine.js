@@ -10004,6 +10004,282 @@ function madNombreComposicion(tanque){
   return lotes.sort().join("+");
 }
 
+// ── Maduración · 📋 COPIAR WSP de Ingreso, Movimientos, Desoves y Tanques (2026-12-10 noche, usuario) ─────────────
+/* «Similar a la función de Copiar Wsp, quisiera que las fichas de Tanques, Desoves, Ingreso, Movimientos tengan dicha
+   funcionalidad», con mensajes como los suyos («Buenas noches pesca de hoy 03 de Diciembre … Sala 2 = 77 hembras … Por lote :
+   J1 = 14 hembras … Total = 220 hembras»; «Buenas tardes hoy ingreso de reproductores piscina 552 · Lote J4 · 790 machos (55
+   gramos) · 1058 hembras (67 gramos) · Distribuidos en sala 4/1 · Lote J4 se crea con los cruces de piscina 552 y piscina 554»).
+   Decisiones del usuario: saludo según la hora; TODOS los registros del día de la ficha, de la HOJA (lo que este equipo aún
+   tiene en la cola se avisa: no está en el mensaje); en Tanques el usuario ELIGE los bloques (saldo vivo y días de producción,
+   leído del libro como ⚖️ Saldo; mortalidad y descartes; cópulas; observaciones). Los textos son puros (sin DOM ni red). */
+function madWspSaludo(hora){ const h=+hora; return h<12 ? "Buenos días" : h<19 ? "Buenas tardes" : "Buenas noches"; }
+const _MAD_WSP_MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+/** «2026-12-03» → «3 de diciembre». */
+function madWspFechaLarga(iso){ const p=String(iso||"").split("-"); return p.length===3 ? (+p[2])+" de "+_MAD_WSP_MESES[(+p[1]-1)] : String(iso||""); }
+/** Un entero con separador de miles («3.450.000»); un decimal con coma. */
+function madWspNum(n){
+  const x=Number(n);
+  if(!isFinite(x)) return "";
+  if(Math.round(x)===x) return String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ".").replace(/^/, x<0 ? "-" : "");
+  return String(Math.round(x*10)/10).replace(".", ",");
+}
+const _madWspN = function(v){ const n=parseFloat(String(v==null ? "" : v).replace(",", ".")); return isFinite(n) ? n : 0; };
+const _madWspT = function(v){ return String(v==null ? "" : v).trim(); };
+const _madWspDia = function(v){ return v instanceof Date ? (v.getFullYear()+"-"+("0"+(v.getMonth()+1)).slice(-2)+"-"+("0"+v.getDate()).slice(-2)) : madInsFechaIso(v); };
+const _madWspSalaNum = function(s){ const m=/(\d+)\s*$/.exec(_madWspT(s)); return m ? m[1] : _madWspT(s); };
+const _madWspPlural = function(n, uno, varios){ return madWspNum(n)+" "+(n===1 ? uno : varios); };
+const _madWspY = function(a){ return a.length<=1 ? a.join("") : a.slice(0, -1).join(", ")+" y "+a[a.length-1]; };
+
+/** 📥 INGRESO · por lote: piscina(s), machos y hembras con su peso promedio (ponderado), dónde quedaron y los cruces. */
+function madWspIngreso(filas, fecha, hora){
+  const por={}, orden=[];
+  (filas||[]).forEach(function(r){
+    if(!r || _madWspDia(r.Fecha)!==fecha) return;
+    const l=_madWspT(r.Lote).toUpperCase() || "(sin lote)";
+    const L=por[l] || (por[l]={ lote:l, pisc:[], m:0, h:0, pm:0, ph:0, nm:0, nh:0, ubic:[] });
+    if(!por[l].v){ por[l].v=1; orden.push(l); }
+    const p=_madWspT(r["Piscina Broodstock"]); if(p && L.pisc.indexOf(p)===-1) L.pisc.push(p);
+    const m=_madWspN(r.Machos), h=_madWspN(r.Hembras), pm=_madWspN(r["Peso promedio machos (g)"]), ph=_madWspN(r["Peso promedio hembras (g)"]);
+    L.m+=m; L.h+=h;
+    if(pm>0 && m>0){ L.pm+=pm*m; L.nm+=m; }
+    if(ph>0 && h>0){ L.ph+=ph*h; L.nh+=h; }
+    const u=_madWspSalaNum(r.Sala)+"/"+_madWspT(r.Tanque); if(_madWspT(r.Tanque) && L.ubic.indexOf(u)===-1) L.ubic.push(u);
+  });
+  if(!orden.length) return "";
+  const bloques=orden.map(function(l){
+    const L=por[l], out=[];
+    out.push((L.pisc.length ? "Piscina "+_madWspY(L.pisc)+" · " : "")+"Lote "+L.lote);
+    out.push(_madWspPlural(L.m, "macho", "machos")+(L.nm ? " ("+madWspNum(L.pm/L.nm)+" gramos)" : ""));
+    out.push(_madWspPlural(L.h, "hembra", "hembras")+(L.nh ? " ("+madWspNum(L.ph/L.nh)+" gramos)" : ""));
+    if(L.ubic.length) out.push("Distribuidos en sala "+_madWspY(L.ubic));
+    if(L.pisc.length>1) out.push("Lote "+L.lote+" se crea con los cruces de "+_madWspY(L.pisc.map(function(p){ return "piscina "+p; })));
+    return out.join("\n");
+  });
+  return madWspSaludo(hora)+", hoy "+madWspFechaLarga(fecha)+" ingreso de reproductores\n\n"+bloques.join("\n\n");
+}
+
+/** 🔀 MOVIMIENTOS · cada uno con su tipo, de dónde a dónde, cuántos y el motivo; y el total. */
+function madWspMovimientos(filas, fecha, hora){
+  const lin=[]; let tH=0, tM=0;
+  (filas||[]).forEach(function(r){
+    if(!r || _madWspDia(r.Fecha)!==fecha) return;
+    const h=_madWspN(r.Hembras), m=_madWspN(r.Machos);
+    if(!(h>0 || m>0)) return;
+    tH+=h; tM+=m;
+    const o=_madWspSalaNum(r["Sala origen"])+"/"+_madWspT(r["Tanque origen"]), d=_madWspSalaNum(r["Sala destino"])+"/"+_madWspT(r["Tanque destino"]);
+    const cuanto=[h>0 ? _madWspPlural(h, "hembra", "hembras") : "", m>0 ? _madWspPlural(m, "macho", "machos") : ""].filter(Boolean).join(" y ");
+    const mot=_madWspT(r.Motivo);
+    lin.push((_madWspT(r.Tipo) || "Movimiento")+": sala "+o+" → sala "+d+" = "+cuanto+(mot ? " ("+mot+")" : ""));
+  });
+  if(!lin.length) return "";
+  return madWspSaludo(hora)+", hoy "+madWspFechaLarga(fecha)+" movimientos de reproductores\n\n"+lin.join("\n")
+    +"\n\nTotal = "+[_madWspPlural(tH, "hembra", "hembras"), _madWspPlural(tM, "macho", "machos")].join(" y ");
+}
+
+/** 🥚 DESOVES · por lote, los desoves y huevos del día (y las hembras no viables); y los N2 y N5 contados ese día. */
+function madWspDesoves(filas, fecha, hora){
+  const por={}, orden=[], n2=[], n5=[];
+  let tD=0, tH=0;
+  (filas||[]).forEach(function(r){
+    if(!r) return;
+    const l=_madWspT(r.Lote).toUpperCase() || "(sin lote)";
+    if(_madWspDia(r.Fecha)===fecha){
+      const L=por[l] || (por[l]={ d:0, h:0, nv:0 });
+      if(!L.v){ L.v=1; orden.push(l); }
+      L.d+=_madWspN(r.Desoves); L.h+=_madWspN(r["Total de huevos"]); L.nv+=_madWspN(r["Hembras no viables"]);
+      tD+=_madWspN(r.Desoves); tH+=_madWspN(r["Total de huevos"]);
+    }
+    if(_madWspDia(r["Fecha N2"])===fecha && _madWspN(r.N2)>0) n2.push("Lote "+l+" = "+madWspNum(_madWspN(r.N2)));
+    if(_madWspDia(r["Fecha N5"])===fecha && _madWspN(r.N5)>0) n5.push("Lote "+l+" = "+madWspNum(_madWspN(r.N5)));
+  });
+  if(!orden.length && !n2.length && !n5.length) return "";
+  const out=[madWspSaludo(hora)+", hoy "+madWspFechaLarga(fecha)+" desoves"];
+  if(orden.length){
+    out.push(orden.map(function(l){ const L=por[l]; return "Lote "+l+" = "+_madWspPlural(L.d, "desove", "desoves")+" · "+madWspNum(L.h)+" huevos"+(L.nv>0 ? " ("+_madWspPlural(L.nv, "hembra no viable", "hembras no viables")+")" : ""); }).join("\n")
+      +"\nTotal = "+_madWspPlural(tD, "desove", "desoves")+" · "+madWspNum(tH)+" huevos");
+  }
+  if(n2.length) out.push("Nauplios N2:\n"+n2.join("\n"));
+  if(n5.length) out.push("Nauplios N5:\n"+n5.join("\n"));
+  return out.join("\n\n");
+}
+
+/** 🛢️ TANQUES · los bloques que elige el usuario: { saldo, mort, cop, obs }. `libro` = el libro al cierre del día (madLibroAlDia),
+ *  para los vivos, los lotes de cada tanque y sus días; `filas` = las de la hoja de Tanques (todas las salas). */
+const MAD_WSP_TQ_BLOQUES = [["saldo","Saldo vivo y días de producción"], ["mort","Mortalidad y descartes"], ["cop","Cópulas (pesca)"], ["obs","Observaciones sanitarias y operativas"]];
+function _madWspEdad(r, dia){
+  const e=madEdadDeReloj(r, dia);
+  const m=/^0 \((\d+) C\)$/.exec(e);
+  if(m) return "cuarentena "+_madWspPlural(+m[1], "día", "días");
+  return /^\d+$/.test(e) ? _madWspPlural(+e, "día", "días")+" de producción" : "días sin dato";
+}
+function madWspTanques(libro, filas, fecha, hora, bloques){
+  const B=bloques||{}, out=[];
+  const tanques=(libro && libro.tanques) || {};
+  const loteDe=function(sala, tq){ const T=tanques[madUbicKey(sala, tq)]; return T && T.composicion ? madNombreComposicion(T) : ""; };
+  const ordenSala=function(a, b){ return a.localeCompare(b, "es", { numeric:true }); };
+  const delDia=(filas||[]).filter(function(f){ return f && _madWspDia(f.Fecha)===fecha; });
+  if(B.saldo){
+    const porSala={};
+    Object.keys(tanques).forEach(function(k){
+      const T=tanques[k];
+      if(!T || !(T.machos+T.hembras>0)) return;
+      (porSala[T.sala]=porSala[T.sala]||[]).push(T);
+    });
+    const salas=Object.keys(porSala).sort(ordenSala);
+    if(salas.length){
+      let tH=0, tM=0;
+      const lin=["Saldo vivo al "+madWspFechaLarga(fecha)+":"];
+      salas.forEach(function(s){
+        const ts=porSala[s].sort(function(a, b){ return madLibroEnt(a.tanque)-madLibroEnt(b.tanque); });
+        const h=ts.reduce(function(a, T){ return a+T.hembras; }, 0), m=ts.reduce(function(a, T){ return a+T.machos; }, 0);
+        tH+=h; tM+=m;
+        lin.push(s+" = "+_madWspPlural(h, "hembra", "hembras")+" · "+_madWspPlural(m, "macho", "machos"));
+        ts.forEach(function(T){
+          const rel=madRelojesDeTanque(T, libro.lotes);
+          const dias=rel.length===1 ? _madWspEdad(rel[0], fecha) : rel.map(function(r){ return r.lote+" "+_madWspEdad(r, fecha); }).join(" · ");
+          lin.push("  T"+T.tanque+" "+madNombreComposicion(T)+": "+madWspNum(T.hembras)+" ♀ · "+madWspNum(T.machos)+" ♂ · "+dias);
+        });
+      });
+      lin.push("Total = "+_madWspPlural(tH, "hembra", "hembras")+" · "+_madWspPlural(tM, "macho", "machos"));
+      out.push(lin.join("\n"));
+    }
+  }
+  if(B.mort){
+    const porSala={};
+    delDia.forEach(function(f){
+      const s=_madWspT(f.Sala), t=_madWspT(f.Tanque);
+      const c={ mh:_madWspN(f["Hembras muertas"]), mm:_madWspN(f["Machos muertos"]), dh:_madWspN(f["Hembras muertas por descarte de selección"]), dm:_madWspN(f["Machos muertos por descarte de selección"]) };
+      if(!(c.mh+c.mm+c.dh+c.dm>0)) return;
+      const S=porSala[s] || (porSala[s]={ tq:{}, mh:0, mm:0, dh:0, dm:0 });
+      const T=S.tq[t] || (S.tq[t]={ mh:0, mm:0, dh:0, dm:0 });
+      ["mh","mm","dh","dm"].forEach(function(k){ S[k]+=c[k]; T[k]+=c[k]; });
+    });
+    const salas=Object.keys(porSala).sort(ordenSala);
+    const txt=function(c){ return [c.mh ? "muertas "+madWspNum(c.mh)+" ♀" : "", c.mm ? "muertos "+madWspNum(c.mm)+" ♂" : "", c.dh ? "descarte "+madWspNum(c.dh)+" ♀" : "", c.dm ? "descarte "+madWspNum(c.dm)+" ♂" : ""].filter(Boolean).join(" · "); };
+    const lin=["Mortalidad de hoy "+madWspFechaLarga(fecha)+":"];
+    const tot={ mh:0, mm:0, dh:0, dm:0 };
+    if(!salas.length) lin.push("Sin mortalidad registrada");
+    salas.forEach(function(s){
+      const S=porSala[s];
+      ["mh","mm","dh","dm"].forEach(function(k){ tot[k]+=S[k]; });
+      lin.push(s+" = "+txt(S));
+      Object.keys(S.tq).sort(function(a, b){ return madLibroEnt(a)-madLibroEnt(b); }).forEach(function(t){
+        const lt=loteDe(s, t);
+        lin.push("  T"+t+(lt ? " "+lt : "")+": "+txt(S.tq[t]));
+      });
+    });
+    if(salas.length) lin.push("Total = "+txt(tot));
+    out.push(lin.join("\n"));
+  }
+  if(B.cop){
+    const porSala={}, porLote={}, ordenL=[];
+    let tot=0;
+    delDia.forEach(function(f){
+      const n=_madWspN(f["Cópulas"]);
+      if(!(n>0)) return;
+      const s=_madWspT(f.Sala), l=loteDe(s, f.Tanque) || "sin lote";
+      porSala[s]=(porSala[s]||0)+n;
+      if(!(l in porLote)){ porLote[l]=0; ordenL.push(l); }
+      porLote[l]+=n; tot+=n;
+    });
+    const salas=Object.keys(porSala).sort(ordenSala);
+    const lin=["Pesca de hoy "+madWspFechaLarga(fecha)+" (copuladas):"];
+    if(!salas.length) lin.push("Sin cópulas registradas");
+    else {
+      salas.forEach(function(s){ lin.push(s+" = "+_madWspPlural(porSala[s], "hembra", "hembras")); });
+      lin.push("Por lote:");
+      ordenL.sort(ordenSala).forEach(function(l){ lin.push(l+" = "+_madWspPlural(porLote[l], "hembra", "hembras")); });
+      lin.push("Total = "+_madWspPlural(tot, "hembra", "hembras"));
+    }
+    out.push(lin.join("\n"));
+  }
+  if(B.obs){
+    const lin=["Observaciones de hoy "+madWspFechaLarga(fecha)+":"];
+    const vistos={};
+    delDia.slice().sort(function(a, b){ return ordenSala(_madWspT(a.Sala), _madWspT(b.Sala)) || (madLibroEnt(a.Tanque)-madLibroEnt(b.Tanque)); }).forEach(function(f){
+      const s=_madWspT(f["Observaciones sanitarias"]), o=_madWspT(f["Observaciones operativas"]);
+      if(!s && !o) return;
+      const t=(s ? "sanitaria: "+s : "")+(s && o ? " · " : "")+(o ? "operativa: "+o : "");
+      const k=_madWspT(f.Sala)+"|"+_madWspT(f.Tanque)+"|"+t;
+      if(vistos[k]) return;
+      vistos[k]=1;
+      lin.push(_madWspT(f.Sala)+" T"+_madWspT(f.Tanque)+" → "+t);
+    });
+    if(lin.length===1) lin.push("Sin observaciones");
+    out.push(lin.join("\n"));
+  }
+  if(!out.length) return "";
+  return madWspSaludo(hora)+"\n\n"+out.join("\n\n");
+}
+
+/** Cuántas filas de esa hoja y ese día esperan en la COLA de este equipo (no están en la hoja: no salen en el mensaje). */
+function _madWspEnCola(hoja, fecha){
+  let n=0;
+  _loadSyncQueue().forEach(function(it){
+    const p=it && it.payload;
+    if(!p || p.sheetName!==hoja || !Array.isArray(p.rows)) return;
+    p.rows.forEach(function(r){ if(r && String(r[0]||"").slice(0, 10)===fecha) n++; });
+  });
+  return n;
+}
+/** Lee la hoja, arma el mensaje y lo copia. `armar(filas)` devuelve el texto. */
+async function _madWspCopiarDeHoja(hoja, fechaId, armar, vacio){
+  const el=document.getElementById(fechaId);
+  const fecha=(el && isValidDate(el.value)) ? el.value : today();
+  toast("📋 Leyendo la hoja «"+hoja+"»…","info",2500);
+  const filas=await _madHojaFresca(hoja);
+  if(!filas){ toast("No se pudo leer la hoja «"+hoja+"» (¿sin conexión?): el mensaje sale de lo guardado en ella. Inténtalo de nuevo.","err",7000); return null; }
+  const texto=armar(filas, fecha, new Date().getHours());
+  const cola=_madWspEnCola(hoja, fecha);
+  const ojo=cola ? " · ⚠ Ojo: "+cola+" fila(s) del "+fecha+" siguen en la cola de este equipo, sin llegar a la hoja: no salen en el mensaje." : "";
+  if(!texto){ toast(vacio+" el "+fecha+"."+ojo,"warn",ojo ? 8000 : 4000); return ""; }
+  if(!(await _madCopiarTexto(texto))){ window.prompt("Copia el mensaje:", texto); return texto; }
+  toast("📋 Copiado para WhatsApp"+ojo, ojo ? "warn" : "ok", ojo ? 8000 : 3000);
+  return texto;
+}
+function madIngCopiarWsp(){ return _madWspCopiarDeHoja(MAD_LIBRO_SHEETS.ingreso, "mi-fecha", madWspIngreso, "No hay ingresos guardados en la hoja"); }
+function madMovCopiarWsp(){ return _madWspCopiarDeHoja(MAD_LIBRO_SHEETS.movimientos, "mv-fecha", madWspMovimientos, "No hay movimientos guardados en la hoja"); }
+function madDesCopiarWsp(){ return _madWspCopiarDeHoja(MAD_DESOVE_SHEET, "md-fecha", madWspDesoves, "No hay desoves guardados en la hoja"); }
+
+/* 🛢️ Tanques: un panel con los cuatro bloques (lo elegido se recuerda en este equipo) y «Copiar». */
+const MAD_WSP_TQ_KEY = "larv4_mad_wsp_tq";
+function _madWspTqElegidos(){
+  try{ const o=JSON.parse(localStorage.getItem(MAD_WSP_TQ_KEY)||"null"); if(o && typeof o==="object") return o; }catch(_){}
+  return { saldo:false, mort:true, cop:true, obs:false };
+}
+function madTqWspPanel(){
+  const box=document.getElementById("tq-wsp-panel"); if(!box) return;
+  if(box.innerHTML){ box.innerHTML=""; return; }
+  const e=_madWspTqElegidos();
+  box.innerHTML='<div style="border:1.5px solid #bbf7d0;background:#f0fdf4;border-radius:8px;padding:8px 12px;margin:6px 0;font-size:12px">'
+    + '<b>¿Qué va en el mensaje?</b> <span style="color:#64748b">(todas las salas, el día de la grilla; sale de la hoja)</span>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:12px;margin:6px 0">'
+    + MAD_WSP_TQ_BLOQUES.map(function(b){ return '<label style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" class="tq-wsp-b" value="'+b[0]+'"'+(e[b[0]] ? " checked" : "")+'>'+escapeHtml(b[1])+'</label>'; }).join("")
+    + '</div><button class="btn" type="button" id="tq-wsp-copiar" onclick="madTqCopiarWsp()">📋 Copiar</button></div>';
+}
+async function madTqCopiarWsp(){
+  const sel={}; let alguno=false;
+  document.querySelectorAll("#tq-wsp-panel .tq-wsp-b").forEach(function(c){ sel[c.value]=!!c.checked; if(c.checked) alguno=true; });
+  if(!alguno){ toast("Marca al menos un bloque para el mensaje.","warn",3500); return null; }
+  try{ localStorage.setItem(MAD_WSP_TQ_KEY, JSON.stringify(sel)); }catch(_){}
+  const el=document.getElementById("mad-tanques-fecha");
+  const fecha=(el && isValidDate(el.value)) ? el.value : today();
+  toast("📋 Leyendo las hojas de Maduración…","info",3000);
+  let base;
+  try{ base=await madSaldoCargar(true); }catch(_){ base=null; }
+  if(!base){ toast("No se pudieron leer las hojas (¿sin conexión?). Inténtalo de nuevo.","err",7000); return null; }
+  const mal=madLibroIncompleto(base);
+  if(mal){ toast("⚠ "+mal+": el mensaje no se copió para no dar cifras a medias. Inténtalo de nuevo.","err",9000); return null; }
+  const libro=madLibroAlDia(base, fecha);
+  const texto=madWspTanques(libro, _reproReadRows(MAD_LIBRO_SHEETS.tanques), fecha, new Date().getHours(), sel);
+  const cola=_madWspEnCola(MAD_LIBRO_SHEETS.tanques, fecha);
+  const ojo=cola ? " · ⚠ Ojo: "+cola+" fila(s) de Tanques del "+fecha+" siguen en la cola de este equipo, sin llegar a la hoja: no salen en el mensaje." : "";
+  if(!texto){ toast("No hay nada que copiar.","warn",3500); return ""; }
+  if(!(await _madCopiarTexto(texto))){ window.prompt("Copia el mensaje:", texto); return texto; }
+  toast("📋 Copiado para WhatsApp"+ojo, ojo ? "warn" : "ok", ojo ? 8000 : 3000);
+  return texto;
+}
+
 // ── Maduración · RESUMEN RÁPIDO (pestaña Saldo, 2026-09-15, usuario) ─────────
 // Copia inline de `mad-resumen.js` (la paridad la ata): libro + Sala + Tanques + Desoves + Tratamientos.
 // Tasa de mortalidad = muertos ÷ ingresados; % mudas y % cópulas del último registro diario ÷ vivos de ese
@@ -14472,6 +14748,7 @@ function renderMadIngreso(){
     +     '<button class="btn" type="button" style="font-weight:700" onclick="madIngGuardar()">☁️ Guardar y sincronizar</button>'
     +     '<button class="btn" type="button" onclick="madIngVaciar()">🧹 Vaciar</button>'
     +     '<button class="btn" type="button" onclick="madIngPdf()" title="PDF de lo que hay en pantalla (sólo si valida, como ☁️)">🖨 PDF</button>'
+    +     '<button class="btn" type="button" onclick="madIngCopiarWsp()" title="Copia para WhatsApp los ingresos del día (de la hoja)">📋 Copiar Wsp</button>'
     +   '</div>'
     +   '<div id="mi-report" style="margin-top:12px"></div>'
     +   '<div id="mi-loc">'+_madLocHTML("ingreso")+'</div>'
@@ -14985,6 +15262,7 @@ function renderMadMovimientos(){
     +     '<button class="btn" type="button" style="font-weight:700" onclick="madMovGuardar()">☁️ Guardar y sincronizar</button>'
     +     '<button class="btn" type="button" onclick="madMovVaciar()">🧹 Vaciar</button>'
     +     '<button class="btn" type="button" onclick="madMovPdf()" title="PDF de lo que hay en pantalla (sólo si valida, como ☁️)">🖨 PDF</button>'
+    +     '<button class="btn" type="button" onclick="madMovCopiarWsp()" title="Copia para WhatsApp los movimientos del día (de la hoja)">📋 Copiar Wsp</button>'
     +   '</div>'
     +   '<div id="mv-report" style="margin-top:12px"></div>'
     +   '<div id="mv-loc">'+_madLocHTML("movimientos")+'</div>'
@@ -16291,6 +16569,7 @@ function renderMadDesoves(d, corr){
     +     '<button class="btn" type="button" onclick="madDesGuardarLocal()" title="Guarda en este dispositivo, sin enviarlo a Google Sheets">💾 Guardar local</button>'
     +     '<button class="btn" type="button" style="font-weight:700" onclick="madDesGuardar()">☁️ Guardar y sincronizar</button>'
     +     '<button class="btn" type="button" onclick="madDesVaciar()">🧹 Vaciar</button>')
+    +     '<button class="btn" type="button" onclick="madDesCopiarWsp()" title="Copia para WhatsApp los desoves del día (de la hoja)">📋 Copiar Wsp</button>'
     +   '</div>'
     +   '<div id="md-report" style="margin-top:12px"></div>'
     +   '<div style="margin-top:18px">'
@@ -21800,6 +22079,7 @@ function renderMadTanques(){
         </thead>
         <tbody>${rows}</tbody>
       </table></div>
+      <div id="tq-wsp-panel"></div>
       <div class="sa" style="margin-top:12px">
         <div class="sa-info"><span>💾 Guarda para persistir los tanques de ${escapeHtml(sala)}</span></div>
         <div class="sa-btns">
@@ -21807,6 +22087,7 @@ function renderMadTanques(){
           <span id="tq-vivos-nota" style="font-size:11px;align-self:center"></span>
           <button class="btn bd" type="button" onclick="clearMadTanquesGrid()" title="Borrar lo NO enviado de Tanques de esta sala y fecha (lo ya enviado se conserva)">🗑 Borrar sala</button>
           <button class="btn bpdf" type="button" onclick="madGridPDF('tanques')" title="PDF de esta sala y fecha">📄 PDF</button>
+          <button class="btn" type="button" onclick="madTqWspPanel()" title="Copia para WhatsApp lo del día de todas las salas: tú eliges qué bloques">📋 Copiar Wsp</button>
           ${madRecBtn}
           <button class="btn bs" type="button" onclick="saveMadTanquesGrid()">💾 Guardar local</button>
           <button class="btn bp" type="button" onclick="syncMadTanquesGrid()">☁️ Guardar y sincronizar</button>
