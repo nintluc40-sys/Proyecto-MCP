@@ -17580,10 +17580,33 @@ function madInsLogHTML(){
   const filas=l.slice().reverse().slice(0,10).map(function(e){
     const st=_madLogEtiqueta(_madLogEstado("insumos", e, true));
     const d=new Date(e.ts), hh=("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
-    return '<tr><td>'+escapeHtml(String(e.fecha||""))+' · '+escapeHtml(String(e.turno||""))+'</td><td>'+hh+'</td><td style="text-align:right">'+(e.filas||0)+'</td><td>'+st+'</td></tr>';
+    // 2026-12-10 noche (usuario) · ✏️ abre ese día y turno arriba, con lo último guardado, para corregirlo (ver madInsEditar).
+    const lapiz = _madInsFechaValida(String(e.fecha||"")) && MAD_INS_TURNOS.indexOf(e.turno)!==-1
+      ? '<button class="btn" type="button" data-f="'+escapeHtml(String(e.fecha))+'" data-t="'+escapeHtml(String(e.turno))+'" onclick="madInsEditar(this.dataset.f, this.dataset.t)" title="Editar este registro: lo abre arriba con lo guardado" style="font-size:11px;padding:2px 8px">✏️</button>'
+      : '';
+    return '<tr><td>'+escapeHtml(String(e.fecha||""))+' · '+escapeHtml(String(e.turno||""))+'</td><td>'+hh+'</td><td style="text-align:right">'+(e.filas||0)+'</td><td>'+st+'</td><td>'+lapiz+'</td></tr>';
   }).join("");
   return '<div style="margin-top:18px"><h3 style="margin:0 0 4px;font-size:13px">Registrado desde este dispositivo</h3>'
-    + '<div class="tw"><table class="ft" style="font-size:11px"><thead><tr><th>Día · turno</th><th>Hora</th><th>Usos</th><th>Estado</th></tr></thead><tbody>'+filas+'</tbody></table></div></div>';
+    + '<div class="tw"><table class="ft" style="font-size:11px"><thead><tr><th>Día · turno</th><th>Hora</th><th>Usos</th><th>Estado</th><th>Editar</th></tr></thead><tbody>'+filas+'</tbody></table></div></div>';
+}
+/* 2026-12-10 noche (usuario) · «en la fila donde se observa el registro guardado, salga una función (en forma de lápiz) para poder
+   editar un registro guardado». Decisión: abre ese día y turno ARRIBA trayendo lo último guardado (la cola de este equipo o la
+   hoja, aunque lo haya cambiado otro equipo); se corrige y «Guardar y sincronizar» reemplaza ese día y turno. Si arriba hay
+   cambios sin guardar, pregunta antes de descartarlos. */
+function madInsEditar(fecha, turno){
+  const e=_madInsEst;
+  if(!e || !_madInsFechaValida(fecha) || MAD_INS_TURNOS.indexOf(turno)===-1) return false;
+  _madInsTomarPantalla();
+  if(_madInsHaySucio() && !confirm("Hay cambios sin guardar del "+e.fecha+".\n¿Descartarlos y abrir el registro del "+fecha+" · "+turno+"?")) return false;
+  const el=document.getElementById("mins-fecha"); if(el) el.value=fecha;
+  _madInsEst=_madInsNuevo(fecha);
+  _madInsEst.turno=turno;
+  _madInsPintarTurno();
+  const rep=document.getElementById("mins-report"); if(rep) rep.innerHTML="";
+  _madInsTraer(fecha, turno, true);
+  const fp=document.getElementById("fp-insumos"); if(fp && fp.scrollIntoView) try{ fp.scrollIntoView({ behavior:"smooth", block:"start" }); }catch(_){}
+  toast("✏️ Abierto el "+fecha+" · "+turno+": corrígelo y pulsa «Guardar y sincronizar».","info",4500);
+  return true;
 }
 function _madInsPintaLog(){ const b=document.getElementById("mins-log"); if(b) b.innerHTML=madInsLogHTML(); }
 async function madInsGuardar(){ return _madGridBloqueada("fp-insumos", async function(){

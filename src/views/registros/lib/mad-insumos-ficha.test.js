@@ -9,7 +9,7 @@ import { MAD_INS_HEADERS, MAD_INS_CATALOGO } from './ficha-maduracion-insumos.sc
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['renderMadInsumos', 'madInsGuardar', 'madInsOtroUso', 'madInsQuitarUso', 'madInsFechaChange', 'madInsTurnoChange', 'madInsExcelDia', 'madInsExcelRango', 'madInsVolverATraer',
+const EXPORTAR = ['renderMadInsumos', 'madInsGuardar', 'madInsOtroUso', 'madInsQuitarUso', 'madInsFechaChange', 'madInsTurnoChange', 'madInsExcelDia', 'madInsExcelRango', 'madInsVolverATraer', 'madInsEditar', 'madInsSucio',
   'MAD_TABS', 'TAB_META', '_madHojaPideGasNuevo', 'MAD_INS_SHEET', '_gasVersionLocal'];
 const H = {};
 const avisos = [];
@@ -266,5 +266,46 @@ describe('📦 Insumos · Excel', () => {
     await H.madInsExcelDia();
     expect(excels).toHaveLength(0);
     expect(avisos.some((a) => a.msg.indexOf('Faltan los turnos Matutino y Nocturno') !== -1)).toBe(true);
+  });
+});
+
+describe('📦 Insumos · ✏️ editar un registro del historial (10-12 noche)', () => {
+  const ayer = (() => { const d = new Date(Date.now() - 86400000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
+  it('🔴 cada fila del historial lleva su lápiz con el día y el turno', async () => {
+    q('#mins-resp').value = 'Operario A';
+    pon('Fundas', '20');
+    await H.madInsGuardar();
+    const b = q('#mins-log button[onclick^="madInsEditar"]');
+    expect(b).not.toBe(null);
+    expect([b.getAttribute('data-f'), b.getAttribute('data-t'), b.textContent]).toEqual([hoy, 'Matutino', '✏️']);
+  });
+  it('🔴 abre ese día y turno ARRIBA con lo guardado en la hoja (aunque sea de otro día y turno que el de pantalla)', async () => {
+    hoja = [{ Fecha: ayer, Turno: 'Nocturno', Responsable: 'Operario B', Tipo: 'Químicos', Producto: 'Formol', Unidad: 'mL', Cantidad: 250, Uso: 'baño', ID: 'x' }];
+    expect(H.madInsEditar(ayer, 'Nocturno')).toBe(true);
+    await espera();
+    expect(q('#mins-fecha').value).toBe(ayer);
+    expect(q('.mins-turno:checked').value).toBe('Nocturno');
+    expect(q('#mins-resp').value).toBe('Operario B');
+    expect(fila('Formol').querySelector('.mins-q').value).toBe('250');
+    expect(q('#mins-origen').textContent).toContain('Es lo guardado en la hoja');
+  });
+  it('🔴 y al guardar reemplaza ESE día y turno', async () => {
+    hoja = [{ Fecha: ayer, Turno: 'Nocturno', Responsable: 'Operario B', Tipo: 'Químicos', Producto: 'Formol', Unidad: 'mL', Cantidad: 250, Uso: '', ID: 'x' }];
+    H.madInsEditar(ayer, 'Nocturno');
+    await espera();
+    pon('Formol', '300');
+    await H.madInsGuardar();
+    expect(envios.at(-1).rows.map((r) => [r[0], r[1], r[4], r[6]])).toEqual([[ayer, 'Nocturno', 'Formol', 300]]);
+  });
+  it('🔴 con cambios sin guardar arriba, pregunta; si dice que no, no toca nada', async () => {
+    pon('Fundas', '20');
+    H.madInsSucio();                      // lo que hace el oninput de la celda (el atributo no ve el motor en esta caja)
+    confirmar = false;
+    expect(H.madInsEditar(ayer, 'Nocturno')).toBe(false);
+    expect(preguntas.at(-1)).toMatch(/cambios sin guardar/);
+    expect([q('#mins-fecha').value, fila('Fundas').querySelector('.mins-q').value]).toEqual([hoy, '20']);
+  });
+  it('una fecha o turno que no valen no abren nada', () => {
+    expect([H.madInsEditar('2026-13-40', 'Matutino'), H.madInsEditar(ayer, 'Tarde')]).toEqual([false, false]);
   });
 });
