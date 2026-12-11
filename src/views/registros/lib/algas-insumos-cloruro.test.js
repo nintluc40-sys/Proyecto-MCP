@@ -72,7 +72,7 @@ describe('Insumos de Algas · Cloruro férrico (G.A.) en Cepas y (G.T.) en Funda
     expect(solo.total[k(GT)]).toBeUndefined();
     expect(solo.total[k(GA)]).toBeUndefined();
     const ex = algInsExcelVarias(algInsResumenHoja(antes), '', '');
-    expect(ex.map((f) => [f[4], f[6], f[7], f[11]])).toEqual([[GA, 1.5, '', 1.5], [GT, '', 4, 4]]);
+    expect(ex.map((f) => [f[5], f[7], f[8], f[12]])).toEqual([[GA, 1.5, '', 1.5], [GT, '', 4, 4]]);
   });
   it('🔴 las dosis guardadas en el equipo con claves de antes pasan a las de ahora, sin pisar una que ya traiga la nueva', () => {
     expect(algInsParamsMigrar({ 'fun.g.sulfatoFe': '25', 'mas.cloro': '70' })).toEqual({ 'fun.g.cloruroFeGT': '25', 'mas.cloro': '70' });

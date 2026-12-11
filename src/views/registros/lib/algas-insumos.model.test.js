@@ -207,8 +207,10 @@ describe('Insumos de Algas · las reglas de la corrida', () => {
 describe('Insumos de Algas · las filas de la hoja', () => {
   const m = corrida577();
   const rows = algInsBuildRows(m);
-  it('cada fila con las 11 columnas, la corrida delante, el Real vacío y un ID único al final', () => {
-    expect(ALG_INS_HEADERS).toEqual(['Corrida', 'Módulos', 'Técnico', 'Fecha', 'Tipo', 'Bloque', 'Concepto', 'Unidad', 'Valor', 'Real', 'ID']);   // la hoja no cambia
+  it('cada fila con las 12 columnas, la corrida delante, el Real vacío, un ID único y «Fecha hasta» al final', () => {
+    // 11-12: «Fecha hasta» va DETRÁS del ID; las 11 de antes no se mueven (la hoja ya escrita sigue valiendo).
+    expect(ALG_INS_HEADERS).toEqual(['Corrida', 'Módulos', 'Técnico', 'Fecha', 'Tipo', 'Bloque', 'Concepto', 'Unidad', 'Valor', 'Real', 'ID', 'Fecha hasta']);
+    expect(rows.every((r) => r[11] === '')).toBe(true);   // sin periodo, vacía
     expect(rows.every((r) => r.length === ALG_INS_HEADERS.length)).toBe(true);
     expect(rows.every((r) => r[0] === '577' && r[1] === '4, 5' && r[3] === '2026-12-04')).toBe(true);
     expect(rows.every((r) => r[9] === '')).toBe(true);
@@ -355,11 +357,11 @@ describe('Insumos de Algas · tablero y Excel', () => {
   });
   it('el Excel de varias corridas: una fila por corrida y producto, sin Real ni diferencia', () => {
     const f = algInsExcelVarias(algInsResumenHoja(hoja), '577', '');
-    expect(ALG_INS_EXCEL_VARIAS_CAB).toEqual(['Corrida', 'Módulos', 'Técnico', 'Fecha', 'Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    expect(ALG_INS_EXCEL_VARIAS_CAB).toEqual(['Corrida', 'Módulos', 'Técnico', 'Fecha', 'Fecha hasta', 'Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
     expect(new Set(f.map((r) => r[0]))).toEqual(new Set(['580', '577']));
-    const cloro580 = f.find((r) => r[0] === '580' && r[4] === 'Cloro');
-    expect(cloro580.slice(4)).toEqual(['Cloro', 'mL', '', 3750, 16450, '', 1375, 21575]);   // sin premasivos: vacía
-    expect(f.find((r) => r[0] === '577' && r[4] === 'Proline B').slice(10)).toEqual([8, 8]);
+    const cloro580 = f.find((r) => r[0] === '580' && r[5] === 'Cloro');
+    expect(cloro580.slice(5)).toEqual(['Cloro', 'mL', '', 3750, 16450, '', 1375, 21575]);   // sin premasivos: vacía
+    expect(f.find((r) => r[0] === '577' && r[5] === 'Proline B').slice(11)).toEqual([8, 8]);
     expect(f.every((r) => r.length === ALG_INS_EXCEL_VARIAS_CAB.length)).toBe(true);
   });
   it('el Excel de la corrida: Resumen (con fundas de producción y PBR) y una hoja por bloque, cada una con sus dosis', () => {
@@ -368,10 +370,11 @@ describe('Insumos de Algas · tablero y Excel', () => {
     expect(Object.keys(x)).toEqual(['Resumen', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR']);
     expect(x.Resumen[0]).toEqual(['Corrida', '577']);
     expect(x.Resumen[3]).toEqual(['Fecha', '04/12/2026']);
-    expect(x.Resumen[4]).toEqual(['Fundas de producción', 630]);
-    expect(x.Resumen[6]).toEqual(['Toneladas de premasivos', 0]);
-    expect(x.Resumen[7]).toEqual(['Toneladas de PBR', 12.5]);
-    expect(x.Resumen[8]).toEqual(['Fotobiorreactores', 4]);
+    expect(x.Resumen[4]).toEqual(['Fecha hasta', '']);
+    expect(x.Resumen[5]).toEqual(['Fundas de producción', 630]);
+    expect(x.Resumen[7]).toEqual(['Toneladas de premasivos', 0]);
+    expect(x.Resumen[8]).toEqual(['Toneladas de PBR', 12.5]);
+    expect(x.Resumen[9]).toEqual(['Fotobiorreactores', 4]);
     const cab = x.Resumen.find((r) => r[0] === 'Producto');
     expect(cab).toEqual(['Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
     expect(x.Resumen.find((r) => r[0] === 'Cloro')).toEqual(['Cloro', 'mL', 0, 3750, 16450, 0, 1375, 21575]);

@@ -27,11 +27,15 @@
 //  · Sin «Real» ni diferencia (el Excel no los tiene). La columna «Real» sigue en la hoja, vacía: así no cambia el GAS.
 //  · Una corrida nueva arranca con las dosis de la última guardada de los MISMOS módulos; sin ninguna, con las de la última
 //    corrida de esos módulos en el Excel (ALG_INS_DOSIS_MOD). Las pasadas no cambian: cada una guarda las suyas.
+// Cambio del 11-12 (usuario): la corrida tiene un PERIODO opcional, «el tiempo en que Algas usó los insumos» (lo que tomó
+//   hacer los masivos y demás): la Fecha es el inicio y «Fecha hasta», vacía o posterior a ella, el final. Sin tope de días,
+//   puede ser futura (todo es previsto) y NO se compara con los días de entrega, que siguen sin fecha. Va en una columna
+//   nueva DETRÁS del ID: la llave sigue siendo la Corrida y el GAS añade la cabecera solo (ensureHeaders).
 const ALG_INS_SHEET = "Insumos Algas";
 // Una fila por dato: los días («Día»), los datos de la corrida («Dato»), las dosis («Dosis») y lo calculado («Resultado», por
 // bloque y «Total»).
 // Así la corrida se reabre entera desde la hoja (el GAS corta cada celda a 500 caracteres: no cabe en una).
-const ALG_INS_HEADERS = ["Corrida","Módulos","Técnico","Fecha","Tipo","Bloque","Concepto","Unidad","Valor","Real","ID"];
+const ALG_INS_HEADERS = ["Corrida","Módulos","Técnico","Fecha","Tipo","Bloque","Concepto","Unidad","Valor","Real","ID","Fecha hasta"];
 const ALG_INS_BLOQUES = ["Cepas","Fundas","Masivos","Premasivos","PBR"];
 const ALG_INS_PRODUCTOS = [
   { k:"nitrato", p:"Nitrato", u:"g" }, { k:"fosfato", p:"Fosfato", u:"g" }, { k:"metasilicato", p:"Metasilicato", u:"g" },
@@ -190,6 +194,19 @@ function algInsFechaIso(v){
   return s.slice(0, 10);
 }
 function algInsFechaDmy(iso){ const s = String(iso || ""); return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s) ? s.split("-").reverse().join("/") : s; }
+/** El final del periodo tal como se tecleó (recortado); "" = sin periodo. */
+function algInsHasta(model){ return String(((model || {}).hasta) == null ? "" : model.hasta).trim().slice(0, 10); }
+/** Los días del periodo contando el inicio y el final; 0 si no hay periodo válido. */
+function algInsPeriodoDias(fecha, hasta){
+  if(!algInsFechaValida(fecha) || !algInsFechaValida(hasta) || hasta <= fecha) return 0;
+  return Math.round((Date.parse(hasta + "T12:00:00Z") - Date.parse(fecha + "T12:00:00Z")) / 86400000) + 1;
+}
+/** «08/12 – 20/12» (con el año si cambia); sin periodo, la fecha sola. */
+function algInsPeriodoTxt(fecha, hasta){
+  if(!algInsPeriodoDias(fecha, hasta)) return algInsFechaDmy(fecha);
+  if(fecha.slice(0, 4) !== hasta.slice(0, 4)) return algInsFechaDmy(fecha) + " – " + algInsFechaDmy(hasta);
+  return algInsFechaDmy(fecha).slice(0, 5) + " – " + algInsFechaDmy(hasta).slice(0, 5);
+}
 function algInsSlug(s){ return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
 /** Los módulos marcados como texto: «CIO, 4, 5». */
 function algInsModulosTxt(mods){
@@ -213,7 +230,7 @@ function algInsParamsExcel(modulosTxt){
 function algInsNuevo(fecha){
   const dias = [];
   for(let i = 0; i < ALG_INS_DIAS_DEF; i++) dias.push({});
-  return { corrida:"", modulos:[], tecnico:"", fecha: fecha || "", dias: dias, pbrTn:"", pbrN:"", params: algInsParamsDef() };
+  return { corrida:"", modulos:[], tecnico:"", fecha: fecha || "", hasta:"", dias: dias, pbrTn:"", pbrN:"", params: algInsParamsDef() };
 }
 /** Un día sin nada tecleado. */
 function algInsDiaVacio(d){ return ALG_INS_DIA.every(function(f){ return algInsNum((d || {})[f.k]) === null; }); }
@@ -300,7 +317,7 @@ function algInsBuildRows(model){
   const cab = [c, algInsModulosTxt(m.modulos), algInsTxt(m.tecnico, 60), m.fecha || ""];
   const fila = function(tipo, bloque, concepto, unidad, valor){
     return cab.concat([tipo, bloque, concepto, unidad, valor, "",
-      c + "-" + algInsSlug(tipo) + "-" + algInsSlug(bloque) + "-" + algInsSlug(concepto)]);
+      c + "-" + algInsSlug(tipo) + "-" + algInsSlug(bloque) + "-" + algInsSlug(concepto), algInsHasta(m)]);
   };
   const rows = [];
   algInsDiasUsados(m).forEach(function(d, i){
@@ -327,6 +344,11 @@ function algInsValidar(model){
   else if(!algInsTecnicoValido(m.tecnico)) errores.push("«" + algInsTxt(m.tecnico, 60) + "» no es una de las duplas de la lista: elige una.");
   if(algInsModulosTxt(m.modulos) === "") errores.push("Marca al menos un módulo.");
   if(!algInsFechaValida(m.fecha)) errores.push("Falta la fecha, o no es válida.");
+  const hasta = algInsHasta(m);
+  if(hasta){
+    if(!algInsFechaValida(hasta)) errores.push("La fecha «hasta» no es válida.");
+    else if(algInsFechaValida(m.fecha) && hasta <= m.fecha) errores.push("La fecha «hasta» tiene que ser posterior a la fecha de inicio (para un solo día, déjala vacía).");
+  }
   const dias = Array.isArray(m.dias) ? m.dias : [];
   if(!algInsDiasUsados(m).length) errores.push("Escribe al menos un día de entrega.");
   dias.forEach(function(d, i){
@@ -364,6 +386,7 @@ function algInsDesdeHoja(filas, corrida){
   const m = algInsNuevo("");
   const f0 = mias[0];
   m.corrida = c; m.modulos = algInsModulosDe(f0["Módulos"]); m.tecnico = algInsTxt(f0["Técnico"], 60); m.fecha = algInsFechaIso(f0.Fecha);
+  m.hasta = algInsFechaIso(f0["Fecha hasta"]);
   m.dias = [];
   const vtxt = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? "" : String(x); };
   mias.forEach(function(r){
@@ -400,7 +423,7 @@ function algInsResumenHoja(filas){
     const c = String(r.Corrida == null ? "" : r.Corrida).trim();
     if(!c || String(r.Tipo == null ? "" : r.Tipo).trim() !== "Resultado") return;
     if(!por[c]){
-      por[c] = { corrida: c, modulos: algInsModulosTxt(algInsModulosDe(r["Módulos"])), tecnico: algInsTxt(r["Técnico"], 60), fecha: algInsFechaIso(r.Fecha), bloques: {}, total: {} };
+      por[c] = { corrida: c, modulos: algInsModulosTxt(algInsModulosDe(r["Módulos"])), tecnico: algInsTxt(r["Técnico"], 60), fecha: algInsFechaIso(r.Fecha), hasta: algInsFechaIso(r["Fecha hasta"]), bloques: {}, total: {} };
       ALG_INS_BLOQUES.forEach(function(b){ por[c].bloques[b] = {}; });
       orden.push(c);
     }
@@ -435,7 +458,7 @@ function algInsEnRango(c, desde, hasta){
   if(String(hasta || "").trim() !== "" && cmp(c, String(hasta).trim()) > 0) return false;
   return true;
 }
-const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Producto","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
+const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Fecha hasta","Producto","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
 /** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado. */
 function algInsExcelVarias(resumen, desde, hasta){
   const out = [];
@@ -444,7 +467,7 @@ function algInsExcelVarias(resumen, desde, hasta){
       const t = r.total[p.k];
       if(!(t > 0)) return;
       const b = function(x){ const v = r.bloques[x][p.k]; return v === undefined ? "" : v; };
-      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("Premasivos"), b("PBR"), t]);
+      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), algInsFechaDmy(r.hasta || ""), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("Premasivos"), b("PBR"), t]);
     });
   });
   return out;
@@ -456,7 +479,7 @@ function algInsExcelCorrida(model){
   const r3 = algInsR3;
   const dosis = function(b){ return [[], ["Dosis", "Valor", "Unidad"]].concat(ALG_INS_PARAMS.filter(function(p){ return p.b === b; }).map(function(p){ return [p.c, algInsParam(m, p.k), p.u]; })); };
   const usados = function(b){ return ALG_INS_PRODUCTOS.filter(function(p){ return R.bloques[b][p.k] > 0; }).map(function(p){ return [p.p, p.u, r3(R.bloques[b][p.k])]; }); };
-  const resumen = [["Corrida", algInsTxt(m.corrida, 20)], ["Módulos", algInsModulosTxt(m.modulos)], ["Técnico", algInsTxt(m.tecnico, 60)], ["Fecha", algInsFechaDmy(m.fecha)],
+  const resumen = [["Corrida", algInsTxt(m.corrida, 20)], ["Módulos", algInsModulosTxt(m.modulos)], ["Técnico", algInsTxt(m.tecnico, 60)], ["Fecha", algInsFechaDmy(m.fecha)], ["Fecha hasta", algInsFechaDmy(algInsHasta(m))],
     ["Fundas de producción", R.prod], ["Toneladas de masivos", r3(R.tnMasivos)], ["Toneladas de premasivos", r3(R.tnPremasivos)], ["Toneladas de PBR", R.pbrTn], ["Fotobiorreactores", R.pbrN], [],
     ["Producto", "Unidad", "Cepas", "Fundas", "Masivos", "Premasivos", "PBR", "Total"]];
   ALG_INS_PRODUCTOS.forEach(function(p){
@@ -495,5 +518,5 @@ export {
   ALG_INS_DOSIS_MOD, algInsParamsExcel, algInsDosisPrevias, algInsDato,
   ALG_INS_EXCEL_VARIAS_CAB, algInsNum, algInsFechaValida, algInsFechaIso, algInsModulosTxt, algInsParam, algInsNuevo, algInsDiaVacio,
   algInsDiaCalc, algInsCalcular, algInsBuildRows, buildAlgInsPayload, algInsValidar, algInsDesdeHoja, algInsResumenHoja, algInsEnRango,
-  algInsExcelVarias, algInsExcelCorrida, algInsParamsMigrar, algInsParamsDef, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
+  algInsExcelVarias, algInsExcelCorrida, algInsHasta, algInsPeriodoDias, algInsPeriodoTxt, algInsParamsMigrar, algInsParamsDef, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
 };

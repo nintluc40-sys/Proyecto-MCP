@@ -97,6 +97,7 @@ function hojaCon(corrida, ajustes = {}) {
   m.corrida = corrida; m.modulos = ['4', '5']; m.tecnico = ajustes.tecnico || 'Daniel Panchana - Michael Roca';
   m.dias = [{ prod: '150', tw: '2', tn: '40' }, { prod: '90', tw: '1', tt: '1', tn: '40' }];
   m.pbrTn = ajustes.pbrTn || '45'; m.pbrN = '6';
+  if (ajustes.hasta) m.hasta = ajustes.hasta;
   Object.assign(m.params, ajustes.params || {});
   return algInsBuildRows(m).map((r) => Object.fromEntries(ALG_INS_HEADERS.map((h, i) => [h, r[i]])));
 }
@@ -519,5 +520,77 @@ describe('Lab. Algas · 🧪 Insumos · borradores de antes del 07-12 (auditorí
     await abrir();
     expect(q('[data-ains-par="mas.cloro"]').value).toBe('70');
     expect(q('[data-ains-par="mas.thio"]').value).toBe('9');
+  });
+});
+
+describe('Lab. Algas · 🧪 Insumos · periodo de la corrida (11-12)', () => {
+  const hasta = () => q('#ains-fecha-hasta');
+  it('la casilla «hasta» está junto a la Fecha, vacía, y sin periodo no dice días', () => {
+    expect(hasta()).toBeTruthy();
+    expect(hasta().type).toBe('date');
+    expect(hasta().value).toBe('');
+    expect(hasta().closest('label').textContent).toContain('opcional');
+    expect(q('#ains-periodo').textContent).toBe('');
+  });
+  it('al poner las dos fechas dice los días del periodo, contando el inicio y el final, y se va al vaciarla', () => {
+    teclea(q('#ains-fecha'), '2026-12-08');
+    teclea(hasta(), '2026-12-20');
+    expect(q('#ains-periodo').textContent).toBe('(13 días)');
+    teclea(q('#ains-fecha'), '2026-12-10');
+    expect(q('#ains-periodo').textContent).toBe('(11 días)');
+    teclea(hasta(), '');
+    expect(q('#ains-periodo').textContent).toBe('');
+  });
+  it('se guarda en cada fila, detrás del ID, y sobrevive a recargar', async () => {
+    cabecera(); dias577();
+    teclea(q('#ains-fecha'), '2026-12-08'); teclea(hasta(), '2026-12-20');
+    H.olvidar(); await montar();
+    expect(hasta().value).toBe('2026-12-20');
+    expect(q('#ains-periodo').textContent).toBe('(13 días)');
+    await H.algInsGuardar(); await espera();
+    expect(envios).toHaveLength(1);
+    expect(envios[0].headers.slice(10)).toEqual(['ID', 'Fecha hasta']);
+    expect(envios[0].rows.every((r) => r[11] === '2026-12-20')).toBe(true);
+  });
+  it('una fecha «hasta» antes de la de inicio no deja guardar', async () => {
+    cabecera(); dias577();
+    teclea(q('#ains-fecha'), '2026-12-08'); teclea(hasta(), '2026-12-01');
+    await H.algInsGuardar(); await espera();
+    expect(envios).toHaveLength(0);
+    expect(q('#ains-report').textContent).toContain('posterior a la fecha de inicio');
+  });
+  it('«Traer lo guardado» trae el periodo; el tablero lo muestra bajo cada corrida', async () => {
+    hoja = [...hojaCon('577', { hasta: '2026-12-12' }), ...hojaCon('580')];
+    teclea(q('#ains-corrida'), '577');
+    await H.algInsTraerCorrida(); await espera();
+    expect(hasta().value).toBe('2026-12-12');
+    expect(q('#ains-periodo').textContent).toBe('(13 días)');
+    await H.algInsTraerHoja(); await espera();
+    const cab = qa('#ains-comp thead th').map((th) => th.textContent);
+    expect(cab[1]).toBe('58030/11/2026⬇ Cargar');
+    expect(cab[2]).toBe('57730/11 – 12/12⬇ Cargar');
+  });
+  it('si ya está en la hoja, la pregunta dice su periodo', async () => {
+    hoja = hojaCon('577', { hasta: '2026-12-12' });
+    cabecera(); dias577();
+    confirmar = false;
+    await H.algInsGuardar(); await espera();
+    expect(preguntas[0]).toContain('fecha 30/11 – 12/12');
+  });
+  it('🧹 Vaciar y 🆕 Corrida nueva: Vaciar deja el periodo; la corrida nueva lo quita', async () => {
+    cabecera(); dias577();
+    teclea(q('#ains-fecha'), '2026-12-08'); teclea(hasta(), '2026-12-20');
+    await H.algInsVaciar(); await espera();
+    expect(hasta().value).toBe('2026-12-20');
+    await H.algInsNueva(); await espera();
+    expect(hasta().value).toBe('');
+    expect(q('#ains-periodo').textContent).toBe('');
+  });
+  it('el Excel de la corrida lleva «Fecha hasta» en el Resumen', async () => {
+    cabecera(); dias577();
+    teclea(q('#ains-fecha'), '2026-12-08'); teclea(hasta(), '2026-12-20');
+    H.algInsExcelPantalla();
+    const res = excels[0].hojas.find(([n]) => n === 'Resumen')[1];
+    expect(res.find((r) => r[0] === 'Fecha hasta')).toEqual(['Fecha hasta', '20/12/2026']);
   });
 });

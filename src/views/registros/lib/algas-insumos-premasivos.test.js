@@ -51,13 +51,13 @@ describe('Insumos de Algas · Premasivos', () => {
     expect(r.bloques.Premasivos[k('Cloro')]).toBe(490);
   });
   it('🔴 Excel de varias: la columna Premasivos entre Masivos y PBR; una corrida de antes la lleva vacía', () => {
-    expect(ALG_INS_EXCEL_VARIAS_CAB.slice(6)).toEqual(['Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    expect(ALG_INS_EXCEL_VARIAS_CAB.slice(7)).toEqual(['Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
     const hoja = comoObjetos(algInsBuildRows(corrida())).concat([{ Corrida: '500', Tipo: 'Resultado', Bloque: 'Masivos', Concepto: 'Cloro', Valor: 5 },
       { Corrida: '500', Tipo: 'Resultado', Bloque: 'Total', Concepto: 'Cloro', Valor: 5 }]);
     const ex = algInsExcelVarias(algInsResumenHoja(hoja), '', '');
-    const cloro903 = ex.find((f) => f[0] === '903' && f[4] === 'Cloro'), cloro500 = ex.find((f) => f[0] === '500' && f[4] === 'Cloro');
-    expect(cloro903[9]).toBe(490);
-    expect(cloro500[9]).toBe('');
+    const cloro903 = ex.find((f) => f[0] === '903' && f[5] === 'Cloro'), cloro500 = ex.find((f) => f[0] === '500' && f[5] === 'Cloro');
+    expect(cloro903[10]).toBe(490);
+    expect(cloro500[10]).toBe('');
   });
   it('🔴 Excel de la corrida: «Toneladas de premasivos», su columna en el Resumen y su hoja', () => {
     const x = algInsExcelCorrida(corrida());
