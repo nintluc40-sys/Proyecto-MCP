@@ -2271,6 +2271,17 @@ describe('GAS · 📦 Maduración Insumos', () => {
     g.post(envio('Matutino', [{ producto: 'Formol', cantidad: '6' }]));
     expect(g.hojas['Maduración Insumos'].filas.slice(1).map((f) => f[6]).sort()).toEqual([45, 6].sort());
   });
+  it('🔴 la hoja que ya existe con 9 columnas (la de producción) gana la cabecera «Fecha hasta» con el primer periodo', () => {
+    const g = gas({});
+    g.post({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS.slice(0, 9),
+      rows: buildInsRows({ fecha: '2026-09-04', turno: 'Matutino', responsable: 'R', usos: [{ producto: 'Formol', cantidad: '5' }] }).map((r) => r.slice(0, 9)) });
+    expect(g.hojas['Maduración Insumos'].filas[0]).toEqual(MAD_INS_HEADERS.slice(0, 9));
+    expect(g.post({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
+      rows: buildInsRows({ fecha: '2026-09-04', hasta: '2026-09-09', turno: 'Matutino', responsable: 'R', usos: [{ producto: 'Formol', cantidad: '40' }] }) }).status).toBe('ok');
+    const h = g.hojas['Maduración Insumos'].filas;
+    expect(h[0]).toEqual(MAD_INS_HEADERS);
+    expect(h.slice(1).map((f) => [f[6], String(f[9] == null ? '' : f[9]).slice(0, 10)]).sort()).toEqual([[40, '2026-09-09'], [5, '']].sort());
+  });
   it('🔴 un envío de 9 columnas (un equipo sin actualizar) reemplaza su día como siempre, sin tocar el periodo', () => {
     const g = gas({});
     g.post({ sheetName: 'Maduración Insumos', headers: MAD_INS_HEADERS,
