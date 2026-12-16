@@ -1058,9 +1058,11 @@ Lo que el libro no explica por sí solo. Sólo lo que ya se puede decir en públ
   (con filas futuras, por eso no mueve la «última fecha»).
 - **OpenStreetMap.** Las teselas del mapa de 🚚 Traslado (Leaflet, `trasladoMapa.js`), sin clave. El service worker no las guarda: sin red, el
   mapa sale sin fondo. `index (8)` no tiene este mapa.
-- **Evidencias** (fotos desde un QR). `?p=ev` es la página para subirlas al Drive, `?p=evlist` su lista para la galería de Registros y la hoja
-  `Evidencias` nace con la primera. ⚠ Aún no se ha subido ninguna (medido el 2026-11-02), y en `index (8)` su `img-src` no incluye
-  `drive.google.com`: las miniaturas de su galería saldrán rotas hasta que se añada.
+- ~~**Evidencias** (fotos desde un QR a Drive)~~ → **RETIRADAS el 2026-12-16** (usuario: «Eliminar Evidencias de la app»). Nunca se
+  subió ninguna: la hoja `Evidencias` no llegó a nacer (medido ese día). Se fueron con ellas `?p=ev`, `?p=evlist`, `evReceive` y la
+  escritura en Drive del GAS, el token del portal, la galería, `registros/qrcode.js` (sólo lo usaba el QR del portal) y, en `index (8)`,
+  Drive en su `img-src`. La pestaña Fotos de Larvicultura (M01–M10 y CIO) vuelve a ser la de todos: fotos y videos EN EL EQUIPO, que
+  se borran solos a las 24 h. La carpeta de Drive no se tocó. `_evJson` se queda en el GAS: la usan `?p=ver` y `?p=rows`.
 - **`?p=verify`.** Tras un envío cortado, la cola pregunta al GAS si ese envío ya entró, para no repetirlo.
 
 ## Testing y calidad

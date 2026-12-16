@@ -51,9 +51,8 @@ describe('GAS · el sello de versión no puede quedarse atrás', () => {
     const a = '  _gasCache = `';
     const i = engine.indexOf(a) + a.length;
     const j = engine.indexOf('`;\n  return _gasCache;', i);
-    const folder = engine.match(/\nconst EV_FOLDER_ID = "([^"]+)";/)[1];
-    const token = engine.match(/\nconst EV_TOKEN {5}= "([^"]+)";/)[1];
-    const render = new Function('EV_FOLDER_ID', 'EV_TOKEN', 'return `' + engine.slice(i, j) + '`;')(folder, token);
+    // Hasta el 2026-12-16 la plantilla interpolaba EV_FOLDER_ID y EV_TOKEN (Evidencias, retiradas): ya no inyecta nada.
+    const render = new Function('return `' + engine.slice(i, j) + '`;')();
     expect(render === code, 'la plantilla GAS() de engine.js ya no rinde Code.gs').toBe(true);
   });
 

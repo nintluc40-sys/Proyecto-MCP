@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "d9ba059e4141";
+const GAS_VERSION = "2fcb0862c21c";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -38,14 +38,6 @@ const GAS_VERSION = "d9ba059e4141";
 const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
 
 const SS_ID = "1Rrpff6bD1pOQFsi2Lsagan3ttjncxJzXoXLPgtHM0Gs";
-
-// ── Evidencias por QR (Fase 1) ─────────────────────────────────────
-// Carpeta raíz de Drive donde se guardan las fotos (Módulo/Fecha/Corrida/
-// Tanque) y token del portal. Valores inyectados desde el cliente para que
-// SIEMPRE coincidan. La hoja "Evidencias" se autocrea con el registro.
-const EV_FOLDER_ID = "1cwUeTxbsP3T4y8BwRVlHPaCh39KbIWWa";
-const EV_TOKEN     = "evd_8f3kq2m9wzx7";
-const EV_SHEET     = "Evidencias";
 
 // Hojas permitidas — lista blanca estricta
 const ALLOWED = [
@@ -975,7 +967,7 @@ function cleanCell(val) {
 // LARC (40), 2026-09-22). Latitud y Longitud viajan además como NÚMEROS, y ésas nunca se tocaron.
 // Sólo se devuelve el valor BRUTO si es exactamente «número, número»: nada que Sheets pueda tomar por
 // fórmula. La columna se escribe además como texto «@» (ver doPost), como la Hora de Tanques.
-// Sin barras invertidas en la expresión: colapsan dentro de la plantilla GAS() (ver _evDate).
+// Sin barras invertidas en la expresión: colapsan dentro de la plantilla GAS().
 function ubicacionConSigno_(bruto, limpio) {
   if (typeof bruto !== "string") return limpio;
   var s = bruto.trim();
@@ -1964,8 +1956,7 @@ function madInKey(row, keyCols) {
     var s = String(row[c] == null ? "" : row[c]).trim();
     // Fecha ISO (yyyy-mm-dd) → normaliza a 10 chars para casar con madRowKey
     // (que formatea las celdas Date a yyyy-MM-dd). SIN regex a propósito: dentro
-    // del template literal de GAS() los escapes de regex colapsan (mismo criterio
-    // que _evDate).
+    // del template literal de GAS() los escapes de regex colapsan.
     var isIso = s.length >= 10 && s.charAt(4) === "-" && s.charAt(7) === "-" &&
                 !isNaN(+s.slice(0, 4)) && !isNaN(+s.slice(5, 7)) && !isNaN(+s.slice(8, 10));
     parts.push(isIso ? s.slice(0, 10) : s);
@@ -1985,15 +1976,8 @@ function madInKey(row, keyCols) {
 //   escribir nada. Si alguna vez vuelve a hacer falta esa clase de guarda, se escribe de nuevo:
 //   no se resucita ésta, que medía otra cosa.
 
-// ── Health check + portal de evidencias (Fase 1) ─────────
+// ── Health check y lecturas por GET ─────────
 function doGet(e) {
-  if (e && e.parameter && e.parameter.p === "ev") {
-    return evPortalPage(e.parameter.t || "", e.parameter.m || "");
-  }
-  if (e && e.parameter && e.parameter.p === "evlist") {
-    return evList(e.parameter.t || "", e.parameter.m || "", e.parameter.f || "");
-  }
-
   if (e && e.parameter && e.parameter.p === "rows") {
     return sheetRows(e.parameter.sheet || "", e.parameter.t || "", e.parameter.cols || "");
   }
@@ -2117,176 +2101,10 @@ function _rowsCell(v) {
   return v == null ? "" : v;
 }
 
-// ── Evidencias F2: lista las fotos de un módulo (opcionalmente de una fecha) ──
-// Devuelve JSON {ok, rows:[{fecha,modulo,corrida,tanque,archivo,url,fileId,hora}]}.
-// Requiere token correcto. Las más recientes primero; tope 400 filas.
-function evList(t, m, f) {
-  var out = { ok: false, rows: [] };
-  try {
-    if (String(t) !== EV_TOKEN) { out.error = "No autorizado"; return _evJson(out); }
-    var mod = _evClean(m);
-    var fecha = f ? _evDate(f) : "";
-    var ss = SpreadsheetApp.openById(SS_ID);
-    var ws = ss.getSheetByName(EV_SHEET);
-    if (!ws) { out.ok = true; return _evJson(out); }
-    var vals = ws.getDataRange().getValues();
-    var rows = [];
-    for (var i = 1; i < vals.length; i++) {
-      var r = vals[i];
-      var rMod = String(r[1] == null ? "" : r[1]).trim();
-      if (mod && rMod !== mod) continue;
-      var rFecha = _evCellDate(r[0]);
-      if (fecha && rFecha !== fecha) continue;
-      rows.push({
-        fecha:   rFecha,
-        modulo:  rMod,
-        corrida: String(r[2] == null ? "" : r[2]),
-        tanque:  String(r[3] == null ? "" : r[3]),
-        archivo: String(r[4] == null ? "" : r[4]),
-        url:     String(r[5] == null ? "" : r[5]),
-        fileId:  String(r[6] == null ? "" : r[6]),
-        hora:    _evCellHora(r[7])
-      });
-    }
-    rows.reverse();
-    if (rows.length > 400) rows = rows.slice(0, 400);
-    out.ok = true; out.rows = rows;
-    return _evJson(out);
-  } catch (err) {
-    out.error = "Error al leer la hoja"; return _evJson(out);
-  }
-}
+// La respuesta JSON de las lecturas por GET (?p=ver, ?p=rows). Nació con Evidencias, retiradas el
+// 2026-12-16 (usuario: «Eliminar Evidencias de la app»); se queda el nombre: lo llaman las dos.
 function _evJson(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}
-function _evCellDate(v) {
-  if (v instanceof Date) { return formatoCelda_(v, "yyyy-MM-dd"); }
-  var s = String(v == null ? "" : v).trim();
-  return s.length >= 10 ? s.slice(0, 10) : s;
-}
-function _evCellHora(v) {
-  if (v instanceof Date) { return formatoCelda_(v, "HH:mm"); }
-  return String(v == null ? "" : v);
-}
-
-// ── Evidencias: recibe UNA foto desde el portal (vía google.script.run) ──
-function evReceive(obj) {
-  try {
-    if (!obj || String(obj.token || "") !== EV_TOKEN) return { ok: false, error: "No autorizado" };
-    var modulo  = _evClean(obj.modulo);
-    var fecha   = _evDate(obj.fecha);
-    var corrida = _evClean(obj.corrida) || "SinCorrida";
-    var tanque  = _evClean(obj.tanque)  || "SinTanque";
-    if (!modulo) return { ok: false, error: "Falta el modulo" };
-    if (!fecha)  return { ok: false, error: "Fecha invalida" };
-    var data = String(obj.dataB64 || "");
-    var comma = data.indexOf(",");
-    if (comma !== -1) data = data.slice(comma + 1);
-    if (!data) return { ok: false, error: "Imagen vacia" };
-    var bytes = Utilities.base64Decode(data);
-    if (bytes.length > 12 * 1024 * 1024) return { ok: false, error: "Imagen muy grande" };
-    var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HHmmss");
-    var name = "M" + modulo + "_" + fecha + "_" + corrida + "_" + tanque + "_" + stamp + ".jpg";
-    var blob = Utilities.newBlob(bytes, "image/jpeg", name);
-    var folder = _evFolder(["M" + modulo, fecha, corrida, tanque]);
-    var file = folder.createFile(blob);
-    // F2 galería: compartir la foto como "cualquiera con el enlace puede ver" para
-    // que la miniatura (drive.google.com/thumbnail?id=...) se vea en cualquier
-    // dispositivo sin login. Si el dominio restringe el uso compartido por enlace,
-    // NO se aborta la subida (la foto queda guardada; solo no tendrá miniatura).
-    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (eSh) {}
-    var url = file.getUrl();
-    var anotada = _evLog(fecha, modulo, corrida, tanque, name, url, file.getId());
-    return { ok: true, url: url, anotada: anotada };
-  } catch (err) {
-    // Devuelve el motivo REAL (antes era genérico y ocultaba la causa). Lo más
-    // común: la carpeta EV_FOLDER_ID no existe o no es accesible por la cuenta que
-    // ejecuta el Web App ("Ejecutar como: yo"), o no se autorizó el permiso de Drive.
-    return { ok: false, error: "No se pudo guardar: " + ((err && err.message) ? err.message : String(err)) };
-  }
-}
-// Sanea un segmento de ruta (sin barras ni caracteres prohibidos por Drive).
-function _evClean(v) {
-  var s = String(v == null ? "" : v).trim().slice(0, 60);
-  var bad = ["/", ":", "*", "?", "<", ">", "|", '"', String.fromCharCode(92)].join("");
-  var out = "";
-  for (var i = 0; i < s.length; i++) { out += (bad.indexOf(s.charAt(i)) !== -1) ? "-" : s.charAt(i); }
-  return out;
-}
-// Valida fecha YYYY-MM-DD sin regex (los escapes \d colapsan dentro del GAS).
-function _evDate(v) {
-  var s = String(v == null ? "" : v).trim();
-  if (s.length < 10) return "";
-  s = s.slice(0, 10);
-  if (s.charAt(4) !== "-" || s.charAt(7) !== "-") return "";
-  if (isNaN(+s.slice(0, 4)) || isNaN(+s.slice(5, 7)) || isNaN(+s.slice(8, 10))) return "";
-  return s;
-}
-// Crea/encuentra la ruta de subcarpetas bajo la carpeta raíz.
-function _evFolder(parts) {
-  var f = DriveApp.getFolderById(EV_FOLDER_ID);
-  for (var i = 0; i < parts.length; i++) {
-    var nm = parts[i]; if (!nm) continue;
-    var it = f.getFoldersByName(nm);
-    f = it.hasNext() ? it.next() : f.createFolder(nm);
-  }
-  return f;
-}
-// Registra la evidencia en la hoja "Evidencias" (se autocrea).
-function _evLog(fecha, modulo, corrida, tanque, archivo, url, id) {
-  try {
-    var ss = SpreadsheetApp.openById(SS_ID);
-    var ws = ss.getSheetByName(EV_SHEET);
-    if (!ws) { ws = ss.insertSheet(EV_SHEET); ws.appendRow(["Fecha", "Modulo", "Corrida", "Tanque", "Archivo", "URL", "FileId", "Hora"]); }
-    ws.appendRow([fecha, modulo, corrida, tanque, archivo, url, id, new Date()]);
-    return true;
-  } catch (e) { return false; }   // T8.6 (pauta 24-11) · ya no se traga: quien llama lo dice
-}
-// Página HTML del portal (servida por doGet). Sin backticks ni interpolación
-// del cliente; el cierre de script va escapado para no romper el archivo.
-function evPortalPage(t, m) {
-  // SEGURIDAD: NO reflejar el t del usuario en el HTML servido. JSON.stringify no
-  // neutraliza una etiqueta de cierre de script, as que un t malicioso poda
-  // romper el bloque inline = XSS reflejado. Se incrusta el token del SERVIDOR
-  // solo si el t recibido coincide; un token invlido deja EV_T vaco y las
-  // subidas fallan con "No autorizado" (defensa en profundidad; m solo se compara).
-  var safeToken = (String(t) === EV_TOKEN) ? EV_TOKEN : "";
-  var modOpts = "";
-  for (var i = 1; i <= 10; i++) { modOpts += '<option value="' + i + '"' + (("" + i) === ("" + m) ? " selected" : "") + ">Modulo " + i + "</option>"; }
-  modOpts += '<option value="CIO"' + (m === "CIO" ? " selected" : "") + ">CIO</option>";
-  var tqOpts = "";
-  for (var j = 1; j <= 12; j++) { tqOpts += '<option value="' + j + '">' + j + "</option>"; }
-  var h = ""
-    + '<!doctype html><html><head><meta charset="utf-8">'
-    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    + "<title>Evidencias Larvicultura</title><style>"
-    + "body{font-family:system-ui,Arial,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;padding:16px}"
-    + "h2{font-size:18px;margin:0 0 4px}p.s{color:#94a3b8;font-size:12px;margin:0 0 12px}"
-    + "label{display:block;font-size:12px;margin:10px 0 3px;color:#94a3b8}"
-    + "select,input{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:15px}"
-    + "#send{margin-top:16px;width:100%;background:#0891b2;color:#fff;font-weight:700;border:none;padding:14px;font-size:16px;border-radius:10px}"
-    + "#send:disabled{opacity:.5}#log{margin-top:14px;font-size:13px}"
-    + ".it{padding:8px 10px;border-radius:7px;margin-bottom:5px;background:#1e293b}.ok{color:#34d399}.er{color:#f87171}"
-    + "</style></head><body>"
-    + "<h2>Subir evidencias</h2><p class=s>Las fotos se guardan en Google Drive por Modulo/Fecha/Corrida/Tanque.</p>"
-    + '<label>Modulo</label><select id="m">' + modOpts + "</select>"
-    + '<label>Fecha</label><input type="date" id="f">'
-    + '<label>Corrida</label><input id="c" inputmode="numeric" placeholder="Ej. 562">'
-    + '<label>Tanque</label><select id="t">' + tqOpts + "</select>"
-    + '<label>Fotos (una o varias)</label><input type="file" id="file" accept="image/*" capture="environment" multiple>'
-    + '<button id="send">Subir</button><div id="log"></div>'
-    + "<script>"
-    + "var EV_T=" + JSON.stringify(safeToken) + ";"
-    + "(function(){var f=document.getElementById('f'),fi=document.getElementById('file'),log=document.getElementById('log'),btn=document.getElementById('send');"
-    + "var d=new Date(),z=function(n){return(n<10?'0':'')+n;};f.value=d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());"
-    + "function add(tx,c){var x=document.createElement('div');x.className='it '+(c||'');x.textContent=tx;log.appendChild(x);return x;}"
-    + "function comp(file,cb){var im=new Image(),u=URL.createObjectURL(file);im.onload=function(){URL.revokeObjectURL(u);var mx=1600,w=im.width,hh=im.height;if(w>hh&&w>mx){hh=Math.round(hh*mx/w);w=mx;}else if(hh>=w&&hh>mx){w=Math.round(w*mx/hh);hh=mx;}var cv=document.createElement('canvas');cv.width=w;cv.height=hh;cv.getContext('2d').drawImage(im,0,0,w,hh);cb(cv.toDataURL('image/jpeg',0.75));};im.onerror=function(){cb(null);};im.src=u;}"
-    + "function up(list,i){if(i>=list.length){btn.disabled=false;btn.textContent='Subir';add('Listo ('+list.length+' foto/s). Puedes elegir mas.','ok');fi.value='';return;}var it=add('Subiendo '+(i+1)+'/'+list.length+'...');comp(list[i],function(durl){if(!durl){it.textContent='No se pudo procesar la foto '+(i+1);it.className='it er';up(list,i+1);return;}google.script.run.withSuccessHandler(function(r){if(r&&r.ok){var na=(r.anotada===false);it.textContent='Foto '+(i+1)+(na?' subida a Drive, pero NO anotada en la hoja (no saldra en la galeria): avisa':' subida');it.className=na?'it er':'it ok';}else{it.textContent=((r&&r.error)||'Error')+' (foto '+(i+1)+')';it.className='it er';}up(list,i+1);}).withFailureHandler(function(){it.textContent='Fallo la foto '+(i+1)+' (revisa conexion)';it.className='it er';up(list,i+1);}).evReceive({token:EV_T,modulo:document.getElementById('m').value,fecha:f.value,corrida:document.getElementById('c').value,tanque:document.getElementById('t').value,dataB64:durl});});}"
-    + "btn.onclick=function(){var fs=fi.files;if(!fs||!fs.length){alert('Elige al menos una foto');return;}if(!document.getElementById('c').value.trim()&&!confirm('Sin numero de corrida. Continuar?'))return;btn.disabled=true;btn.textContent='Subiendo...';log.innerHTML='';up(fs,0);};})();"
-    + "<\/script></body></html>";
-  return HtmlService.createHtmlOutput(h)
-    .setTitle("Evidencias Larvicultura")
-    .addMetaTag("viewport", "width=device-width,initial-scale=1");
 }
 
 // ── Respuesta JSON ────────────────────────────────────────

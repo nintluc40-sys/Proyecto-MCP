@@ -37,7 +37,7 @@ const ENGINE = new URL('../../../../public/registros/engine.js', import.meta.url
    movió. Si alguna de las dos desaparece, esta batería falla pidiendo que se
    re-apunte — que es lo correcto: mover ese bloque obliga a revisar el espejo. */
 const ANCLA_INICIO = 'const MODS';
-const ANCLA_FIN = '// Evidencias por QR';
+const ANCLA_FIN = '// URL del Web App (GAS) ANCLADA';   // hasta el 16-12, «// Evidencias por QR» (retiradas)
 
 function bloqueDelMonolito() {
   const src = readFileSync(ENGINE, 'utf8').split('\r\n').join('\n');

@@ -241,17 +241,6 @@
 .registros-app .cf textarea{resize:vertical;min-height:110px;font-size:9.5px;line-height:1.6}
 .registros-app .cn{font-size:10.5px;color:var(--tx2);line-height:1.75;padding:10px 13px;background:#f8fafc;border-radius:8px;border-left:3px solid var(--teal)}
 .registros-app .mf2{padding:12px 20px;background:var(--surf);border-top:1px solid var(--bdr);display:flex;gap:8px;justify-content:flex-end}
-.registros-app .evg-modal{max-width:760px}
-.registros-app .evg-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
-.registros-app .evg-filters .cf{flex:1 1 90px;min-width:80px}
-.registros-app .evg-filters .cf input{font-family:inherit;font-size:12px}
-.registros-app .evg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
-.registros-app .evg-cell{position:relative;border-radius:8px;overflow:hidden;background:#0f172a;aspect-ratio:1;cursor:pointer;border:1px solid var(--bdr)}
-.registros-app .evg-cell img{width:100%;height:100%;object-fit:cover;display:block}
-.registros-app .evg-cell.evg-broken img{display:none}
-.registros-app .evg-cell.evg-broken::before{content:"🖼️";position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;font-size:24px;opacity:.5}
-.registros-app .evg-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);color:#fff;font-size:9px;padding:2px 5px;line-height:1.25}
-.registros-app .evg-empty{text-align:center;color:var(--tx3);font-size:13px;padding:28px 10px}
 .registros-app ::-webkit-scrollbar{width:5px;height:5px}
 .registros-app ::-webkit-scrollbar-track{background:#f1f5f9}
 .registros-app ::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}

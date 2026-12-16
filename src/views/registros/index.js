@@ -125,7 +125,7 @@ export function registrosView(root) {
   if (!scriptsLoading) cargarMotor(base, true);
 }
 
-/* Pauta 5 (2026-10-22, usuario) · el motor (`engine.js` y `qrcode.js`) va APARTE del bundle, que trae el shell
+/* Pauta 5 (2026-10-22, usuario) · el motor (`engine.js`) va APARTE del bundle, que trae el shell
    (`shell.html`) y la CSS de esta vista. Una pestaña abierta ANTES de un despliegue que entraba aquí por primera vez
    montaba el shell viejo con el motor nuevo: la franja de versión nueva (`ui/versionNueva.js`) lo avisaba, pero no lo
    impedía. Antes de cargarlo se pregunta qué build está publicado (`hayOtroBuild`, como mucho 3 s). Si es OTRO, el
@@ -146,7 +146,6 @@ function avisarOtroBuild(base) {
 function cargarMotor(base, comprobarVersion) {
   scriptsLoading = (async () => {
     if (comprobarVersion && await hayOtroBuild()) return false;
-    await loadScript(base + 'registros/qrcode.js');
     await loadScript(base + 'registros/engine.js'); // auto-bootea (buildGrid) contra el shell ya inyectado
     return true;
   })().then((cargado) => { if (!cargado) avisarOtroBuild(base); }).catch((e) => {

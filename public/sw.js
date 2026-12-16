@@ -16,7 +16,7 @@
        Son inmutables por definición: si el contenido cambia, cambia el nombre. No
        hay forma de servir uno «viejo» equivocado.
      · todo lo demás del mismo origen               → NETWORK-FIRST con caída a caché.
-       `index.html`, `registros/engine.js`, `registros/qrcode.js`, `vendor/…`, iconos
+       `index.html`, `registros/engine.js`, `vendor/…`, iconos
        y manifest NO llevan hash en el nombre: se piden a la red y sólo si falla —o
        tarda demasiado— se sirve la copia guardada. Con conexión, siempre lo último.
 
@@ -62,9 +62,9 @@ const BUILD = 'sin-sellar';
    Van las rutas SIN hash; las de `assets/` se guardan solas la primera vez que se
    piden, y como llevan hash nunca se sirve una equivocada.
 
-   ⚠ `registros/engine.js` y `registros/qrcode.js` se cargan con `loadScript()` desde
-   `views/registros/index.js`, así que NO salen en el grafo de Vite y ninguna
-   herramienta los añadiría sola: si no estuvieran en esta lista, Registros sería la
+   ⚠ `registros/engine.js` se carga con `loadScript()` desde
+   `views/registros/index.js`, así que NO sale en el grafo de Vite y ninguna
+   herramienta lo añadiría sola: si no estuviera en esta lista, Registros sería la
    única vista que no abre sin conexión. */
 const PRECACHE = [
   './',
@@ -72,7 +72,6 @@ const PRECACHE = [
   './manifest.webmanifest',
   './vendor/xlsx.full.min.js',
   './vendor/d3.min.js',
-  './registros/qrcode.js',
   './registros/engine.js',
   './icons/favicon-64.png',
   './icons/apple-touch-icon.png',

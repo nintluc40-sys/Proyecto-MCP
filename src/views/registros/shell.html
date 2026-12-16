@@ -182,26 +182,6 @@
   </div>
 </div>
 
-<!-- EVG MODAL — Galería de evidencias (F2) -->
-<div class="ov" id="evg-ov" role="dialog" aria-modal="true" aria-labelledby="evg-title" onclick="closeEvGalleryOut(event)">
-  <div class="modal evg-modal">
-    <div class="mh">
-      <div class="mtitle" id="evg-title">🖼️ Galería de evidencias · <span id="evg-modlabel"></span></div>
-      <button type="button" aria-label="Cerrar galería" onclick="closeEvGallery()" style="background:rgba(255,255,255,.14);border:none;color:#fff;border-radius:6px;padding:3px 9px;cursor:pointer;font-size:13px">✕</button>
-    </div>
-    <div class="mb">
-      <div class="evg-filters">
-        <div class="cf"><label for="evg-fecha">Fecha</label><input type="date" id="evg-fecha" onchange="loadEvGallery()"></div>
-        <div class="cf"><label for="evg-corr">Corrida</label><input type="text" id="evg-corr" placeholder="Todas" oninput="evgApplyFilter()"></div>
-        <div class="cf"><label for="evg-tq">Tanque</label><input type="text" id="evg-tq" placeholder="Todos" inputmode="numeric" oninput="evgApplyFilter()"></div>
-        <button class="btn bp" type="button" onclick="loadEvGallery()">🔄 Cargar</button>
-      </div>
-      <div id="evg-status" style="font-size:12px;color:var(--tx2)"></div>
-      <div id="evg-grid" class="evg-grid"></div>
-    </div>
-  </div>
-</div>
-
 <!-- CS MODAL — Cantidad Sembrada (población inicial por tanque) -->
 <div class="ov" id="cs-ov" role="dialog" aria-modal="true" aria-labelledby="cs-title" onclick="closeCSOut(event)">
   <div class="modal cs-modal">

@@ -201,7 +201,7 @@ describe('Service worker · qué va a la red y qué sale de caché', () => {
   it('🔴 el shell y los vendor también van a la red primero', async () => {
     sw = montarSW({ red: async () => ok('fresco') });
     for (const u of ['index.html', 'vendor/xlsx.full.min.js', 'vendor/d3.min.js',
-      'registros/qrcode.js', 'manifest.webmanifest']) {
+      'manifest.webmanifest']) {
       sw.llamadasRed.length = 0;
       await pedir(sw, BASE + u);
       expect(sw.llamadasRed, u + ' no fue a la red').toHaveLength(1);
@@ -213,7 +213,7 @@ describe('Service worker · qué va a la red y qué sale de caché', () => {
        el `engine.js` que ya tenía sin preguntar, y un bundle nuevo arrancaba con el motor viejo. Con `no-cache`, Pages
        contesta 304 si no cambió (no se repiten los bytes). */
     sw = montarSW({ red: async () => ok('fresco') });
-    for (const u of ['registros/engine.js', 'registros/qrcode.js', 'vendor/xlsx.full.min.js', 'index.html']) {
+    for (const u of ['registros/engine.js', 'vendor/xlsx.full.min.js', 'index.html']) {
       sw.modosRed.length = 0;
       await pedir(sw, BASE + u);
       expect(sw.modosRed, u).toEqual(['no-cache']);
@@ -337,9 +337,9 @@ describe('Service worker · lo que entra en la caché', () => {
    INSTALACIÓN Y ACTIVACIÓN
    ══════════════════════════════════════════════════════════ */
 describe('Service worker · instalar y activar', () => {
-  it('🔴 precachea `engine.js` y `qrcode.js`, que Vite no conoce', async () => {
-    /* Se cargan con `loadScript()` y NO salen en el grafo de Vite: ninguna herramienta
-       los añadiría sola. Si faltaran de la lista, Registros sería la única vista que
+  it('🔴 precachea `engine.js`, que Vite no conoce', async () => {
+    /* Se carga con `loadScript()` y NO sale en el grafo de Vite: ninguna herramienta
+       lo añadiría sola. Si faltara de la lista, Registros sería la única vista que
        no abre sin conexión — y es la que se usa en el camión. */
     sw = montarSW({ red: async () => ok() });
     let esperar;
@@ -349,7 +349,6 @@ describe('Service worker · instalar y activar', () => {
     const guardadas = await (await sw.cachesFalso.api.open('mcp-v1')).keys();
     const tiene = (s) => guardadas.some((k) => k.endsWith(s));
     expect(tiene('/registros/engine.js'), 'falta engine.js en el precache').toBe(true);
-    expect(tiene('/registros/qrcode.js'), 'falta qrcode.js en el precache').toBe(true);
     expect(tiene('/vendor/xlsx.full.min.js')).toBe(true);
     expect(tiene('/vendor/d3.min.js')).toBe(true);
     expect(tiene('/index.html')).toBe(true);
