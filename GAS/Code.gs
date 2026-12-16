@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "45f956da3204";
+const GAS_VERSION = "d9ba059e4141";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
@@ -31,7 +31,8 @@ const GAS_VERSION = "45f956da3204";
 //    Lote), así que el mismo chip admite varios individuos. Sustituye a "matriz-reciclaje", que
 //    nombraba la regla anterior: un chip = una hembra viva, y sólo se reutilizaba el de una muerta.
 //  · "mad-alimentacion" (2026-09-15): conoce la hoja «Maduración Alimentación». Un GAS anterior
-//    la rechazaría («Hoja no permitida») y el envío esperaría en la cola hasta caducar.
+//    la rechazaría («Hoja no permitida») y el envío se quedaría en la cola hasta desplegar éste
+//    (la cola ya no caduca desde el 2026-11-05: el rechazo de ENTORNO conserva el envío).
 //  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno · Fecha hasta, 10-12).
 //  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
 const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
