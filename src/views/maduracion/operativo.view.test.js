@@ -1765,16 +1765,69 @@ const abrirAlimentacion = () => click(root.querySelector('[data-mop-sub="aliment
 const plano = (el) => el.textContent.replace(/\s+/g, ' ').trim();
 
 describe('Maduración · operativo · 🔄 Manejo', () => {
-  /* 6 (2026-09-29, usuario) · la alimentación tiene su sub-vista: Manejo se queda con DOS bloques (eran tres). */
-  it('🔴 abre con sus DOS bloques, en el orden aprobado (la alimentación, en 🦐 Alimentación)', async () => {
+  /* 6 (2026-09-29, usuario) · la alimentación tiene su sub-vista: Manejo se quedó con DOS bloques (eran tres).
+     2026-12-16 (usuario: «Dentro de 🔄 Manejo») · y suma 📦 Insumos, el tercero, tras los tratamientos. */
+  it('🔴 abre con sus TRES bloques, en el orden aprobado (la alimentación, en 🦐 Alimentación)', async () => {
     await montar(PLANTA_F5);
     abrirManejo();
     const h = [...root.querySelectorAll('.mc-card-h')].map((x) => x.textContent);
-    expect(h).toHaveLength(2);
+    expect(h).toHaveLength(3);
     expect(h[0]).toContain('🔄 Movimientos');
     expect(h[1]).toContain('🧪 Tratamientos');
+    expect(h[2]).toContain('📦 Insumos');
     expect(root.textContent).not.toContain('ración PLANIFICADA');
     expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  /* 📦 Insumos (2026-12-16) · las CIFRAS las prueba operativo.insumos.test.js; aquí, que lleguen a la pantalla como decidió el
+     usuario —por tipo, con su unidad y los dos turnos; el periodo que se sale del período, entero y marcado—, que diga
+     que no filtra por sala ni lote, y que lo del Sheet salga escapado. */
+  const INSV = (fecha, turno, producto, unidad, cantidad, hasta = '', tipo = 'Químicos') => ({ _SheetOrigin: O, Fecha: fecha,
+    Turno: turno, Responsable: 'R', Tipo: tipo, Producto: producto, Unidad: unidad, Cantidad: cantidad, Uso: '', ID: fecha + turno + producto,
+    'Fecha hasta': hasta });
+  const PLANTA_INS = [...PLANTA_F5,
+    INSV('18/09/2026', 'Matutino', 'Trilon B', 'g', '70'),
+    INSV('18/09/2026', 'Nocturno', 'Trilon B', 'g', '30'),
+    INSV('2026-08-01', 'Matutino', 'Fundas', 'ud', '40', '2026-09-19', 'Utilitarios'),
+    INSV('19/09/2026', 'Matutino', '<b>Inventado</b>', 'kg', '2'),
+  ];
+
+  it('🔴 📦 Insumos: por tipo, cada producto con su total, su unidad y los dos turnos', async () => {
+    await montar(PLANTA_INS);
+    abrirManejo();
+    const card = [...root.querySelectorAll('.mc-card')].find((c) => c.querySelector('.mc-card-h').textContent.includes('📦 Insumos'));
+    expect(card).toBeTruthy();
+    expect([...card.querySelectorAll('h5')].map((x) => x.textContent.split(' ')[0])).toEqual(['Químicos', 'Utilitarios']);
+    const fila = [...card.querySelectorAll('tbody tr')].find((tr) => tr.cells[0].textContent.includes('Trilon B'));
+    expect([...fila.cells].map((c) => c.textContent.trim())).toEqual(['Trilon B', '100', 'g', '70', '30', '2', '1']);
+    expect(plano(card)).toContain('4 registro(s)');
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('🔴 📦 un periodo que empieza fuera del período cuenta ENTERO y se marca', async () => {
+    await montar(PLANTA_INS);
+    abrirManejo();
+    const fundas = [...root.querySelectorAll('.mop-insumos tbody tr')].find((tr) => tr.cells[0].textContent.includes('Fundas'));
+    expect(fundas.cells[1].textContent.trim()).toBe('40');
+    expect(fundas.cells[0].textContent).toContain('⚠ periodo');
+    expect(plano(root)).toContain('se cuentan ENTEROS');
+  });
+
+  it('🔴 📦 lo del Sheet sale escapado y lo de fuera del catálogo se marca', async () => {
+    await montar(PLANTA_INS);
+    abrirManejo();
+    const fila = [...root.querySelectorAll('.mop-insumos tbody tr')].find((tr) => tr.cells[0].textContent.includes('Inventado'));
+    expect(fila.querySelector('b b'), 'el <b> del Sheet no se interpreta').toBeNull();
+    expect(fila.cells[0].textContent).toContain('<b>Inventado</b>');
+    expect(fila.cells[0].textContent).toContain('fuera del catálogo');
+  });
+
+  it('🔴 📦 con un filtro de sala o de lote, dice que no puede aplicarlo y por qué', async () => {
+    await montar(PLANTA_INS);
+    abrirManejo();
+    marcar('sala', 'Sala 1');
+    expect(plano(root)).toContain('Un insumo no puede separarse por sala');
+    expect(plano(root)).toContain('La hoja de Insumos es de toda el área');
   });
 
   it('🔴 6 · 🦐 Alimentación, tras 🔄 Manejo: su bloque y sólo él, con la barra del tablero', async () => {

@@ -90,6 +90,7 @@ import {
   matrizDeMovimientos, registroDeMovimientos, alimentacionPorProducto, procedenciaDelPeso,
   calendarioDeTratamientos, productosPorArea, coberturaPreventiva,
 } from './operativo.manejo.js';
+import { insumosDelPeriodo } from './operativo.insumos.js';   // 📦 en 🔄 Manejo (2026-12-16)
 import { tablaDePiscinas, fichaDePiscina } from './operativo.broodstock.js';
 import { estadoDeHojas, calendarioDeRegistros, coberturaDePartes, comparacionDeEstados, avisosDelLibro } from './operativo.calidad.js';
 import { partesDelDia } from './operativo.calidad.js';   // 0q·4
@@ -3170,7 +3171,48 @@ function manejoHTML(M, p, F) {
   const cal = calendarioDeTratamientos(M.fuentes, p, F);
   const areas = productosPorArea(M.fuentes, p, F);
   const cob = coberturaPreventiva(M.fuentes, M.libro, p, F, M.fecha);
-  return movimientosHTML(mat, reg, p, F) + tratamientosHTML(cal, areas, cob, p, F);   // 6 · la alimentación, en su sub-vista
+  return movimientosHTML(mat, reg, p, F) + tratamientosHTML(cal, areas, cob, p, F)   // 6 · la alimentación, en su sub-vista
+    + insumosHTML(insumosDelPeriodo(M.fuentes, p, F), p);   // 📦 (2026-12-16, usuario: «Dentro de 🔄 Manejo»)
+}
+
+/* ── 📦 INSUMOS (2026-12-16) ─────────────────────────────────────────────────────────────────────────────────────
+   Decisiones del usuario: totales por producto con su unidad, en Químicos y Utilitarios, con la parte de cada turno y los
+   días con registro; un registro de un periodo que cae sólo en parte dentro del período cuenta ENTERO y se marca. El
+   cálculo, en operativo.insumos.js (puro, con sus pruebas). */
+const PORQUE_INS = 'La hoja de Insumos es de toda el área: no dice la sala, el tanque ni el lote.';
+
+function insumosHTML(x, p) {
+  const cab = `<h4 class="mc-card-h">📦 Insumos <span class="mc-h-note">${x.registros ? nf(x.registros) + ' registro(s) · ' + nf(x.dias) + ' día(s) con registro · ' : ''}${esc(etiquetaPeriodo(p))}</span></h4>`;
+  const avisos = [
+    x.sinFecha ? nf(x.sinFecha) + ' fila(s) de la hoja sin fecha no se cuentan' : '',
+    x.sinCantidad ? nf(x.sinCantidad) + ' fila(s) del período sin cantidad válida no se cuentan' : '',
+  ].filter(Boolean);
+  const avisosH = avisos.length ? `<p class="mc-note">⚠ ${avisos.map(esc).join(' · ')}.</p>` : '';
+  if (!x.registros) {
+    return `<div class="mc-card mc-card-wide">${cab}
+      <p class="muted" style="margin:4px 0">Ningún insumo registrado en el período.</p>${avisosH}
+      ${ignoraHTML(x.ignora, 'Un insumo', PORQUE_INS)}</div>`;
+  }
+  const cant = (v) => (v ? nf(v, 3) : '<span class="muted">—</span>');
+  const fila = (y) => `<tr>
+      <td><b>${esc(y.producto)}</b>${y.enCatalogo ? '' : ' <span class="mop-nota" title="No está en el catálogo de la ficha">fuera del catálogo</span>'}${y.otraUnidad ? ' <span class="mop-dif" title="El catálogo de la ficha usa otra unidad: se suma aparte">otra unidad</span>' : ''}${y.parciales ? ` <span class="mop-dif" title="${esc(nf(y.parciales) + ' registro(s) de un periodo que empieza o termina fuera del período: se cuentan enteros')}">⚠ periodo</span>` : ''}</td>
+      <td class="r"><b>${nf(y.total, 3)}</b></td><td>${esc(y.unidad || '—')}</td>
+      <td class="r">${cant(y.matutino)}</td><td class="r">${cant(y.nocturno)}</td>
+      <td class="r">${nf(y.registros)}</td><td class="r">${nf(y.dias)}</td></tr>`;
+  const sinTurno = x.productos.some((y) => y.sinTurno);
+  const tablas = x.porTipo.map((g) => `<h5 class="mop-h5">${esc(g.tipo)} <span class="mop-nota">${nf(g.productos.length)} producto(s)</span></h5>
+    <div class="mc-tablewrap"><table class="mc-table mc-table-sm mop-insumos">
+      <thead><tr><th>Producto</th><th class="r">Total</th><th>Unidad</th><th class="r">Matutino</th><th class="r">Nocturno</th>
+        <th class="r">Registros</th><th class="r">Días</th></tr></thead>
+      <tbody>${g.productos.map(fila).join('')}</tbody></table></div>`).join('');
+  return `<div class="mc-card mc-card-wide">${cab}
+    ${tablas}
+    ${x.parciales ? `<p class="mc-note">⚠ <b>${nf(x.parciales)}</b> registro(s) cubren un periodo que empieza o termina fuera del período elegido: se cuentan ENTEROS (no se reparte por días cómo se gastó) y su producto lleva «⚠ periodo».</p>` : ''}
+    ${sinTurno ? '<p class="mc-note">Algún registro trae un turno que no es Matutino ni Nocturno: suma al total, no a esas dos columnas.</p>' : ''}
+    <p class="mc-note">Los días: los del período con algún registro (un registro de un periodo cuenta todos sus días dentro). Cada unidad se suma aparte.</p>
+    ${avisosH}
+    ${ignoraHTML(x.ignora, 'Un insumo', PORQUE_INS)}
+  </div>`;
 }
 
 /** Un reparto (motivo, tipo o agua) en barras; lo que está fuera del catálogo se MARCA, no se disimula. */
