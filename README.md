@@ -1765,15 +1765,7 @@ día contra producción: el GAS tardaba de 17 a 140 s por hoja y fallaba a menud
    puede romper, la decisión sobre el gemelo `index (8)` (generarlo desde el repo o seguir a mano) y las tajadas en orden
    de riesgo; el de `04-refactor-plan.md` y el del artifact del 2026-08-11 caducaron. De la misma familia, los módulos más
    grandes: `maduracion/operativo.view.js`, `microbiologia/index.js`, `biomolecular/index.js` y `supervisor/module.js`.
-5. **Lo que el diagnóstico del 2026-11-09 dejó abierto en el código** (el orden y las decisiones, en la lista de trabajo).
-   Del mismo diagnóstico ya están hechos y publicados: Larvicultura sin espacio envía lo de pantalla, los siete formularios
-   de Maduración se bloquean mientras envían, Ingreso, Fin de Ciclo y Tratamientos llevan ID propio por formulario, y ✏️
-   pregunta antes de pisar lo no guardado (cada uno, en su sección de arriba). Siguen:
-   - **El respaldo** (`exportBackup`) da la copia por hecha justo después del clic: si el navegador bloquea la descarga, la
-     app no se entera.
-   - **Comentarios que ya no dicen la verdad**: la cabecera de `safeSetItem` (describe 4 estrategias y hay 7), la nota del
-     control de ocupación de Ingreso que dice que la llave «NO lleva el código genético» (`madIngRowId` sí lo lleva) y la
-     de `Code.gs` que dice que la cola «caduca» (ya no caduca; cambiarla cambia el sello, así que va con el próximo GAS).
+5. ~~**Lo que el diagnóstico del 2026-11-09 dejó abierto en el código**~~ → CERRADO el 2026-12-16 (ver «Hecho y vigilado»).
 
 ## Hecho y vigilado
 
@@ -1781,6 +1773,15 @@ Lo que salía en «Pendiente» y ya no es un pendiente: o se cerró, o es una sa
 aquí porque explica POR QUÉ las cosas son como son.
 
 **Hecho, y comprobado**
+
+- ✅ **«Pendiente 5» (del diagnóstico del 2026-11-09), cerrado el 2026-12-16** al leerlo contra el código:
+  - los dos comentarios que «no decían la verdad» ya la decían: la cabecera de `safeSetItem` cuenta las SIETE estrategias
+    (corregida el 03-12) y la nota de Ingreso dice que `madIngRowId` SÍ lleva el código genético; el tercero, el de `Code.gs`
+    que decía que la cola «caduca», se corrigió ese día (sello nuevo: se publica con el próximo despliegue del GAS);
+  - **el respaldo** (`exportBackup`) sigue sin poder saber si la descarga llegó —ningún navegador lo dice, y Chrome en Android
+    no tiene un «guardar como» que lo confirme—, pero el riesgo que importaba ya está cubierto desde el punto 26 (2026-11-14,
+    usuario: «Preguntar si la copia está»): exportar dice «revisa que esté en Descargas» y no «exportado», e importar no
+    sobrescribe nada sin que se confirme que la copia está. Revisado el 2026-12-16: no hay más que hacer en el código.
 
 - ✅ **Tres que seguían en «Pendiente 5» y ya estaban cerrados** (los sacó de ahí el diagnóstico del 2026-12-03, leyendo el
    código):
