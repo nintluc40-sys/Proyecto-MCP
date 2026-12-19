@@ -78,7 +78,10 @@ volver a abrir esto, esto es lo que ya se midió:
   día de la siembra; si ese día falta, el primero que tenga el tanque; y si no tiene ninguno, 28 t de respaldo),
   estado de despacho ("Despachado"/"Despachando" excluyendo tanques agrupados/
   descartados), las sub-vistas Despacho, OM vs Tex, Traslado y Auditoría, y modales: Comparativa de tanques, Desinfección,
-  Calidad de Agua, Historial As. Téc., Mareas, Resumen del día, Biomol, **Microbiología** (Placa de agar + Tabla + Heatmap + Tendencias por corrida+módulo; el
+  Calidad de Agua, Historial As. Téc., Mareas, Resumen del día, Biomol, **🌱 Siembras y Cosecha** (desde el KPI
+  Estadío, agrupada por fecha de N5), **🦐 Chequeador** (2026-12-08; su botón sale sólo si algún chequeador escogió
+  tanques del módulo: las reservas y las encuestas diarias de las hojas `Camaronera Reservas` y `Camaronera Encuestas`,
+  sólo lectura, en `supervisor/chequeador.js`; la ficha que las escribe está en Registros), **Microbiología** (Placa de agar + Tabla + Heatmap + Tendencias por corrida+módulo; el
   análisis **EM** de Larvicultura —pH, BA y levaduras, columnas que no son de ningún patógeno— no entra
   en ésas: va en su pestaña **🧪 EM**, con el último análisis, su evolución y la tabla, sin semáforo
   porque la ficha no les da rango)
@@ -106,8 +109,14 @@ volver a abrir esto, esto es lo que ya se midió:
 - **Larvicultura** (🦐): calidad larvaria — radar, evolución diaria, comparativa del módulo (lollipop e histograma por
   tanque), población por tanque y modales Comparar tanques/Comparar corridas/Historial/Decisión. El semáforo de **Población**
   compara la pérdida de la corrida con la de las OTRAS corridas el mismo día de cultivo (ámbar > p75, rojo > p90, con mínimos de
-  5 % y 10 %; sin historia, 20 % y 40 %: `popReferencia.js`, decisión del usuario del 2026-10-30); el de Manejo de agua sigue con
-  sus umbrales heredados, sin fuente.
+  5 % y 10 %; sin historia, 20 % y 40 %: `popReferencia.js`, decisión del usuario del 2026-10-30). El de **Manejo de agua**
+  (`aguaSemaforo`, `status.js`) juzga el último % de Espuma (ámbar desde 10, rojo desde 15; confirmado por el usuario el
+  2026-12-03), el de Suciedad (ámbar por encima de 5, rojo por encima de 30; decisión del 2026-11-25) y el Color del agua (un
+  color fuera de la paleta normal pone ámbar y no sube a rojo solo; 2026-12-03); Espuma y Suciedad en ámbar a la vez dan rojo, y
+  el Recambio no se juzga. ⚠ La misma regla está escrita también en `supervisor/params.js` (`waterSemaforo`): se cambian juntas.
+  La **Deformidad** no va en la escala 0–100 de las demás variables: 0–2 Óptimo · 3–5 Atención · 6–10 Alerta · >10 Crítico
+  (`DEFORMIDAD_CORTES` y `larviZoneOf`, en `core/format.js`; usuario, 2026-12-03: «La del histograma, en todo»), y el Supervisor
+  usa los mismos cortes (objetivo ≤ 2 %, gravedad media 3–5 %, alta > 5 %; 2026-12-04).
 - **Revisiones** (🔍): hoja `Registro_Supervisión` — calidad, morfología
   cuantitativa (% Atraso / Protusión / Deformidad / No viables), treemap,
   Sankey hallazgo→acción, cobertura por supervisor y mapa de cobertura
@@ -115,7 +124,8 @@ volver a abrir esto, esto es lo que ya se midió:
   ⚠ **No confundir con «🔍 Revisiones del supervisor»**, sub-vista del tablero de Maduración. Fue el
   tercer par de homónimos del proyecto (tras los dos «ICL» y las dos «Fase»), y el único que se
   deshizo: la de Maduración era nueva y no había costumbre que romper. Ésta se queda así.
-- **Algas** (🌿): `Lab_Algas` por sistema (Masivos/Premasivos/PBR/Fundas/Carboys),
+- **Algas** (🌿): `Lab_Algas` por sistema (Masivos/Premasivos/PBR/Fundas/Carboys y Otros —ahí cae, por ejemplo, un
+  «MASIVO» sin número—),
   con filtro de módulo, curva de crecimiento conmutable
   (Líneas/Normalizado/Mini-curvas/Heatmap), parámetros fisicoquímicos, control sanitario,
   Índices del mes, biomasa, descartes por clase (`descartes.js`), cobertura, Resumen del día y export Excel por rango de fechas.
@@ -173,6 +183,12 @@ volver a abrir esto, esto es lo que ya se midió:
   lleva la UNIDAD en el título de cada tabla —agua UFC/mL, animal UFC/g, hisopados y placa ambiental UFC/placa;
   Muestras externas y el Despacho de Maduración según su tipo, y sin él «UFC»— (`unidadUFC`, en `data.js`; H-011,
   2026-10-04): una tabla nunca mezcla dos unidades. La ficha de captura sigue rotulando «UFC/mL».
+  **Los UFC se suman POR UNIDAD** (punto 29, usuario 2026-11-25: «Un total por unidad»): el KPI es «Σ UFC por unidad», un
+  total por cada unidad presente, también en el KPI de la Placa del Supervisor. Y desde el 2026-12-03 (usuario: «Todas por
+  unidad») las gráficas que suman UFC —carga por patógeno, matriz Patógeno × Ubicación, tendencias y colonias de la Placa—
+  suman UNA unidad: con más de una en lo filtrado aparece un selector (`data-mic-ufcu`; por omisión UFC/mL) y con una sola,
+  ninguno (`porUnidad` y `unidadesDe`, en `microbiologia/data.js`). ⚠ Las COLONIAS de la Placa del Supervisor
+  (`microColonies`, `supervisor/module.js`) y su «Dominante» todavía suman por patógeno sin mirar la unidad.
 - **Maduración** (🥚): una entrada con DOS familias (selector interno; abre en Operativo).
   - **📋 Operativo** — el TABLERO del registro operativo, cargado DIFERIDO. Barra de filtros común
     (período —con **Rango** (2026-10-03): desde la fecha elegida hasta la foto, que es su «Hasta»— · foto al día ·
@@ -233,7 +249,11 @@ volver a abrir esto, esto es lo que ya se midió:
     los tres primeros destinos y con «**Dividir el N5 de cada destino por**» lote, código genético, piscina o fecha de
     N5 (2026-10-03; lote, código y piscina tal como los dice la hoja, y lo de un desove con varios destinos, entero en
     cada uno y marcado «*»)), **🔄 Manejo** (movimientos en matriz sala → sala con su registro debajo, y los
-    tratamientos: calendario sala × día, productos por área y cobertura preventiva por lote), **🦐 Alimentación**
+    tratamientos: calendario sala × día, productos por área y cobertura preventiva por lote; y, desde el 2026-12-16,
+    **📦 Insumos**: lo consumido de la hoja `Maduración Insumos` en el período, en totales por producto y unidad, separados en
+    Químicos y Utilitarios, con la parte de cada turno y los días con registro; un registro de periodo que cae sólo en parte
+    dentro del período cuenta ENTERO y se marca, y como la hoja es de toda el área ningún filtro de sala, tanque o lote le
+    aplica: el bloque lo dice. Cálculo puro en `operativo.insumos.js`), **🦐 Alimentación**
     (la ración PLANIFICADA por producto frente a la agenda estándar, con cada toma juzgada con el rango de la
     ficha, y de dónde sale el peso de la ración) y **🩺 Calidad del dato** (las hojas y su calendario, los partes esperados —uno por tanque ocupado— frente
     a los registrados —cada fecha y cada celda abren la ventana de ESE día: cobertura por sala, los partes tanque a
@@ -513,7 +533,7 @@ del módulo se quede sin contraparte en el monolito.
 | 🏁 **Fin de Ciclo** | `Maduración Fin de Ciclo` | (fecha, lote, motivo) y su **envío** (desde el 2026-11-09, como Movimientos: dos cierres del mismo lote y motivo el mismo día ya no se pisan; antes de enviar se pregunta «¿Cierre REPETIDO?»; las filas de antes conservan el ID sin envío) · Registro y sus pesos |
 | 🧪 **Tratamientos** | `Maduración Tratamientos` | una fila por tarjeta: preventivo por lote o desinfección por área, y su **envío** (desde el 2026-11-09, como Movimientos: dos preventivos a los mismos lotes, o dos desinfecciones de la misma área, el mismo día ya no se pisan; antes de enviar se pregunta «¿Tratamiento REPETIDO?»; las filas de antes conservan el ID sin envío) |
 | 🍤 **Alimentación** | `Maduración Alimentación` | (fecha, sala, tanque): agenda de tomas y ración calculada |
-| 📦 **Insumos** | `Maduración Insumos` | (fecha, turno, producto, n.º de uso): lo consumido en cada turno, una fila por uso —el mismo producto puede ir dos veces con usos distintos—; volver a guardar un turno lo **reemplaza** entero (el GAS borra las filas de esa fecha y turno); 📊 Excel del día y de un rango, sólo con lo registrado (usuario, 2026-12-04). Sin 💾 ni 📜: lo guardado se trae de la cola o de la hoja |
+| 📦 **Insumos** | `Maduración Insumos` | (fecha, turno, producto, n.º de uso): lo consumido en cada turno, una fila por uso —el mismo producto puede ir dos veces con usos distintos—; volver a guardar un turno lo **reemplaza** entero (el GAS borra las filas de esa Fecha · Turno · Fecha hasta); 📊 Excel del día y de un rango, sólo con lo registrado (usuario, 2026-12-04). Sin 💾 ni 📜: lo guardado se trae de la cola o de la hoja; desde el 2026-12-10, ✏️ en el historial para editar un registro guardado y una **«Fecha hasta»** opcional, en una columna DETRÁS del ID: vacía, un día; con fecha, un registro de todo el periodo. En el tablero es hoja DIARIA (se marca atrasada tras un día sin registro; ⚠ esa cuenta mira sólo la «Fecha», no la «Fecha hasta») y se resume en 🔄 Manejo |
 | 📈 **Broodstock** | `Maduración Broodstock` | (fecha de corte, piscina): la carga SEMANAL del Excel del área |
 | 🦐 **Reproductivo** | `Maduración MATRIZ` · `Maduración Bitácora` · `Maduración Transferencias` | en la MATRIZ, un individuo con su cuaterna (Trovan · Piscina · Código genético · Lote); en la Bitácora y Transferencias, un evento por fila |
 | 📷 **Fotos y Videos** | *(en el dispositivo)* | lo que se adjunta en el equipo: se borra solo a las 24 h |
@@ -726,15 +746,22 @@ entero con una hoja de Google simulada.
 
 Pestaña **🧪 Insumos** del módulo Lab. Algas, al lado de la 📑 Bitácora. Lleva a la app el libro «ALGAS Químicos.xlsx»:
 de los **días de entrega** (fundas de producción, veces de matrices, fundas de Tt, masivos Tw y Tt, toneladas) y las
-**dosis** (vienen las del Excel y se cambian por corrida) calcula lo previsto de **Cepas, Fundas, Masivos y PBR**, y al
-lado el técnico anota lo usado de **verdad** (un total por químico); el tablero muestra la diferencia y compara las
-últimas corridas de la hoja (⬇ Cargar trae cualquiera). 📊 Excel de la corrida (Resumen + una hoja por bloque) y de
-varias corridas. Se guarda en **`Insumos Algas`**: una fila por dato (días, dosis y resultados), llave = Corrida —
-volver a guardarla la **reemplaza** entera—. Lo tecleado vive en un borrador del dispositivo hasta empezar otra corrida.
+**dosis** (vienen las del Excel y se cambian por corrida) calcula lo previsto de **Cepas, Fundas, Masivos, Premasivos y
+PBR** (Premasivos desde el 2026-12-10: la fórmula de masivos con las mismas dosis por tonelada, en su propio bloque; el
+Total suma los cinco), y compara las últimas corridas de la hoja (⬇ Cargar trae cualquiera). Desde el 2026-12-07 no hay
+«Real» ni diferencia (el Excel no los tiene): la columna «Real» sigue en la hoja, vacía, para no cambiar el GAS; el PBR va
+con UNA casilla de toneladas por corrida, y una corrida nueva arranca con las dosis de la última guardada de los mismos
+módulos. Desde el 2026-12-10, el «Sulfato de hierro» es **Cloruro férrico**, dos productos: G.A. en Cepas y G.T. en Fundas
+(lo guardado antes se lee según su bloque). Desde el 2026-12-11 la corrida tiene un **periodo opcional**: la Fecha es el
+inicio y **«Fecha hasta»** el final, en una columna nueva DETRÁS del ID que el GAS añade solo. 📊 Excel de la corrida
+(Resumen + una hoja por bloque) y de varias corridas. Se guarda en **`Insumos Algas`**: una fila por dato (días, dosis y
+resultados), llave = Corrida —volver a guardarla la **reemplaza** entera—. Lo tecleado vive en un borrador del dispositivo
+hasta empezar otra corrida.
 El modelo vive en `public/registros/engine.js` y, idéntico, en `src/views/registros/lib/algas-insumos.model.js`
 (`algas-insumos.paridad.test.js` exige que sean el mismo texto). Las reglas que se apartan del Excel las decidió el
-usuario (Cepas con el llenado de cada frasco; PBR con toneladas propias para la desinfección; días variables;
-metasilicato sólo en la parte Tw; matrices enteras): están en la cabecera del modelo.
+usuario (Cepas con el llenado de cada frasco; días variables; metasilicato sólo en la parte Tw; matrices enteras; y, desde
+el 2026-12-07, las dosis de masivos × las toneladas de PBR de la corrida, en vez de las toneladas aparte para la
+desinfección del primer diseño): están en la cabecera del modelo, con la fecha de cada cambio.
 
 ## Arquitectura
 
@@ -1468,6 +1495,24 @@ día contra producción: el GAS tardaba de 17 a 140 s por hoja y fallaba a menud
 - ⚠ **Depende de que el libro siga compartido «cualquiera con el enlace»**, como el tablero: si se
   restringe, todo vuelve a leerse por el GAS, con la espera de antes.
 
+### 6 · Camaronera: su propio camino, sin cola ni sello (2026-12-08)
+
+La ficha **🦐 Chequeador** (módulo Camaronera de Registros) no escribe por la ruta de las hojas. Sus dos hojas,
+`Camaronera Reservas` y `Camaronera Encuestas`, sólo se escriben por `camAccion_` (`GAS/Code.gs`), al que el `doPost`
+entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`. Por la ruta genérica se RECHAZAN
+(«las de Camaronera se escriben sólo desde su ficha»), aunque estén en `ALLOWED`.
+- **Quién**: un nombre de la lista del GAS (`CAM_NOMBRES`, la misma de la app más el «Supervisor»), sin contraseña
+  (decisión del usuario); el token compartido del `doPost` sigue siendo la única llave. El GAS comprueba que el nombre
+  exista y que el tanque sea suyo; un tanque tiene como mucho una reserva activa, el dueño la suelta sólo el día en que
+  la marcó y sin encuestas, y después sólo el «Supervisor» la libera.
+- **La encuesta**: una por tanque y día, con la firma dibujada (sin ella no se guarda); la fecha y la hora las pone el
+  GAS, y volver a mandarla ese día la reemplaza.
+- **Sin cola**: el cliente envía al momento (`_camPost`, `engine.js`) y dice si no hubo red. Lo tecleado de una
+  encuesta se queda en un borrador del dispositivo hasta guardarse. No pasa por el sello: no es una hoja posicional de
+  Maduración.
+- **Quién lo lee**: el modal 🦐 Chequeador del 👁️ Supervisor, sólo lectura. La capacidad `camaronera` de `?p=ver` la
+  anuncia, aunque hoy ningún cliente lee `caps`: la única compuerta que la app mira es el sello.
+
 ## Reglas vigentes (lo que no es obvio leyendo el código)
 
 ### Identidad en el registro reproductivo
@@ -1716,7 +1761,9 @@ día contra producción: el GAS tardaba de 17 a 140 s por hoja y fallaba a menud
 >
 > Lo que depende del despliegue **se comprueba contra el despliegue**, no se lee de aquí. Esta lista
 > ya ha estado equivocada dos veces por describir un estado en vez de apuntar dónde mirarlo.
-> 🔍 Para medir el estado real: `node estado-maduracion.mjs` (sólo lectura).
+> 🔍 Para medir el estado real: `node estado-maduracion.mjs` (sólo lectura). Ése y los demás guiones que este README
+> nombra sin ruta (`verificar-todo`, `paridad-fichas-std`, `pages-vs-dist`, `tras-despliegue`…) no están en el repo:
+> son del utillaje local (así los marca CLAUDE.md), que vive fuera del repo en la máquina donde se publica.
 
 **Bloquea producción**
 
@@ -1734,8 +1781,9 @@ día contra producción: el GAS tardaba de 17 a 140 s por hoja y fallaba a menud
    `estado-maduracion.mjs`. Falta que lo desplegado se use de verdad:
    - Las hojas que aún no existen nacen con su primer envío y tienen que nacer con la cabecera actual.
      Cuáles existen ya, y con cuántas columnas, lo dice `estado-maduracion.mjs` para las de Maduración, no esta
-     lista; `Mantenimiento Trabajos` y `Lecturas`, `Registro_Score` y `Patología en Fresco` no las mira: se ven con `?p=rows` del
-     GAS (`Mantenimiento Equipos` y `Plan` no: no están en `ALLOWED`, se editan a mano y se leen por la exportación).
+     lista; `Mantenimiento Trabajos` y `Lecturas`, `Registro_Score`, `Patología en Fresco`, `Insumos Algas` y las dos de
+     Camaronera (`Camaronera Reservas` y `Encuestas`) no las mira: se ven con `?p=rows` del GAS (`Mantenimiento Equipos`
+     y `Plan` no: no están en `ALLOWED`, se editan a mano y se leen por la exportación).
    - En cada dispositivo, recargar la app y pasar ⚙ Config → «🔗 Probar conexión»: tiene que mostrar
      ese sello. Una copia de `index (8)` con OTRO sello no envía las fichas selladas —calcula, guarda
      en el dispositivo y lo dice— y se sustituye por la actual.
@@ -1766,6 +1814,9 @@ día contra producción: el GAS tardaba de 17 a 140 s por hoja y fallaba a menud
    de riesgo; el de `04-refactor-plan.md` y el del artifact del 2026-08-11 caducaron. De la misma familia, los módulos más
    grandes: `maduracion/operativo.view.js`, `microbiologia/index.js`, `biomolecular/index.js` y `supervisor/module.js`.
 5. ~~**Lo que el diagnóstico del 2026-11-09 dejó abierto en el código**~~ → CERRADO el 2026-12-16 (ver «Hecho y vigilado»).
+6. **La ficha de captura de Microbiología y su PDF rotulan «UFC/mL» para todo** (`MIC_PDF_LEGEND` y la cabecera del PDF en
+   `public/registros/engine.js`), aunque el tablero distingue UFC/mL, UFC/g y UFC/placa desde H-011 (ver Microbiología, en
+   «Vistas»). Sólo es el rótulo: el valor no cambia.
 
 ## Hecho y vigilado
 

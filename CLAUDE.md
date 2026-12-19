@@ -170,5 +170,7 @@ que este repo ya vigila a mano en los tres sitios donde no le queda más remedio
   hojas «Clima» y «Clima horas» con sus columnas (`COL_DIAS`, `COL_HORAS`), que lee `src/views/clima/`
   y por las que `detectSheetName` (`core/sheets.js`) reconoce las dos pestañas en la vía de respaldo.
   Cambiarlas es cambiar las tres puntas.
-- Lo demás de fuera —Larvia (otro sistema escribe sus columnas), la predicción de INOCAR (pegada a mano), las teselas de
-  OpenStreetMap y las Evidencias en Drive— está en el README, «Lo demás que viene de fuera (o sale fuera) del libro».
+- Lo demás de fuera —Larvia (otro sistema escribe sus columnas), la predicción de INOCAR (pegada a mano) y las teselas de
+  OpenStreetMap— está en el README, «Lo demás que viene de fuera (o sale fuera) del libro» (las Evidencias en Drive se
+  retiraron el 2026-12-16). Las hojas de Camaronera no van por la ruta de las hojas: su camino propio (`camAccion_`) está
+  en el README, «El contrato con Google Sheets», punto 6.
