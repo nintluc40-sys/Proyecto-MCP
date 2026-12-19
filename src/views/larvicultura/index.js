@@ -106,7 +106,7 @@ function histInnerHTML(hist, tankReady, corridaPrompt) {
   return `<div class="lq-chart-host">${host}</div>${foot}`;
 }
 
-const TARGET_DOC = 20; // DOC objetivo de cosecha (PL10–12 aprox.) — ajustable.
+const TARGET_DOC = 20; // DOC objetivo de cosecha (PL10–12 aprox.): fijo, sin ajuste en pantalla.
 function harvestNote(cInfo) {
   if (!cInfo || cInfo.doc == null) return '';
   const rem = TARGET_DOC - cInfo.doc;
@@ -203,7 +203,7 @@ const DOC_STATUS = {
 function docChip(cInfo) {
   if (!cInfo) return '';
   const [ic, lbl, col] = DOC_STATUS[cInfo.status] || DOC_STATUS.sin;
-  return `<div class="lq-doc-chip" title="Edad de cultivo (DOC) y estadío esperado · cronograma estándar, ajustable">
+  return `<div class="lq-doc-chip" title="Edad de cultivo (DOC) y estadío esperado · cronograma estándar del sistema: un estadío por día">
     <span class="lq-doc-day">📅 Día ${cInfo.doc}</span>
     <span class="lq-doc-sep">·</span>
     <span>Estadío <b>${esc(cInfo.stage || '—')}</b></span>

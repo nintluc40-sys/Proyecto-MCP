@@ -706,8 +706,10 @@ describe('Maduración · operativo · bordes', () => {
     await montar([{ _SheetOrigin: 'Larvicultura', Fecha: '18/09/2026' }]);
     expect(root.textContent).toContain('Sin datos del registro operativo');
     expect(root.querySelector('.empty-state').textContent).toContain('📋');   // 2026-09-27 · el emoji de Operativo (antes 🐚)
-    // 2026-10-28 · el aviso sale con las 11 hojas vacías, también «Maduración Zonas», que se registra dentro de Salas
+    // 2026-10-28 · el aviso sale con las hojas vacías, también «Maduración Zonas», que se registra dentro de Salas; y
+    // 2026-12-18 · las doce de MAD_OP_HOJAS: también «Maduración Insumos», que el aviso no nombraba.
     expect(root.querySelector('.empty-state').textContent).toContain('Salas (con sus zonas de desove y reservorios)');
+    expect(root.querySelector('.empty-state').textContent).toContain('Tanques e Insumos');
     await montar([]);
     expect(root.textContent).toContain('Conectando');
   });

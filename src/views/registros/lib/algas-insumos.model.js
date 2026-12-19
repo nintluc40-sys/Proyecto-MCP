@@ -4,7 +4,7 @@
 // ⚠ Este bloque es IDÉNTICO, letra por letra, en src/views/registros/lib/algas-insumos.model.js (lo exige su prueba de
 //   paridad): se cambia en los dos sitios a la vez. No usa nada del monolito.
 // Es la CALCULADORA del libro: de los días de entrega (fundas, masivos, toneladas) y las dosis saca los químicos previstos
-// de la corrida en cuatro bloques —Cepas, Fundas, Masivos y PBR—.
+// de la corrida en cinco bloques —Cepas, Fundas, Masivos, Premasivos (desde el 10-12) y PBR—.
 // Decisiones del usuario (04-12) frente al Excel, que tenía estos cálculos de otra manera:
 //  · Cepas: frascos × su volumen de llenado (las celdas C42 y D42 del Excel no los usaban: 241 L en vez de ~172).
 //  · PBR: dos toneladas con nombre: las del PBR (nutrientes) y las que se desinfectan (cloro, thiosulfato, vit. C, Trilon B).
@@ -259,7 +259,7 @@ function algInsDiaCalc(d, model, ultimo){
   ];
   return { prod: prod, veces: veces, matrices: matrices, fundas: fundas, fundasTt: fundasTt, tw: tw, tt: tt, tn: tn, pm: pm, tnPm: tnPm, partTw: partTw, sol: sol };
 }
-/** Toda la corrida: los días, los frascos de Cepas, los cuatro bloques y el total por producto. */
+/** Toda la corrida: los días, los frascos de Cepas, los cinco bloques y el total por producto. */
 function algInsCalcular(model){
   const m = model || {};
   const P = function(k){ return algInsParam(m, k); };

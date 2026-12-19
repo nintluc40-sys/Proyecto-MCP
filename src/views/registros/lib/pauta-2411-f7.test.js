@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /* ============================================================
    PAUTA DEL 24-11 · punto 2, FAMILIA 7 (lo que la app dice y no es verdad) de la revisión del 15-11. Motor REAL; las piezas de
-   alrededor se sustituyen con `poner`. T8.6 (Evidencias, en el GAS) va con el próximo despliegue del GAS. Datos FICTICIOS.
+   alrededor se sustituyen con `poner`. (T8.6, de las Evidencias, ya no aplica: se retiraron el 2026-12-16.) Datos FICTICIOS.
    ============================================================ */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';

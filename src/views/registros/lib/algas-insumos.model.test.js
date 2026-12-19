@@ -124,7 +124,7 @@ describe('Insumos de Algas · la corrida 577 del Excel', () => {
     expect(R.bloques.PBR[k('Proline A')]).toBe(8);   // 2 L × 4 fotobiorreactores
     expect(R.bloques.PBR[k('Proline B')]).toBe(8);
   });
-  it('el Total suma los cuatro bloques; la B12 de Cepas y la de Fundas son UN producto', () => {
+  it('el Total suma los cinco bloques; la B12 de Cepas y la de Fundas son UN producto', () => {
     const b12 = k('Vitamina B12');
     expect(R.total[b12]).toBeCloseTo(R.bloques.Cepas[b12] + R.bloques.Fundas[b12], 12);
     expect(R.bloques.Cepas[b12]).toBeGreaterThan(0);

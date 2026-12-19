@@ -131,7 +131,8 @@ export function mountShell(appEl) {
 
 // Vistas principales del sistema. Las 11 están desarrolladas (la décima, 🏭 Planta, desde el 2026-10-04; la undécima, 🔧
 // Mantenimiento, desde el 2026-10-28): aquí ya no queda ninguna
-// «pendiente», y ninguna entrada declara esa marca.
+// «pendiente», y ninguna entrada declara esa marca. (Dentro de una vista sí puede faltar una pantalla: la de detalle de
+// Microbiología · Patología en fresco espera sus primeros análisis; ver «Pendiente» en el README.)
 // ⚠ Esta línea decía «(las pendientes aún no están desarrolladas)» y llevaba tiempo siendo falsa,
 // exactamente igual que el respaldo que la acompañaba —el que esquivaba las vistas marcadas como
 // pendientes, retirado por código muerto y explicado abajo, en el render de las pestañas—: nadie
