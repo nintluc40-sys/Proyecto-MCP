@@ -108,3 +108,41 @@ describe('punto 29 · Placa del tanque · Σ UFC por unidad', () => {
     expect(st.textContent).not.toContain('120');
   });
 });
+
+/* 2026-12-18 (usuario: «Una unidad, con selector», como Microbiología) · la PLACA, «UFC máx», «Dominante» y la leyenda
+   sumaban UFC/mL y UFC/g en la misma colonia. Ahora la placa es de UNA unidad (por omisión UFC/mL) y, con más de una, un
+   selector cambia de unidad; el «Σ UFC por unidad» sigue enseñándolas todas. Cifras INVENTADAS: el agua lleva 100 de
+   C. Amarillas y el animal 300, para que el «UFC máx» mezclado (400) y el de cada unidad no puedan confundirse. */
+describe('Placa del tanque · una unidad, con selector', () => {
+  const mic = (tipo, amar, verd) => ({ _SheetOrigin: 'Microbiología', 'Módulo': 'M01', Corrida: '573', 'Fecha muestreo': '05/06/2026',
+    Formato: 'Larvicultura · Muestra', 'Tipo de muestra': tipo, 'V.Amarillos UFC': String(amar), ...(verd ? { 'V.Verdes UFC': String(verd) } : {}) });
+  const titulo = (root) => root.querySelector('.sv-micro-dish .mic-chart-title').textContent;
+
+  it('🔴 por omisión, la placa es de UFC/mL: «UFC máx» y la colonia son las del agua, no la suma', () => {
+    store.globalData = [...synth().slice(0, 2), mic('Agua', 100), mic('Animal', 300, 50)];
+    const root = abrirMicro();
+    expect(titulo(root)).toContain('Placa de agar · UFC/mL');
+    expect(kpi(root, 'UFC máx')).toBe('100 UFC/mL');
+    expect(kpi(root, 'Patógenos'), 'las C. Verdes sólo están en la muestra de animal').toBe('1');
+    expect(root.querySelector('.sv-micro-side').textContent, 'la suma mezclada').not.toContain('400');
+    expect([...root.querySelectorAll('[data-micro-ufcu]')].map((b) => b.textContent)).toEqual(['UFC/mL', 'UFC/g']);
+  });
+
+  it('🔴 el selector cambia la placa a UFC/g', () => {
+    store.globalData = [...synth().slice(0, 2), mic('Agua', 100), mic('Animal', 300, 50)];
+    const root = abrirMicro();
+    click(root.querySelector('[data-micro-ufcu="UFC/g"]'));
+    expect(titulo(root)).toContain('Placa de agar · UFC/g');
+    expect(kpi(root, 'UFC máx')).toBe('300 UFC/g');
+    expect(kpi(root, 'Patógenos')).toBe('2');
+    expect(root.querySelector('[data-micro-ufcu="UFC/g"]').getAttribute('aria-pressed')).toBe('true');
+    expect(kpi(root, 'Σ UFC por unidad'), 'el total sigue enseñando las dos unidades').toContain('UFC/mL');
+  });
+
+  it('con una sola unidad, ésa y ningún selector', () => {
+    store.globalData = [...synth().slice(0, 2), mic('Animal', 300)];
+    const root = abrirMicro();
+    expect(titulo(root)).toContain('Placa de agar · UFC/g');
+    expect(root.querySelector('[data-micro-ufcu]')).toBeNull();
+  });
+});

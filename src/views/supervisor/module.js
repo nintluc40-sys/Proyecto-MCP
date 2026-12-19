@@ -52,7 +52,7 @@ import {
   isMicroRow, rowContext as microCtx, meltRow as microMelt, pathogenRecords as microRecords,
   PATHOGENS as MIC_PATHOGENS, PATHOGEN_COLOR as MIC_COLOR, NIVEL_COLOR as MIC_NIVEL_COLOR,
   NIVEL_RANK as MIC_NIVEL_RANK, AGGREGATE_KEYS as MIC_AGG, FORMATO_LABEL as MIC_FMT_LABEL, PATHOGEN_AGAR,
-  emDeFila, ufcPorUnidad,
+  emDeFila, ufcPorUnidad, porUnidad,
 } from '../microbiologia/data.js';
 import { petriSVG } from '../microbiologia/petri.js';
 import { mareasModalHTML, cablearMareas } from './mareas.js';
@@ -506,12 +506,15 @@ function microForModuleCompute(mod, corrida) {
   });
 }
 
-/** Colonias (1 por patógeno con UFC>0) sobre un conjunto de filas. */
-function microColonies(rows) {
+/** Colonias (1 por patógeno con UFC>0) sobre los registros (`pathogenRecords`) de UNA unidad, que cada colonia lleva.
+ *  2026-12-18 (usuario: «Una unidad, con selector», como Microbiología, decisión del 03-12 «Todas por unidad») · antes
+ *  recibía las filas y sumaba UFC/mL, UFC/g y UFC/placa en la misma colonia: la placa, «UFC máx» y «Dominante» mezclaban
+ *  muestras de agua y de animal. Quien la llama ya ha escogido la unidad con `porUnidad`. */
+function microColonies(records, unidad) {
   const byKey = new Map();
-  microRecords(rows).forEach((r) => {
+  (records || []).forEach((r) => {
     if (!(r.ufc > 0)) return;
-    if (!byKey.has(r.key)) byKey.set(r.key, { id: r.key, key: r.key, label: r.label, color: MIC_COLOR[r.key] || '#90A4AE', ufc: 0, nMuestras: 0, worstRank: -1, worst: '' });
+    if (!byKey.has(r.key)) byKey.set(r.key, { id: r.key, key: r.key, label: r.label, color: MIC_COLOR[r.key] || '#90A4AE', ufc: 0, nMuestras: 0, worstRank: -1, worst: '', unidad: unidad || 'UFC' });
     const o = byKey.get(r.key);
     o.ufc += r.ufc; o.nMuestras++;
     const rk = MIC_NIVEL_RANK[r.nivel] ?? -1;
@@ -538,7 +541,13 @@ function microPlacaHTML(rows, state) {
   if (idx == null || idx < 0 || idx >= days.length) idx = days.length - 1;
   state.dayIdx = idx; // se persiste el índice resuelto para el navegador
   const day = days[idx];
-  const colonies = microColonies(day.rows);
+  // Una unidad por placa (la elegida; por omisión UFC/mL, la primera del orden; con una sola, ésa y sin selector).
+  const pu = porUnidad(microRecords(day.rows), state.ufcUnidad);
+  const unidad = pu.unidad || 'UFC';
+  const colonies = microColonies(pu.records, unidad);
+  const ufcuHTML = pu.unidades.length > 1
+    ? ` <span class="mic-ufcu" role="group" aria-label="Unidad de los UFC">${pu.unidades.map((u) => `<button class="mic-ufcu-b${u === pu.unidad ? ' is-on' : ''}" data-micro-ufcu="${esc(u)}" aria-pressed="${u === pu.unidad}">${esc(u)}</button>`).join('')}</span>`
+    : '';
   _svMicroColonies = colonies; // para el tooltip de colonias
   // Carga total del día = Σ UFC de los patógenos ESPECÍFICOS con UFC. Se excluyen los
   // conteos AGREGADOS (`MIC_AGG` = C. Totales y Bact. Totales), que son sumas y volverían a
@@ -575,16 +584,16 @@ function microPlacaHTML(rows, state) {
     </div>
     <div class="sv-micro-main">
       <div class="sv-micro-dish">
-        <div class="mic-chart-title">🧫 Placa de agar <span class="muted">· colonia = patógeno · tamaño ∝ log₁₀(UFC), escala fija de 10⁰ a 10⁷</span></div>
+        <div class="mic-chart-title">🧫 Placa de agar · ${esc(unidad)}${ufcuHTML} <span class="muted">· colonia = patógeno · tamaño ∝ log₁₀(UFC), escala fija de 10⁰ a 10⁷</span></div>
         <div style="display:flex;justify-content:center">${petriSVG(colonies, 320, 'light')}</div>
-        <div class="mic-petri-foot">${day.rows.length} muestra(s) · ${colonies.length} patógeno(s) con UFC</div>
+        <div class="mic-petri-foot">${day.rows.length} muestra(s) · ${colonies.length} patógeno(s) con UFC en ${esc(unidad)}</div>
       </div>
       <div class="sv-micro-side">
         <div class="mic-chart-title">Resumen del día</div>
         <div class="sv-micro-meta"><b>${esc(tankShown)}</b> · 📅 ${esc(day.label)}${dayEstadios.length ? ' · 🦐 ' + esc(dayEstadios.join(', ')) : ''}</div>
         <div class="mic-pe-sum">
           <div class="mic-pe-st"><div class="mic-pe-st-v">${totUfcHTML}</div><div class="mic-pe-st-l">Σ UFC por unidad</div></div>
-          <div class="mic-pe-st"><div class="mic-pe-st-v">${maxC ? micFmtNum(maxC.ufc) : '—'}</div><div class="mic-pe-st-l">UFC máx</div></div>
+          <div class="mic-pe-st"><div class="mic-pe-st-v">${maxC ? micFmtNum(maxC.ufc) + ' <small>' + esc(unidad) + '</small>' : '—'}</div><div class="mic-pe-st-l">UFC máx</div></div>
           <div class="mic-pe-st"><div class="mic-pe-st-v">${colonies.length}</div><div class="mic-pe-st-l">Patógenos</div></div>
           <div class="mic-pe-st"><div class="mic-pe-st-v" style="font-size:13px">${maxC ? esc(maxC.label) : '—'}</div><div class="mic-pe-st-l">Dominante</div></div>
         </div>
@@ -2071,7 +2080,7 @@ export function renderModule(ctx, mod) {
     if (micOverlay) {
       const micBody = micOverlay.querySelector('#svMicroBody');
       let micMode = 'placa';
-      const micState = { tank: null, dayIdx: null, trendTank: null, trendOpen: null };
+      const micState = { tank: null, dayIdx: null, trendTank: null, trendOpen: null, ufcUnidad: null };
       /** Dibuja el gráfico grande del patógeno abierto en la pestaña Tendencias. */
       const drawMicTrend = () => {
         if (!_svMicTrend) return;
@@ -2150,6 +2159,8 @@ export function renderModule(ctx, mod) {
       micBody.addEventListener('click', (e) => {
         const nav = e.target.closest('[data-micro-day]');
         if (nav && !nav.disabled) { micState.dayIdx = (micState.dayIdx == null ? 0 : micState.dayIdx) + Number(nav.dataset.microDay); renderMic(); return; }
+        const uu = e.target.closest('[data-micro-ufcu]');
+        if (uu) { if (micState.ufcUnidad !== uu.dataset.microUfcu) { micState.ufcUnidad = uu.dataset.microUfcu; renderMic(); } return; }
         const sp = e.target.closest('[data-mtrend-open]');
         // Selección de patógeno: preserva el scroll horizontal de las píldoras para
         // no volver al inicio (el re-render reconstruye la barra desde cero).
@@ -2168,7 +2179,7 @@ export function renderModule(ctx, mod) {
         const glow = g.querySelector('.mic-colony-glow'); if (glow) glow.setAttribute('opacity', '1');
         micTT.style.borderColor = c.color;
         micTT.innerHTML = `<div class="mic-tt-h" style="color:${c.color}">${esc(c.label)}</div>
-          <div><span class="mic-tt-k">UFC (Σ):</span> <b>${micFmtNum(c.ufc)}</b></div>
+          <div><span class="mic-tt-k">UFC (Σ):</span> <b>${micFmtNum(c.ufc)}</b> ${esc(c.unidad || 'UFC')}</div>
           <div><span class="mic-tt-k">Muestras:</span> ${c.nMuestras}</div>
           ${c.worst ? `<div><span class="mic-tt-k">Nivel máx:</span> <b style="color:${MIC_NIVEL_COLOR[c.worst]}">${esc(c.worst)}</b></div>` : ''}`;
         micTT.style.display = 'block';
@@ -2186,7 +2197,7 @@ export function renderModule(ctx, mod) {
       bindModal(root, micOverlay, {
         openSel: '[data-micro-open]', closeSel: '[data-micro-close]',
         // Un módulo con SÓLO análisis EM abre en su pestaña: en Placa no tendría nada que enseñar.
-        onOpen: () => { micMode = micPatRows.length ? 'placa' : 'em'; micState.tank = null; micState.dayIdx = null; micState.trendTank = null; micState.trendOpen = null; micHideTT(); micOverlay.querySelectorAll('[data-micmode]').forEach((x) => x.classList.toggle('is-active', x.dataset.micmode === micMode)); requestAnimationFrame(renderMic); },
+        onOpen: () => { micMode = micPatRows.length ? 'placa' : 'em'; micState.tank = null; micState.dayIdx = null; micState.trendTank = null; micState.trendOpen = null; micState.ufcUnidad = null; micHideTT(); micOverlay.querySelectorAll('[data-micmode]').forEach((x) => x.classList.toggle('is-active', x.dataset.micmode === micMode)); requestAnimationFrame(renderMic); },
         onClose: micHideTT,
       });
     }
