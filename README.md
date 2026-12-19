@@ -1763,7 +1763,7 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
 > ya ha estado equivocada dos veces por describir un estado en vez de apuntar dónde mirarlo.
 > 🔍 Para medir el estado real: `node estado-maduracion.mjs` (sólo lectura). Ése y los demás guiones que este README
 > nombra sin ruta (`verificar-todo`, `paridad-fichas-std`, `pages-vs-dist`, `tras-despliegue`…) no están en el repo:
-> son del utillaje local (así los marca CLAUDE.md), que vive fuera del repo en la máquina donde se publica.
+> son del utillaje local, que vive fuera del repo, en la máquina desde la que se publica.
 
 **Bloquea producción**
 
