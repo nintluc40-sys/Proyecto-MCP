@@ -292,7 +292,7 @@ function drawVarChart(canvasId, days, dataFull, v, stagesFull, opts = {}) {
 // Punto 28 (pauta 24-11; usuario 25-11): la Suciedad con la escala 5/15/30, como `aguaSemaforo` de Larvicultura
 // (ámbar por encima de 5, rojo por encima de 30; cambiarlas juntas); la Espuma sigue en 10/15 (confirmada por el usuario el
 // 2026-12-03). Color (usuario 2026-12-03: «Los dos: color anómalo = ámbar»): antes ponía ROJO por sí solo; ahora ámbar, igual
-// que en Larvicultura.
+// que en Larvicultura. Las dos las ata semaforoAgua.paridad.test.js (2026-12-18).
 const SUC_AMBAR = 5, SUC_ROJO = 30;
 export function waterSemaforo(esp, suc, colorLevel) {
   const espBad = esp != null && esp >= 10;

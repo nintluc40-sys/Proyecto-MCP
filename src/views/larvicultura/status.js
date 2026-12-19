@@ -69,7 +69,8 @@ export function popSemaforo(pStats, ref) {
  *  histograma de `extra.js` (`HIST_CFG.suciedad`). Las dos en ámbar a la vez → rojo, como antes.
  *  Color (usuario 2026-12-03: «Los dos: color anómalo = ámbar»): un color que no es de la paleta normal (`tankColorInfo`,
  *  core/aguaColor.js) pone ÁMBAR; antes aquí no contaba y en el Supervisor ponía rojo. No sube a rojo por sí solo.
- *  ⚠ La misma regla está en `supervisor/params.js` (`waterSemaforo`): cambiarlas juntas. */
+ *  ⚠ La misma regla está en `supervisor/params.js` (`waterSemaforo`): cambiarlas juntas. Desde el 2026-12-18 las ata
+ *  `supervisor/semaforoAgua.paridad.test.js`, que se pone roja si una cambia sin la otra. */
 const SUC_AMBAR = 5, SUC_ROJO = 30;   // ámbar POR ENCIMA de 5, rojo POR ENCIMA de 30
 export function aguaSemaforo(mgmt) {
   const lastOf = (arr) => { for (let i = (arr || []).length - 1; i >= 0; i--) { if (arr[i] != null) return arr[i]; } return null; };
