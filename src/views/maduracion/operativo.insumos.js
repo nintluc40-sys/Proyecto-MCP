@@ -19,14 +19,14 @@
    `insumos: []`), y lo que esté puesto se devuelve en `ignora` para que el bloque lo DIGA, como los demás.
    ============================================================ */
 import {
-  MAD_INS_CATALOGO, MAD_INS_TIPOS, insProducto, insCantidad, insFechaIso, insHastaIso,
+  MAD_INS_CATALOGO, MAD_INS_TIPOS, MAD_INS_TURNOS, insProducto, insCantidad, insFechaIso, insHastaIso,
 } from '../registros/lib/ficha-maduracion-insumos.schema.js';
 import { sumarDias } from '../registros/lib/mad-libro.js';
 import { filtrosNoAplicados } from './operativo.tablero.js';
 
 const txt = (v) => String(v == null ? '' : v).trim();
 const r3 = (n) => Math.round(n * 1000) / 1000;
-const TURNOS = ['Matutino', 'Nocturno'];
+/* Los turnos son los de la ficha (`MAD_INS_TURNOS`, 2026-12-18): aquí había una copia de la lista. */
 const ORDEN = new Map(MAD_INS_CATALOGO.map((c, i) => [c.p, i]));
 
 /** Lo que el filtro no puede aplicar aquí: TODO lo que esté puesto (la hoja no dice sala, tanque ni lote). */
@@ -68,7 +68,7 @@ export function insumosDelPeriodo(fuentes, periodo, F) {
     const clave = producto + '|' + unidad;
     let x = por.get(clave);
     if (!x) {
-      x = { producto, unidad, tipo, total: 0, turnos: { Matutino: 0, Nocturno: 0 }, sinTurno: 0, registros: 0,
+      x = { producto, unidad, tipo, total: 0, turnos: Object.fromEntries(MAD_INS_TURNOS.map((t) => [t, 0])), sinTurno: 0, registros: 0,
         dias: new Set(), parciales: 0, enCatalogo: !!cat, unidadDelCatalogo: cat ? cat.u : '' };
       por.set(clave, x);
     }
@@ -76,7 +76,7 @@ export function insumosDelPeriodo(fuentes, periodo, F) {
     x.registros++;
     registros++;
     const turno = txt(r.Turno);
-    if (TURNOS.includes(turno)) x.turnos[turno] += q; else x.sinTurno += q;
+    if (MAD_INS_TURNOS.includes(turno)) x.turnos[turno] += q; else x.sinTurno += q;
     // Los días con registro: los del registro que caen DENTRO del período (un periodo cuenta todos los suyos).
     const desdeD = p && fecha < p.desde ? p.desde : fecha;
     const hastaD = p && fin > p.hasta ? p.hasta : fin;
