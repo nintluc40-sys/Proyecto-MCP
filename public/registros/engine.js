@@ -5623,7 +5623,7 @@ table.dxt{border-collapse:collapse;width:100%;margin-bottom:2px}
   `;
 
   const page = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-    <title>Desinfección ${mLabel(curMod)} Tipo ${t.n} ${fecha}</title>
+    <title>Desinfección ${mLabel(curMod)} Tipo ${t.n} ${escapeHtml(String(fecha))}</title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <style>${css}</style></head><body>
     <div class="ph">
@@ -5770,7 +5770,7 @@ function pdfHeader(fid, mod, d){
   <div class="ftitle">${icons[fid]||''} ${names[fid]||fid}</div>
   <div class="mgrid">
     <div class="mf"><label>${mod===CIO_MOD?'CIO':mod===LAB_MOD?'Lab. Algas':'Módulo'}</label><span>${mLabel(mod)}</span></div>
-    <div class="mf"><label>Fecha</label><span>${d.fecha||today()}</span></div>
+    <div class="mf"><label>Fecha</label><span>${escapeHtml(String(d.fecha||today()))}</span></div>
     <div class="mf"><label>Corrida</label><span>${escapeHtml(String(d.corrida||'—'))}</span></div>
     <div class="mf"><label>Técnico</label><span>${escapeHtml(String(d.tec||gcfg('tec','—')))}</span></div>
     ${extraMeta}
@@ -5806,7 +5806,9 @@ function pdfFooter(codigo, tsStr, tec, fid){
   </div>${revHtml}`;
 }
 
-function pdfVal(v){ return (v!==undefined&&v!==''&&v!==null)?String(v):'<span class="empty">—</span>'; }
+/* T2.11 (2026-12-18) · lo tecleado se ESCAPA: la página del PDF se escribe con document.write en una ventana del mismo
+   origen, y las Observaciones de Calidad de agua son texto libre. */
+function pdfVal(v){ return (v!==undefined&&v!==''&&v!==null)?escapeHtml(String(v)):'<span class="empty">—</span>'; }
 
 function pdfTableCalidad(d, mod, tqN){
   const KEYS=['e','ll','sl','va','df','rt','mo','hg','nv','op','lp','fl','nc','cb','pr','cos','es'];
