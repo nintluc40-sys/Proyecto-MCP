@@ -34,7 +34,7 @@
 
    Vive sólo en el monolito, así que se arranca ENTERO sobre happy-dom.
    ============================================================ */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -77,10 +77,20 @@ beforeAll(async () => {
   H.setToast(() => {});
 });
 
+/* 2026-12-18 · y el reloj, QUIETO a mediodía de hoy: `HOY()` dice el día de la grilla en cada momento, y una prueba que
+   cruzara las 02:00 a la mitad (pasó en una suite de 01:53–02:03 UTC) sembraría en un día y buscaría en el otro. */
+const relojAMediodia = () => {
+  const d = new Date();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+};
+
 beforeEach(() => {
+  relojAMediodia();
   localStorage.clear();
   H.renderMadSalas();                               // grilla limpia, del día
 });
+afterEach(() => { vi.useRealTimers(); });
 
 /* Las filas van en el orden de MAD_SALA_OPTS: Sala 1 es la 0. */
 const fila = (sala) => H.MAD_SALA_OPTS.indexOf(sala);

@@ -16,7 +16,7 @@
    las Salas 1, 2 y 5 estaban en «Producción» con animales de antes del registro. Una sala que
    el libro nunca ha visto se deja como estaba — nunca se propone vaciarla.
    ============================================================ */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -59,10 +59,20 @@ beforeAll(async () => {
   H.setToast(() => {});
 });
 
+/* 2026-12-18 · y el reloj, QUIETO a mediodía de hoy: `HOY()` dice el día de la grilla en cada momento, y una prueba que
+   cruzara las 02:00 a la mitad (pasó en una suite de 01:53–02:03 UTC) sembraría en un día y buscaría en el otro. */
+const relojAMediodia = () => {
+  const d = new Date();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+};
+
 beforeEach(() => {
+  relojAMediodia();
   localStorage.removeItem('larv4_mad_salas');
   H.renderMadSalas();
 });
+afterEach(() => { vi.useRealTimers(); });
 
 /* Libro con la forma REAL de madConstruirLibro (objetos planos). AB lleva 40+ días y copuló:
    Producción. Sala 1: animales en los tanques 1 y 2 de 15. Sala 3: el tanque 22 tuvo animales

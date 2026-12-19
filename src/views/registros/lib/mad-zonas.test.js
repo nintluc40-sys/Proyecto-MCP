@@ -20,7 +20,7 @@
 
    Vive sólo en el monolito, así que se arranca ENTERO sobre happy-dom. Datos FICTICIOS.
    ============================================================ */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createContext, Script } from 'node:vm';
@@ -78,7 +78,16 @@ beforeAll(async () => {
   };
 });
 
+/* 2026-12-18 · el reloj, QUIETO a mediodía de hoy. La grilla cambia de día a las 02:00 (`_madGridDiaDeLaApp`): una suite que
+   pasó por esa hora (01:53–02:03 UTC) la cruzó a mitad de una prueba, que sembró en un día y buscó en el otro. */
+const relojAMediodia = () => {
+  const d = new Date();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+};
+
 beforeEach(() => {
+  relojAMediodia();
   localStorage.clear();
   envios.length = 0;
   avisos.length = 0;
@@ -86,6 +95,7 @@ beforeEach(() => {
   document.getElementById('fp-salas').innerHTML = '';
   H.renderMadSalas();
 });
+afterEach(() => { vi.useRealTimers(); });
 
 const HOY = () => H._madGridDiaDeLaApp();
 const OTRO_DIA = '2026-09-14';

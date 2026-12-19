@@ -73,10 +73,19 @@ const abrir = () => { document.getElementById('fp-salas').innerHTML = ''; H.rend
 /** Guardar en silencio (lo que hace la navegación) y volver a pintar la grilla: el caso de «tras un autoguardado». */
 const autoguardar = () => { H.saveMadSalasGrid({ silent: true }); H.renderMadSalas(); };
 
+/* 2026-12-18 · el reloj, QUIETO a mediodía de hoy. La grilla cambia de día a las 02:00 (`_madGridDiaDeLaApp`): una suite que
+   pasó por esa hora (01:53–02:03 UTC) la cruzó a mitad de una prueba, que sembró en un día y buscó en el otro. `HOY()` no
+   basta para eso: dice el día de la grilla en cada momento, no el que tenía al sembrar. */
+const relojAMediodia = (tambien = []) => {
+  const d = new Date();
+  vi.useFakeTimers({ toFake: ['Date', ...tambien] });
+  vi.setSystemTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+};
+
 beforeEach(() => {
   localStorage.clear();
   envios.length = 0; avisos.length = 0;
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  relojAMediodia(['setTimeout', 'clearTimeout']);
   globalThis.confirm = () => true;
   H.setVista(H.MAD_MOD, 'salas');
   abrir();

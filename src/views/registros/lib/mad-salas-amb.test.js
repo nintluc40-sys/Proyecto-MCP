@@ -5,7 +5,7 @@
    la llave del GAS es posicional [0,1] y añadir al final no mueve nada. Mismo rango que la de la sala (0–40 °C): fuera de él
    se marca y no se guarda. Con ellas la hoja tiene 34 columnas y el tope del GAS (LIMITS.mad.maxCols) sube a 40.
    Arnés: el de mad-salas-toneladas.test.js. Cifras inventadas. */
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -44,10 +44,20 @@ beforeAll(async () => {
   H.setToast(() => {});
 });
 
+/* 2026-12-18 · el reloj, QUIETO a mediodía de hoy. La grilla cambia de día a las 02:00 (`_madGridDiaDeLaApp`): una suite que
+   pasó por esa hora (01:53–02:03 UTC) la cruzó a mitad de una prueba, que sembró en un día y buscó en el otro. */
+const relojAMediodia = () => {
+  const d = new Date();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+};
+
 beforeEach(() => {
+  relojAMediodia();
   localStorage.clear();
   H.renderMadSalas();                               // grilla limpia, del día
 });
+afterEach(() => { vi.useRealTimers(); });
 
 /* Las filas van en el orden de MAD_SALA_OPTS: Sala 1 es la 0. */
 const fila = (sala) => H.MAD_SALA_OPTS.indexOf(sala);

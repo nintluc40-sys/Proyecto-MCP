@@ -89,12 +89,23 @@ const rotulo = (tq, k) => celda(tq, k).querySelector('.tg-ms-res').textContent;
 const marcar = (tq, k, valor, on = true) => { const c = casilla(tq, k, valor); c.checked = on; H.madTqObsBaja(c); };
 const fila = (tq) => H._collectTanquesGrid().find((r) => r.tanque === tq) || {};
 
+/* 2026-12-18 · y el reloj, QUIETO a mediodía de hoy: `HOY()` dice el día de la grilla en cada momento, y una prueba que
+   cruzara las 02:00 a la mitad (pasó en una suite de 01:53–02:03 UTC) sembraría en un día y buscaría en el otro. Los
+   bloques que fijan su propia hora (`a(h, m)`) la ponen encima. */
+const relojAMediodia = (tambien = []) => {
+  const d = new Date();
+  vi.useFakeTimers({ toFake: ['Date', ...tambien] });
+  vi.setSystemTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+};
+
 beforeEach(() => {
+  relojAMediodia();
   localStorage.clear();
   H.renderMadTanques();
   document.getElementById('mad-tanques-sala').value = SALA;
   H.madTanquesSalaChange();
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('Tanques · las observaciones son de catálogo, no texto libre', () => {
   it('el fixture ejerce algo: las dos columnas existen con sus opciones', () => {
@@ -588,7 +599,7 @@ describe('R2 · Tanques pasa por el PORTÓN DEL SELLO (un GAS anterior funde los
   const pendientes = () => H.loadMad('tanques').filter((r) => !r.synced);
   /* Los temporizadores se falsean para que el vaciado de la cola que se programa a los 8 s no se cuele en otra prueba. */
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    relojAMediodia(['setTimeout', 'clearTimeout']);   // falsear los temporizadores no puede soltar el reloj quieto
     envios.length = 0; avisos.length = 0;
     respuestaVer = { ok: true, version: H._gasVersionLocal() };
   });
