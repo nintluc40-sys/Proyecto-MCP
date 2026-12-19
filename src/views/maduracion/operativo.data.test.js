@@ -70,6 +70,26 @@ describe('Maduración · operativo · frescura por hoja', () => {
     expect(fr.ingresos).toMatchObject({ filas: 0, ultima: '', dias: '', futuras: 0 });
     expect(Object.keys(fr)).toHaveLength(12);   // 2026-10-27 · con «Maduración Zonas»; 2026-12-04 · y «Maduración Insumos»
   });
+
+  /* 2026-12-18 (usuario: «Contar hasta la Fecha hasta») · un registro de Insumos de un PERIODO cubre hasta su final. */
+  it('🔴 Insumos: un periodo deja la hoja al día hasta su «Fecha hasta», sin pasar de hoy; y no es una fecha futura', () => {
+    const INS = (fecha, hasta) => ({ Fecha: fecha, 'Fecha hasta': hasta, Turno: 'Matutino', Producto: 'P1', Cantidad: 1 });
+    const al = (filas, hoy) => frescura({ ...vacias(), insumos: filas }, hoy).find((x) => x.clave === 'insumos');
+    expect(al([INS('2026-09-15', '2026-09-20')], '2026-09-19'), 'el periodo sigue abierto: cubre hasta hoy')
+      .toMatchObject({ ultima: '2026-09-19', dias: 0, futuras: 0 });
+    expect(al([INS('2026-09-15', '2026-09-17')], '2026-09-19'), 'el periodo terminó el 17')
+      .toMatchObject({ ultima: '2026-09-17', dias: 2 });
+    expect(al([INS('2026-09-15', '')], '2026-09-19'), 'sin «Fecha hasta», un día: como antes')
+      .toMatchObject({ ultima: '2026-09-15', dias: 4 });
+    expect(al([INS('2026-09-15', '2026-09-10')], '2026-09-19'), 'una «Fecha hasta» ANTERIOR no retrocede la fecha')
+      .toMatchObject({ ultima: '2026-09-15' });
+    expect(T.ultimosRegistros(frescura({ ...vacias(), insumos: [INS('2026-09-15', '2026-09-20')] }, '2026-09-19'))
+      .find((x) => x.clave === 'insumos').atrasada, 'el periodo vigente la marca atrasada').toBe(false);
+    /* La regla es SÓLO de Insumos: una «Fecha hasta» en otra hoja no la mueve. */
+    const tq = frescura({ ...vacias(), tanques: [TQ('2026-09-15', 'Sala 1', 1, { 'Fecha hasta': '2026-09-19' })] }, '2026-09-19')
+      .find((x) => x.clave === 'tanques');
+    expect(tq.ultima).toBe('2026-09-15');
+  });
 });
 
 describe('Maduración · operativo · el estado de cada sala, registrado y propuesto', () => {

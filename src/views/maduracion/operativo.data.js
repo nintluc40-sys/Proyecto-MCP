@@ -79,8 +79,14 @@ export function soloSalasVisibles(fuentes) {
   return { fuentes: { ...fuentes, sala }, excluidas: todas.length - sala.length };
 }
 
-/** Por hoja: cuántas filas tiene, la última fecha registrada y cuántos días han pasado hasta `hoy`; y cuántas
- *  llevan una fecha POSTERIOR a hoy, que sólo puede ser una errata (la foto de hoy no las incluye). */
+/** 2026-12-18 (usuario: «Contar hasta la Fecha hasta») · la hoja cuyas filas pueden cubrir un PERIODO: Insumos, con su
+ *  «Fecha hasta» opcional (desde el 10-12). Un registro del 15 al 20 deja la hoja al día hasta el 20, como ya lo cuenta
+ *  el resumen de 🔄 Manejo (`insumosDelPeriodo`); antes se marcaba atrasada al día siguiente del 15. */
+export const COLUMNA_HASTA = { insumos: 'Fecha hasta' };
+
+/** Por hoja: cuántas filas tiene, la última fecha registrada (en una fila con periodo, hasta dónde cubre, sin pasar de
+ *  `hoy`) y cuántos días han pasado hasta `hoy`; y cuántas llevan una fecha POSTERIOR a hoy, que sólo puede ser una
+ *  errata (la foto de hoy no las incluye). Un periodo que EMPEZÓ y sigue abierto no es una errata: cubre hasta hoy. */
 export function frescura(fuentes, hoy) {
   return MAD_OP_HOJAS.map(({ clave, hoja }) => {
     const filas = (fuentes || {})[clave] || [];
@@ -90,7 +96,9 @@ export function frescura(fuentes, hoy) {
       const f = fechaDeFila(clave, r);
       if (!esIso(f)) continue;
       if (f > hoy) { futuras++; continue; }
-      if (f > ultima) ultima = f;
+      const hasta = COLUMNA_HASTA[clave] ? txt((r || {})[COLUMNA_HASTA[clave]]) : '';
+      const cubre = esIso(hasta) && hasta > f ? (hasta > hoy ? hoy : hasta) : f;
+      if (cubre > ultima) ultima = cubre;
     }
     return { clave, hoja, filas: filas.length, ultima, dias: ultima ? diasEntre(ultima, hoy) : '', futuras };
   });
