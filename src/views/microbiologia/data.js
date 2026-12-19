@@ -327,8 +327,9 @@ export function areaForFormat(fmtKey, tipoMuestra) {
 }
 
 /* H-011 (2026-10-04, usuario) · LA UNIDAD de los UFC según el tipo de muestra: el AGUA por mL, el ANIMAL por gramo y la
-   SUPERFICIE (hisopados y placa ambiental) por placa. Decisión del usuario; la ficha de captura sigue rotulando «UFC/mL»
-   (fuera de alcance). Larvicultura · Muestra y · Despacho siguen a su área (Agua → mL; lo demás se semaforiza como
+   SUPERFICIE (hisopados y placa ambiental) por placa. Decisión del usuario. La ficha de captura rotula lo mismo desde el
+   2026-12-18 con su copia en el motor (`micUnidadUFC`): si cambia esta tabla, cambia aquélla (lo vigila
+   registros/lib/micUnidad.test.js). Larvicultura · Muestra y · Despacho siguen a su área (Agua → mL; lo demás se semaforiza como
    animal → g); Muestras externas y el Despacho de Maduración, según su Tipo, y sin él «UFC» a secas. Un formato nuevo
    sin entrada aquí sale «UFC»: lo vigila una prueba, para que se decida su unidad al darlo de alta. */
 const UNIDAD_FORMATO = {

@@ -31671,12 +31671,52 @@ const MIC_DR_BASE = {
   }
 };
 const MIC_LVL_TXT = { v:"Mínimo", y:"Leve", o:"Moderado", r:"Elevado" };
+/* 2026-12-18 (usuario: «La unidad de cada formato») · LA UNIDAD de los UFC en la captura y su PDF, que rotulaban «UFC/mL»
+   para todo. La MISMA tabla que el tablero (`unidadUFC` en src/views/microbiologia/data.js, H-011): el AGUA por mL, el
+   ANIMAL por gramo y la SUPERFICIE (hisopados y placa ambiental) por placa; Larvicultura · Muestra y · Despacho según su
+   tipo de muestra; Externas y Maduración · Despacho según su Tipo, y sin él «UFC» a secas. Lo vigila
+   micUnidad.paridad.test.js, que compara las dos tablas formato a formato. Sólo el RÓTULO: el valor no cambia. */
+const MIC_UNIDAD_FORMATO = {
+  reservorios:"mL", "mad-agua":"mL", ras:"mL", "agua-mar":"mL", "agua-limpia-mar":"mL", "algas-mensual":"mL", "algas-r":"mL",
+  artemia:"g", "mad-principal":"g", "mad-ensayo":"g", "alim-vivo":"g",
+  "placa-amb":"placa", hisopados:"placa", "hisopados-despacho":"placa", "mad-hisopado":"placa", algas:"placa"
+};
+function micTipoMuestraNorm(raw){
+  const s = raw==null ? "" : String(raw);
+  const k = s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  if(!k) return "";
+  if(k.indexOf("agua")===0) return "Agua";
+  if(k.indexOf("anim")===0) return "Animal";
+  return s.trim();
+}
+function micUnidadUFC(fmtKey, tipoMuestra){
+  const t = micTipoMuestraNorm(tipoMuestra);
+  let u = MIC_UNIDAD_FORMATO[fmtKey];
+  if(!u && (fmtKey==="larv-muestra" || fmtKey==="larv-despacho")) u = t==="Agua" ? "mL" : "g";
+  if(!u && (fmtKey==="externas" || fmtKey==="mad-desinf")) u = t==="Agua" ? "mL" : t==="Animal" ? "g" : "";
+  return u ? "UFC/"+u : "UFC";
+}
+const MIC_ORDEN_UNIDAD = ["UFC/mL","UFC/g","UFC/placa","UFC"];
+function _micUnidadesOrden(set){ return Array.from(set).sort(function(a,b){ return MIC_ORDEN_UNIDAD.indexOf(a)-MIC_ORDEN_UNIDAD.indexOf(b); }); }
+/** Las unidades de las filas de UN formato (cada fila con su tipo de muestra; si el formato lo fija, ése): «UFC/g» o «UFC/mL · UFC/g». */
+function micUnidadesTxt(fmtKey, rows){
+  const fmt = MIC_FORMATS[fmtKey] || {}; const s = new Set();
+  (rows||[]).forEach(function(d){ s.add(micUnidadUFC(fmtKey, (d && d.tipoMuestra) || fmt.fixedTipo || "")); });
+  if(!s.size) s.add(micUnidadUFC(fmtKey, fmt.fixedTipo || ""));
+  return _micUnidadesOrden(s).join(" · ");
+}
+/** Las unidades POSIBLES de un formato, para la ayuda de la captura (antes de teclear): «UFC/g», o «UFC/mL o UFC/g». */
+function micUnidadesPosiblesTxt(fmtKey){
+  const fmt = MIC_FORMATS[fmtKey] || {}; const s = new Set();
+  (fmt.fixedTipo ? [fmt.fixedTipo] : ["Agua","Animal",""]).forEach(function(t){ s.add(micUnidadUFC(fmtKey, t)); });
+  return _micUnidadesOrden(s).join(" o ");
+}
 function _micLegendHtml(){
   const b=(c,bd)=>`<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c};border:1px solid ${bd};vertical-align:middle;margin-right:3px"></span>`;
-  return `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:10px;margin-bottom:10px;padding:7px 10px;background:#f8fafc;border:1px solid var(--bdr);border-radius:8px"><b>Niveles (UFC/mL):</b><span>${b("#bbf7d0","#4ade80")}Mínimo</span><span>${b("#fef08a","#facc15")}Leve</span><span>${b("#fed7aa","#fb923c")}Moderado</span><span>${b("#fecaca","#f87171")}Elevado</span></div>`;
+  return `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:10px;margin-bottom:10px;padding:7px 10px;background:#f8fafc;border:1px solid var(--bdr);border-radius:8px"><b>Niveles:</b><span>${b("#bbf7d0","#4ade80")}Mínimo</span><span>${b("#fef08a","#facc15")}Leve</span><span>${b("#fed7aa","#fb923c")}Moderado</span><span>${b("#fecaca","#f87171")}Elevado</span></div>`;
 }
 const MIC_PDF_CSS = "td.mic-v{background:#bbf7d0!important;color:#14532d!important;font-weight:700}td.mic-y{background:#fef08a!important;color:#713f12!important;font-weight:700}td.mic-o{background:#fed7aa!important;color:#7c2d12!important;font-weight:700}td.mic-r{background:#fecaca!important;color:#7f1d1d!important;font-weight:700}.miclegend{display:flex;gap:12px;flex-wrap:wrap;font-size:7.5pt;margin:3px 0 8px;padding:4px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px}.micbox{display:inline-block;width:9px;height:9px;border-radius:2px;border:1px solid;vertical-align:middle;margin-right:3px}tr.critline th{background:#eef2f7!important;border-top:none!important}th.pcrit{font-size:5pt!important;font-weight:400!important;color:#475569!important;letter-spacing:0;padding:1px 2px!important;white-space:normal!important}@page{size:A4 landscape}table{table-layout:fixed!important;width:100%!important}th,td{white-space:normal!important;overflow-wrap:break-word;word-break:normal;font-size:6pt!important;padding:1.5px 2px!important}thead th:first-child,.tqc{width:14px!important;min-width:14px!important}";
-const MIC_PDF_LEGEND = '<div class="miclegend"><b>Niveles (UFC/mL):</b><span><span class="micbox" style="background:#bbf7d0;border-color:#4ade80"></span>Mínimo</span><span><span class="micbox" style="background:#fef08a;border-color:#facc15"></span>Leve</span><span><span class="micbox" style="background:#fed7aa;border-color:#fb923c"></span>Moderado</span><span><span class="micbox" style="background:#fecaca;border-color:#f87171"></span>Elevado</span><span style="color:#64748b">· bajo cada columna: umbrales Mín/Leve/Mod (UFC/mL)</span></div>';
+const MIC_PDF_LEGEND = '<div class="miclegend"><b>Niveles:</b><span><span class="micbox" style="background:#bbf7d0;border-color:#4ade80"></span>Mínimo</span><span><span class="micbox" style="background:#fef08a;border-color:#facc15"></span>Leve</span><span><span class="micbox" style="background:#fed7aa;border-color:#fb923c"></span>Moderado</span><span><span class="micbox" style="background:#fecaca;border-color:#f87171"></span>Elevado</span><span style="color:#64748b">· bajo cada columna: umbrales Mín/Leve/Mod, en la unidad de su formato (junto a su nombre)</span></div>';
 
 // ── Helpers de cálculo ─────────────────────────────────
 /* 2026-11-12 (punto 2; usuario: «Coma y punto») · UN NÚMERO TECLEADO EN LABORATORIO. Las celdas de Microbiología, Calidad de Agua y
@@ -32442,7 +32482,7 @@ function renderMicNuevo(){
       </div>
       <div style="background:#f0f9ff;border:1.5px solid #bae6fd;border-radius:8px;padding:7px 12px;margin-bottom:10px;font-size:11px;color:#075985;display:flex;align-items:center;gap:8px">
         <span style="font-size:16px">🧫</span>
-        <span>Teclea el <b>conteo natural</b>; el sistema calcula el <b>UFC/mL = conteo × factor</b> en notación científica y colorea el nivel. V.Totales se suma solo. Puedes pegar desde Excel. Guarda antes de cambiar de pestaña.</span>
+        <span>Teclea el <b>conteo natural</b>; el sistema calcula el <b>${micUnidadesPosiblesTxt(activeFmt)} = conteo × factor</b> en notación científica y colorea el nivel. V.Totales se suma solo. Puedes pegar desde Excel. Guarda antes de cambiar de pestaña.</span>
       </div>
       ${sections}
       <div class="sa" style="margin-top:12px">
@@ -32896,7 +32936,7 @@ function renderMicFactores(){
         <button class="btn bo" type="button" onclick="micFactoresReset()">↺ Restaurar</button>
         <button class="btn bp" type="button" onclick="micFactoresGuardar()">💾 Guardar factores</button>
       </div></div>
-    <div class="fc-b"><div style="font-size:10.5px;color:var(--tx3);margin-bottom:8px">El conteo se multiplica por el <b>Factor</b>; el <b>UFC/mL</b> resultante se clasifica con los umbrales (Elevado ≥ Moderado). <b>Enterobact., Levaduras y Bact.Rojas</b> también aceptan umbrales: déjalos vacíos si aún no los tienes (no se clasifican). Se guarda automáticamente en este dispositivo al editar; el botón <b>Guardar factores</b> confirma el guardado.</div>${blocks}</div></div>`;
+    <div class="fc-b"><div style="font-size:10.5px;color:var(--tx3);margin-bottom:8px">El conteo se multiplica por el <b>Factor</b>; el <b>UFC</b> resultante (por mL, g o placa, según el formato) se clasifica con los umbrales (Elevado ≥ Moderado). <b>Enterobact., Levaduras y Bact.Rojas</b> también aceptan umbrales: déjalos vacíos si aún no los tienes (no se clasifican). Se guarda automáticamente en este dispositivo al editar; el botón <b>Guardar factores</b> confirma el guardado.</div>${blocks}</div></div>`;
 }
 function micFactorSet(ak, pk, field, val){
   if(val === null){ toast("⚠ Eso no es un número que se entienda: no se cambió nada. Corrígelo.","err",5000); return; }   // F5 (T4.3 del Lab)
@@ -32936,7 +32976,7 @@ function _micReportBody(draft){
       })];
       return `<tr><td class="tqc">${i+1}</td>${tds.join("")}</tr>`;
     }).join("");
-    body += `<div class="fc" style="margin-bottom:12px"><div class="fc-h"><div class="fc-t">${escapeHtml(fmt.label)}</div></div>
+    body += `<div class="fc" style="margin-bottom:12px"><div class="fc-h"><div class="fc-t">${escapeHtml(fmt.label)} · ${escapeHtml(micUnidadesTxt(fmtKey, rows))}</div></div>
       <div class="fc-b"><div class="tw"><table class="ft" style="font-size:10.5px"><thead><tr><th class="tqh">#</th>${heads.map(h=>`<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${trs}</tbody></table></div></div></div>`;
   });
   return body;
@@ -32948,7 +32988,7 @@ function renderMicReporte(){
     `<div class="hist-empty"><span class="hist-empty-ico">📊</span>Sin datos en el análisis actual. Llena el <b>Nuevo análisis</b> para ver el reporte.</div>`;
   fp.innerHTML = `${micTypeBar()}<div class="fc"><div class="fc-h"><div class="fc-t">📊 Reporte · Microbiología</div>
       <div class="sa-btns"><button class="btn bpdf" type="button" onclick="downloadMicPDF()">📄 PDF</button></div></div>
-    <div class="fc-b"><div style="font-size:10.5px;color:var(--tx3);margin-bottom:8px">Resultados en <b>UFC/mL</b> (notación científica) con nivel por color. Refleja el <b>Nuevo análisis</b> actual.</div>${_micLegendHtml()}${body}</div></div>`;
+    <div class="fc-b"><div style="font-size:10.5px;color:var(--tx3);margin-bottom:8px">Resultados en <b>UFC</b>, en la unidad de cada formato (junto a su nombre), en notación científica, con nivel por color. Refleja el <b>Nuevo análisis</b> actual.</div>${_micLegendHtml()}${body}</div></div>`;
 }
 // Matriz de factores representativa del formato (si todas las filas comparten
 // rkey, esa; si no, la del formato por defecto). Para el sub-encabezado de criterio.
@@ -33003,12 +33043,12 @@ function downloadMicPDF(srcDraft){
       }).join("");
       return `<tr><td class="tqc">${i+1}</td>${tds}</tr>`;
     }).join("");
-    body += `<div class="ftitle">${escapeHtml(fmt.label)}</div><table><thead><tr><th>#</th>${headH}</tr><tr class="critline"><th></th>${critH}</tr></thead><tbody>${trs}</tbody></table>`;
+    body += `<div class="ftitle">${escapeHtml(fmt.label)} · ${escapeHtml(micUnidadesTxt(fmtKey, rows))}</div><table><thead><tr><th>#</th>${headH}</tr><tr class="critline"><th></th>${critH}</tr></thead><tbody>${trs}</tbody></table>`;
     if(sec.obs) body += `<div class="obs-block"><div class="lbl">Observaciones</div><div class="txt">${escapeHtml(sec.obs)}</div></div>`;
   });
   if(!body){ toast("Sin datos para el PDF","warn"); return; }
   const fileName = "MICRO_" + (meta.fechaMuestreo||"SINFECHA").replace(/-/g,"") + (meta.corrida ? "_"+sanitizeStr(meta.corrida) : "");
-  const head = `<div class="ph"><div class="ph-brand"><div class="co">OMARSA · Microbiología</div><div class="su">Análisis microbiológico — UFC/mL (notación científica)</div></div>
+  const head = `<div class="ph"><div class="ph-brand"><div class="co">OMARSA · Microbiología</div><div class="su">Análisis microbiológico — UFC por mL, g o placa, según el formato (notación científica)</div></div>
     <div class="ph-center"><span class="doc-code">OMR-MIC</span></div>
     <div class="ph-right"><div class="mod">Mic</div><div class="mods">Microbiología</div></div></div>
     <div class="mgrid"><div class="mf"><label>Fecha muestreo</label><span>${escapeHtml(meta.fechaMuestreo||"— sin fecha —")}</span></div>

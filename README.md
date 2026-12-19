@@ -182,7 +182,8 @@ volver a abrir esto, esto es lo que ya se midió:
   fechas del rango van por `parseAnyDate`, con las cotas del % de alerta en `config.js` (H-015). El PDF de la Placa
   lleva la UNIDAD en el título de cada tabla —agua UFC/mL, animal UFC/g, hisopados y placa ambiental UFC/placa;
   Muestras externas y el Despacho de Maduración según su tipo, y sin él «UFC»— (`unidadUFC`, en `data.js`; H-011,
-  2026-10-04): una tabla nunca mezcla dos unidades. La ficha de captura sigue rotulando «UFC/mL».
+  2026-10-04): una tabla nunca mezcla dos unidades. Desde el 2026-12-18 la ficha de captura (Nuevo análisis, Reporte y
+  PDF) rotula lo mismo, con su copia de la tabla en el motor (`micUnidadUFC`; las ata `micUnidad.test.js`).
   **Los UFC se suman POR UNIDAD** (punto 29, usuario 2026-11-25: «Un total por unidad»): el KPI es «Σ UFC por unidad», un
   total por cada unidad presente, también en el KPI de la Placa del Supervisor. Y desde el 2026-12-03 (usuario: «Todas por
   unidad») las gráficas que suman UFC —carga por patógeno, matriz Patógeno × Ubicación, tendencias y colonias de la Placa—
@@ -1814,9 +1815,8 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
    de riesgo; el de `04-refactor-plan.md` y el del artifact del 2026-08-11 caducaron. De la misma familia, los módulos más
    grandes: `maduracion/operativo.view.js`, `microbiologia/index.js`, `biomolecular/index.js` y `supervisor/module.js`.
 5. ~~**Lo que el diagnóstico del 2026-11-09 dejó abierto en el código**~~ → CERRADO el 2026-12-16 (ver «Hecho y vigilado»).
-6. **La ficha de captura de Microbiología y su PDF rotulan «UFC/mL» para todo** (`MIC_PDF_LEGEND` y la cabecera del PDF en
-   `public/registros/engine.js`), aunque el tablero distingue UFC/mL, UFC/g y UFC/placa desde H-011 (ver Microbiología, en
-   «Vistas»). Sólo es el rótulo: el valor no cambia.
+6. ~~**La ficha de captura de Microbiología y su PDF rotulan «UFC/mL» para todo**~~ → CERRADO el 2026-12-18 (ver «Hecho y
+   vigilado»).
 
 ## Hecho y vigilado
 
@@ -1824,6 +1824,11 @@ Lo que salía en «Pendiente» y ya no es un pendiente: o se cerró, o es una sa
 aquí porque explica POR QUÉ las cosas son como son.
 
 **Hecho, y comprobado**
+
+- ✅ **«Pendiente 6», cerrado el 2026-12-18** (usuario: «La unidad de cada formato»): la captura de Microbiología —la ayuda del
+  Nuevo análisis, el Reporte y el PDF— rotula los UFC con la unidad de cada formato junto a su nombre (agua por mL, animal
+  por gramo, superficie por placa), con la misma tabla que el tablero: `micUnidadUFC` en `engine.js` e `index (8)`, atada a
+  `unidadUFC` de `microbiologia/data.js` por `micUnidad.test.js`. Sólo el rótulo: el valor no cambia.
 
 - ✅ **«Pendiente 5» (del diagnóstico del 2026-11-09), cerrado el 2026-12-16** al leerlo contra el código:
   - los dos comentarios que «no decían la verdad» ya la decían: la cabecera de `safeSetItem` cuenta las SIETE estrategias
