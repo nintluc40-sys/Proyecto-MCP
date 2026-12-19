@@ -160,7 +160,10 @@ export const ROLES = {
   administrativo: { label: 'Administrativo', icon: '🗝️', allow: '*' },
   tecnico:        { label: 'Técnico',        icon: '🔧', allow: ['supervisor', 'larvicultura', 'registros'] },
   supervisor:     { label: 'Supervisor',     icon: '📋', allow: ['supervisor', 'revisiones', 'registros', 'algas', 'microbiologia', 'biomolecular', 'maduracion'] },
-  chequeador:     { label: 'Chequeador',     icon: '✅', allow: ['larvicultura'] },
+  // Chequeador (2026-12-18, decisión del usuario: «Darle acceso a Registros en la app»): además de Larvicultura, 📝 Registros,
+  // donde está la ficha 🦐 Chequeador (módulo Camaronera, con su PIN); antes sólo se llegaba a ella por `index (8)`. Sigue
+  // aterrizando en Larvicultura, que va antes en MAIN_VIEWS.
+  chequeador:     { label: 'Chequeador',     icon: '✅', allow: ['larvicultura', 'registros'] },
   visitante:      { label: 'Visitante',      icon: '🚪', allow: ['visitante'] },
   // Gerencia (2026-10-04, decisión del usuario): SÓLO la vista 🏭 Planta, el tablero de producción sobre la
   // maqueta 3D; sin clave, como los demás roles.

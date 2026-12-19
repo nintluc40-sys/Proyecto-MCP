@@ -45,8 +45,11 @@ describe('shell · permisos por rol', () => {
     expect(allows('supervisor', 'visitante')).toBe(false);
   });
 
-  it('Chequeador accede solo a Larvicultura', () => {
-    expect(ROLES.chequeador.allow).toEqual(['larvicultura']);
+  it('Chequeador accede a Larvicultura y a Registros (2026-12-18: su ficha 🦐 está allí), y aterriza en Larvicultura', () => {
+    expect(ROLES.chequeador.allow).toEqual(['larvicultura', 'registros']);
+    expect(allows('chequeador', 'registros')).toBe(true);
+    expect(allows('chequeador', 'supervisor')).toBe(false);
+    expect(landing('chequeador')).toBe('larvicultura');
   });
 
   it('Visitante accede solo a la vista Visitante', () => {
