@@ -81,8 +81,8 @@ volver a abrir esto, esto es lo que ya se midió:
   Calidad de Agua, Historial As. Téc., Mareas, Resumen del día, Biomol, **🌱 Siembras y Cosecha** (desde el KPI
   Estadío, agrupada por fecha de N5), **🦐 Chequeador** (2026-12-08; su botón sale sólo si algún chequeador escogió
   tanques del módulo: las reservas y las encuestas diarias de las hojas `Camaronera Reservas` y `Camaronera Encuestas`,
-  sólo lectura, en `supervisor/chequeador.js`; la ficha que las escribe está en Registros), **Microbiología** (Placa de agar + Tabla + Heatmap + Tendencias por corrida+módulo; la Placa es de UNA unidad de UFC,
-  con selector si el día trae más de una, como en Microbiología —2026-12-18—; el
+  sólo lectura, en `supervisor/chequeador.js`; la ficha que las escribe está en Registros), **Microbiología** (Placa de agar + Tabla + Heatmap + Tendencias por corrida+módulo; la Placa, el Heatmap y las Tendencias
+  suman UNA unidad de UFC, con selector si hay más de una, como en Microbiología —2026-12-18—; el
   análisis **EM** de Larvicultura —pH, BA y levaduras, columnas que no son de ningún patógeno— no entra
   en ésas: va en su pestaña **🧪 EM**, con el último análisis, su evolución y la tabla, sin semáforo
   porque la ficha no les da rango)

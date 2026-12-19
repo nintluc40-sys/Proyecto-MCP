@@ -523,6 +523,19 @@ function microColonies(records, unidad) {
   return [...byKey.values()].sort((a, b) => b.ufc - a.ufc);
 }
 
+/** 2026-12-18 (usuario: «Sí, una unidad con selector», para el Heatmap y las Tendencias como para la Placa) · las FILAS de
+ *  UNA unidad de UFC. Cada muestra es de una sola: la de su formato y su tipo de muestra (`unidadUFC`). Es `porUnidad` de
+ *  Microbiología (la elegida; por omisión UFC/mL; con una sola, ésa), pero devuelve filas, que es con lo que trabajan. */
+function micFilasPorUnidad(rows, pedida) {
+  const pu = porUnidad(rows.map((r) => { const c = microCtx(r); return { formatoKey: c.formatoKey, tipoMuestra: c.tipoMuestra, r }; }), pedida);
+  return { unidades: pu.unidades, unidad: pu.unidad || 'UFC', rows: pu.records.map((x) => x.r) };
+}
+/** El selector de unidad de la Placa, el Heatmap y las Tendencias (comparten `micState.ufcUnidad`): sólo con más de una. */
+function micUfcuHTML(unidades, unidad) {
+  if (!unidades || unidades.length <= 1) return '';
+  return ` <span class="mic-ufcu" role="group" aria-label="Unidad de los UFC">${unidades.map((u) => `<button class="mic-ufcu-b${u === unidad ? ' is-on' : ''}" data-micro-ufcu="${esc(u)}" aria-pressed="${u === unidad}">${esc(u)}</button>`).join('')}</span>`;
+}
+
 const micTanksOf = (rows) => { const s = new Set(); let none = false; rows.forEach((r) => { const t = micTQ(r); if (t) s.add(t); else none = true; }); const arr = [...s].sort(natCmp); if (none) arr.push('__none'); return arr; };
 const micRowsForTank = (rows, tank) => !tank ? rows : (tank === '__none' ? rows.filter((r) => !micTQ(r)) : rows.filter((r) => micTQ(r) === tank));
 function micDaysOf(rows) {
@@ -545,9 +558,7 @@ function microPlacaHTML(rows, state) {
   const pu = porUnidad(microRecords(day.rows), state.ufcUnidad);
   const unidad = pu.unidad || 'UFC';
   const colonies = microColonies(pu.records, unidad);
-  const ufcuHTML = pu.unidades.length > 1
-    ? ` <span class="mic-ufcu" role="group" aria-label="Unidad de los UFC">${pu.unidades.map((u) => `<button class="mic-ufcu-b${u === pu.unidad ? ' is-on' : ''}" data-micro-ufcu="${esc(u)}" aria-pressed="${u === pu.unidad}">${esc(u)}</button>`).join('')}</span>`
-    : '';
+  const ufcuHTML = micUfcuHTML(pu.unidades, pu.unidad);
   _svMicroColonies = colonies; // para el tooltip de colonias
   // Carga total del día = Σ UFC de los patógenos ESPECÍFICOS con UFC. Se excluyen los
   // conteos AGREGADOS (`MIC_AGG` = C. Totales y Bact. Totales), que son sumas y volverían a
@@ -645,13 +656,15 @@ function microTablaHTML(rows) {
 }
 
 /** Pestaña Heatmap: Patógeno × Día (color = nivel · valor = Σ UFC). */
-function microHeatmapHTML(rows) {
+function microHeatmapHTML(rows, state) {
   if (!rows.length) return `<div class="empty-state" style="padding:30px">Sin registros para esta corrida y módulo.</div>`;
   const days = micDaysOf(rows);
-  const presentKeys = new Set(microRecords(rows).map((r) => r.key));
+  // Las celdas suman UFC de UNA unidad (2026-12-18); los días y V. Luminiscentes (presencia, no UFC), de todas las filas.
+  const fu = micFilasPorUnidad(rows, state && state.ufcUnidad);
+  const presentKeys = new Set(microRecords(fu.rows).map((r) => r.key));
   const pats = MIC_PATHOGENS.filter((p) => presentKeys.has(p.key));
   const cell = new Map();
-  rows.forEach((r) => { const c = microCtx(r); if (!c.fecha || isNaN(c.fecha)) return; const dk = micDayKey(c.fecha); microMelt(r).forEach((m) => { const k = m.key + '|' + dk; if (!cell.has(k)) cell.set(k, { ufc: 0, worstRank: -1, worst: '' }); const o = cell.get(k); if (m.ufc) o.ufc += m.ufc; const rk = MIC_NIVEL_RANK[m.nivel] ?? -1; if (rk > o.worstRank) { o.worstRank = rk; o.worst = m.nivel; } }); });
+  fu.rows.forEach((r) => { const c = microCtx(r); if (!c.fecha || isNaN(c.fecha)) return; const dk = micDayKey(c.fecha); microMelt(r).forEach((m) => { const k = m.key + '|' + dk; if (!cell.has(k)) cell.set(k, { ufc: 0, worstRank: -1, worst: '' }); const o = cell.get(k); if (m.ufc) o.ufc += m.ufc; const rk = MIC_NIVEL_RANK[m.nivel] ?? -1; if (rk > o.worstRank) { o.worstRank = rk; o.worst = m.nivel; } }); });
   // V. Luminiscentes por día (presencia/ausencia, no UFC): presencia si alguna muestra del
   // día la reporta presente; ausencia si al menos una la reporta ausente y ninguna presente.
   const luminByDay = new Map();
@@ -659,7 +672,7 @@ function microHeatmapHTML(rows) {
   rows.forEach((r) => { const c = microCtx(r); if (!c.fecha || isNaN(c.fecha) || c.lumin == null) return; hasLumin = true; const dk = micDayKey(c.fecha); if (c.lumin === true) luminByDay.set(dk, true); else if (luminByDay.get(dk) !== true) luminByDay.set(dk, false); });
   const head = `<tr><th class="sv-micro-hm-rowh">Patógeno \\ Día</th>${days.map((d) => `<th>${esc(d.label)}</th>`).join('')}</tr>`;
   let body = pats.map((p) => {
-    const tds = days.map((d) => { const o = cell.get(p.key + '|' + d.key); if (!o || (o.ufc === 0 && !o.worst)) return '<td class="muted">·</td>'; const col = o.worst ? MIC_NIVEL_COLOR[o.worst] : ''; const st = col ? ` style="background:${col};color:#fff"` : ''; return `<td${st} title="${esc(p.label)} · ${esc(o.worst || 'sin nivel')} · ${micFmtNum(o.ufc)} UFC">${micFmtNum(o.ufc)}</td>`; }).join('');
+    const tds = days.map((d) => { const o = cell.get(p.key + '|' + d.key); if (!o || (o.ufc === 0 && !o.worst)) return '<td class="muted">·</td>'; const col = o.worst ? MIC_NIVEL_COLOR[o.worst] : ''; const st = col ? ` style="background:${col};color:#fff"` : ''; return `<td${st} title="${esc(p.label)} · ${esc(o.worst || 'sin nivel')} · ${micFmtNum(o.ufc)} ${esc(fu.unidad)}">${micFmtNum(o.ufc)}</td>`; }).join('');
     return `<tr><th class="sv-micro-hm-rowh"><span class="mic-pe-dot" style="background:${MIC_COLOR[p.key] || '#90A4AE'}"></span>${esc(p.label)}</th>${tds}</tr>`;
   }).join('');
   // Fila propia para V. Luminiscentes: presencia (violeta) / ausencia / sin dato (no UFC).
@@ -668,7 +681,8 @@ function microHeatmapHTML(rows) {
     body += `<tr class="sv-micro-hm-lumin"><th class="sv-micro-hm-rowh"><span class="mic-pe-dot" style="background:${MIC_LUMIN_COLOR}"></span>V. Luminiscentes</th>${tds}</tr>`;
   }
   const luminLeg = hasLumin ? `<span class="mic-legend-item"><span class="mic-legend-dot" style="background:${MIC_LUMIN_COLOR}"></span>V. Luminiscentes (presencia)</span>` : '';
-  return `<div class="sv-micro-hmwrap"><table class="sv-micro-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+  return `<div class="mic-chart-title" style="margin:4px 0 8px">🔥 Patógeno × Día · Σ ${esc(fu.unidad)}${micUfcuHTML(fu.unidades, fu.unidad)}</div>
+    <div class="sv-micro-hmwrap"><table class="sv-micro-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     <div class="mic-legend" style="margin-top:8px">${Object.keys(MIC_NIVEL_COLOR).map((n) => `<span class="mic-legend-item"><span class="mic-legend-dot" style="background:${MIC_NIVEL_COLOR[n]}"></span>${esc(n)}</span>`).join('')}${luminLeg}</div>`;
 }
 
@@ -702,10 +716,11 @@ function microTendenciasHTML(rows, state) {
   const tanks = micTanksOf(rows);
   if (state.trendTank && !tanks.includes(state.trendTank)) state.trendTank = null;
   const scoped = micRowsForTank(rows, state.trendTank);
-  const { days, series } = microPathogenTrends(scoped);
+  const fu = micFilasPorUnidad(scoped, state.ufcUnidad);   // 2026-12-18 · una unidad de UFC
+  const { days, series } = microPathogenTrends(fu.rows);
   const tankOpts = `<option value="">Todos los tanques</option>` + tanks.map((t) => `<option value="${esc(t)}" ${state.trendTank === t ? 'selected' : ''}>${esc(micTankLabel(t))}</option>`).join('');
   const bar = `<div class="sv-micro-filters">
-      <label class="sv-modal-datelbl">Tanque <select class="sv-modal-select" data-mtrend-tank>${tankOpts}</select></label>
+      <label class="sv-modal-datelbl">Tanque <select class="sv-modal-select" data-mtrend-tank>${tankOpts}</select></label>${micUfcuHTML(fu.unidades, fu.unidad)}
     </div>`;
 
   if (!series.length || days.length < 1) {
@@ -713,7 +728,7 @@ function microTendenciasHTML(rows, state) {
   }
   // Patógeno activo: el guardado si sigue presente; si no, el de mayor valor reciente.
   if (!state.trendOpen || !series.some((s) => s.key === state.trendOpen)) state.trendOpen = series[0].key;
-  _svMicTrend = { days, series }; // para el dibujo del gráfico grande (post-render)
+  _svMicTrend = { days, series, unidad: fu.unidad }; // para el dibujo del gráfico grande (post-render)
 
   const arrow = (d) => d > 0 ? '<span class="sv-mtrend-up">▲</span>' : d < 0 ? '<span class="sv-mtrend-dn">▼</span>' : '<span class="muted">—</span>';
   const dayLabels = days.map((d) => d.label);
@@ -730,12 +745,12 @@ function microTendenciasHTML(rows, state) {
       </button>`;
   }).join('');
 
-  return bar + `<div class="mic-chart-title" style="margin:4px 0 8px">📈 Tendencia por patógeno <span class="muted">· Σ UFC por día (${esc(dayLabels[0])} → ${esc(dayLabels[dayLabels.length - 1])}) · elige un patógeno</span></div>
+  return bar + `<div class="mic-chart-title" style="margin:4px 0 8px">📈 Tendencia por patógeno <span class="muted">· Σ ${esc(fu.unidad)} por día (${esc(dayLabels[0])} → ${esc(dayLabels[dayLabels.length - 1])}) · elige un patógeno</span></div>
     <div class="sv-mtrend-pills">${pills}</div>
     <div class="sv-mtrend-detail">
       <div class="sv-mtrend-dhead"><span class="sv-mtrend-band" style="background:${active.color}"></span><span class="sv-mtrend-dname">${esc(active.label)}</span>${arrow(active.delta)}</div>
       <div class="sv-mtrend-stats">
-        <span class="sv-mtrend-kpi"><b>${micFmtNum(active.latest)}</b>Σ UFC último día</span>
+        <span class="sv-mtrend-kpi"><b>${micFmtNum(active.latest)}</b>Σ ${esc(fu.unidad)} último día</span>
         <span class="sv-mtrend-kpi"><b>${micFmtNum(active.max)}</b>máx</span>
         <span class="sv-mtrend-kpi"><b>${active.n}</b>día(s) con dato</span>
       </div>
@@ -2098,13 +2113,13 @@ export function renderModule(ctx, mod) {
           options: {
             responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
             scales: {
-              y: { beginAtZero: true, ticks: { callback: (v) => micFmtNum(v) }, title: { display: true, text: 'Σ UFC', font: { size: 11, weight: '700' } } },
+              y: { beginAtZero: true, ticks: { callback: (v) => micFmtNum(v) }, title: { display: true, text: 'Σ ' + ((_svMicTrend && _svMicTrend.unidad) || 'UFC'), font: { size: 11, weight: '700' } } },
               // Eje X compacto: solo el número de día; el mes/año va UNA vez en el título
               // (ej. "enero 2026") en vez de repetir "1 ene 26, 2 ene 26, …".
               x: { grid: { display: false }, ticks: { callback: (v, i) => dayNum(dates[i]), autoSkip: true, maxTicksLimit: 14, maxRotation: 0, minRotation: 0 }, title: { display: !!rangeLabel(dates), text: rangeLabel(dates), font: { size: 10.5, weight: '700' } } },
             },
             plugins: { legend: { display: false }, tooltip: { callbacks: {
-              label: (c) => ` ${c.parsed.y === null ? 'sin muestra' : micFmtNum(c.parsed.y) + ' UFC'}`,
+              label: (c) => ` ${c.parsed.y === null ? 'sin muestra' : micFmtNum(c.parsed.y) + ' ' + ((_svMicTrend && _svMicTrend.unidad) || 'UFC')}`,
               afterLabel: (c) => { const e = estadios[c.dataIndex]; return e ? 'Estadío: ' + e : ''; },
             } } },
           },
@@ -2140,7 +2155,7 @@ export function renderModule(ctx, mod) {
         destroyChart('svMicEmChart');
         if (micMode === 'em') { micBody.innerHTML = microEmHTML(micEmRows); drawMicEm(); }
         else if (micMode === 'tabla') micBody.innerHTML = microTablaHTML(micPatRows);
-        else if (micMode === 'heatmap') micBody.innerHTML = microHeatmapHTML(micPatRows);
+        else if (micMode === 'heatmap') micBody.innerHTML = microHeatmapHTML(micPatRows, micState);
         else if (micMode === 'tendencias') { micBody.innerHTML = microTendenciasHTML(micPatRows, micState); drawMicTrend(); }
         else micBody.innerHTML = microPlacaHTML(micPatRows, micState);
       };

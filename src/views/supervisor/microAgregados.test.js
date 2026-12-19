@@ -145,4 +145,32 @@ describe('Placa del tanque · una unidad, con selector', () => {
     expect(titulo(root)).toContain('Placa de agar · UFC/g');
     expect(root.querySelector('[data-micro-ufcu]')).toBeNull();
   });
+
+  /* 2026-12-18 (usuario: «Sí, una unidad con selector») · el Heatmap y las Tendencias, igual que la Placa. */
+  const pestana = (root, modo) => click(root.querySelector(`[data-micmode="${modo}"]`));
+  const celdaAmarillas = (root) => [...root.querySelectorAll('.sv-micro-hm tbody tr')]
+    .find((tr) => tr.textContent.includes('C. Amarillas')).querySelector('td').textContent.trim();
+
+  it('🔴 Heatmap: la celda suma UNA unidad (UFC/mL por omisión), y el selector pasa a UFC/g', () => {
+    store.globalData = [...synth().slice(0, 2), mic('Agua', 100), mic('Animal', 300, 50)];
+    const root = abrirMicro();
+    pestana(root, 'heatmap');
+    expect(celdaAmarillas(root), 'la suma mezclada sería 400').toBe('100');
+    expect(root.querySelector('.sv-micro-hm').textContent, 'las C. Verdes sólo son del animal').not.toContain('C. Verdes');
+    click(root.querySelector('[data-micro-ufcu="UFC/g"]'));
+    expect(celdaAmarillas(root)).toBe('300');
+    expect(root.querySelector('.sv-micro-hm').textContent).toContain('C. Verdes');
+  });
+
+  it('🔴 Tendencias: la serie suma UNA unidad, y la rotula', () => {
+    store.globalData = [...synth().slice(0, 2), mic('Agua', 100), mic('Animal', 300, 50)];
+    const root = abrirMicro();
+    pestana(root, 'tendencias');
+    const kpiTend = () => root.querySelector('.sv-mtrend-stats').textContent;
+    expect(kpiTend()).toContain('Σ UFC/mL último día');
+    expect(root.querySelector('.sv-mtrend-pill.is-on .sv-mtrend-pval').textContent.trim(), 'la suma mezclada sería 400').toBe('100');
+    click(root.querySelector('[data-micro-ufcu="UFC/g"]'));
+    expect(kpiTend()).toContain('Σ UFC/g último día');
+    expect(root.querySelector('.sv-mtrend-pill.is-on .sv-mtrend-pval').textContent.trim()).toBe('300');
+  });
 });
