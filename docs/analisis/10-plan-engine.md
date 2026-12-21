@@ -1,4 +1,4 @@
-# Plan de `engine.js` · estrangular el monolito de Registros — VIGENTE desde el 2026-10-28
+# Plan de `engine.js` · estrangular el monolito de Registros — VIGENTE desde el 2026-10-28 (cifras re-medidas el 2026-12-21)
 
 > **Qué es.** El plan de retirada de `public/registros/engine.js`. Sustituye a `04-refactor-plan.md` (junio) y al plan
 > del artifact del 2026-08-11 que su aviso citaba: los dos describen otro monolito (§1). Lo pidió el usuario el
@@ -19,12 +19,12 @@ MISMO cambio** (`CLAUDE.md`, regla 2; lo vigila el pre-push con `verificar-todo 
 
 ## 1. Por qué los dos planes anteriores ya no sirven
 
-| | 04 (2026-06) | artifact (2026-08-11) | 2026-10-28 (`977a722`) | hoy (2026-10-29, `ec06f65`) |
-|---|---|---|---|---|
-| Líneas de `engine.js` | 13 149 | 13 971 | 31 278 | **31 987** — `wc -l public/registros/engine.js` |
-| Pruebas que cargan el motor | 0 | 0 | 132 archivos | **135 archivos** — `grep -rl "registros/engine.js" src --include=*.test.js \| wc -l` |
-| `index (8)` | sin versionar | sin versionar | versionado (repo propio en `Music`) y vigilado función a función y por comportamiento | igual |
-| El GAS desplegado | — | por re-desplegar | el del repo | **el del repo** (`0c019e78e429`, re-desplegado el 29-10, antes del push de `5b9121e`) |
+| | 04 (2026-06) | artifact (2026-08-11) | 2026-10-28 (`977a722`) | 2026-10-29 (`ec06f65`) | hoy (2026-12-21, `4df7a83`) |
+|---|---|---|---|---|---|
+| Líneas de `engine.js` | 13 149 | 13 971 | 31 278 | 31 987 | **38 825** — `wc -l public/registros/engine.js` |
+| Pruebas que cargan el motor | 0 | 0 | 132 archivos | 135 archivos | **209 archivos** — `grep -rl "registros/engine.js" src --include=*.test.js \| wc -l` |
+| `index (8)` | sin versionar | sin versionar | versionado (repo propio en `Music`) y vigilado función a función y por comportamiento | igual | igual |
+| El GAS desplegado | — | por re-desplegar | el del repo | el del repo (`0c019e78e429`) | **el del repo** (`2fcb0862c21c`, desplegado el 18-12; sin Evidencias) |
 
 El GAS desplegado no es una cifra del motor sino un estado del día: se comprueba con `?p=ver` (su sello es la huella de
 `Code.gs`) frente a `GAS_VERSION`, o con ⚙ Config → Probar conexión.
@@ -37,40 +37,48 @@ render vive SÓLO en `src/views/registros/fichas/` desde el 2026-06-13).
 **Lo que no:** la plantilla del GAS sigue en 3 copias (desde el 2026-09-17 no se copia a mano: se porta por diff con
 `portar-code-gs-a-plantillas`, del utillaje, y la vigila `comparar-gas-4copias`), y siguen en el motor los constructores de los
 envíos, la persistencia local, el envío y la cola, y los manejadores en línea. Y el motor creció más del doble: casi
-todo lo nuevo de Registros (el registro OPERATIVO de Maduración, Traslado, Score y Auditoría) entró en él.
+todo lo nuevo de Registros (el registro OPERATIVO de Maduración, Traslado, Score y Auditoría) entró en él. Del 29-10 al
+21-12 sumó otras ~6 800 líneas por el mismo camino: 🦐 Camaronera (la ficha Chequeador), 📦 Insumos de Maduración y de
+Lab. Algas, y lo nuevo de Maduración; las Evidencias por QR salieron (2026-12-16).
 
-## 2. Anatomía (medida el 2026-10-28 sobre `977a722`; re-medida el 2026-10-29 sobre `ec06f65`, con el código sin uso ya retirado)
+## 2. Anatomía (medida el 2026-10-28 sobre `977a722`; re-medida el 2026-10-29 sobre `ec06f65` y el 2026-12-21 sobre `4df7a83`)
 
 Las familias se cuentan por el NOMBRE de cada función de primer nivel (con `acorn`); una función cuenta en la primera
 familia que casa. Es una foto para decidir el orden, no una cifra que mantener. El guion que la mide es
-`Documents\validacion-2026-10-28-ronda9\3bd8710e\anatomia-engine.mjs` (sólo lectura: `node anatomia-engine.mjs <repo>`).
-Las cifras son las del 2026-10-29; entre paréntesis, las del 28-10.
+`Documents\validacion-2026-10-28-ronda9\3bd8710e\anatomia-engine.mjs` (sólo lectura: `node anatomia-engine.mjs <repo>`,
+con la ruta ABSOLUTA del repo). Las cifras son las del 2026-12-21; entre paréntesis, las del 29-10.
 
 | Familia | Líneas | Funciones | Nota |
 |---|---:|---:|---|
-| Maduración (`mad*`, desoves, Broodstock, reproductivo) | 9 579 (9 571) | 736 (735) | La INTERFAZ del registro operativo vive sólo aquí; su LÓGICA tiene gemelo en `registros/lib` (`mad-libro.js`, `mad-resumen.js`, `ficha-maduracion-*.schema.js`), igualado por pruebas de paridad |
-| Resto (fichas estándar, UI, utilidades) | 4 897 (4 436) | 356 (297) | |
-| Plantilla del GAS (`GAS()`) | 2 175 (2 146) | 1 | Un template literal de 2 171 líneas (2 142): `GAS/Code.gs` en otra copia |
-| Traslado (`tras*`) | 1 724 (1 730) | 101 (102) | Idéntico en las tres copias (`verificar-3copias-v3`, bloque de Traslado) |
-| Envío, cola y sincronización | 1 570 (1 483) | 51 (44) | Escribe en el libro de producción |
-| Microbiología y agua | 1 405 | 109 | |
-| Score y Auditoría del AsT | 1 155 | 90 | |
-| Biología molecular (`bio*`) | 1 145 (1 149) | 75 (76) | |
-| PDF, QR, fotos y evidencias | 1 064 | 30 | |
-| Almacenamiento local | 574 (590) | 58 | |
-| Grilla y celdas | 568 (550) | 33 (32) | |
-| Supervisión y revisiones (`sup*`, `rev*`) | 5 (5) | 1 (1) | Faltaba en la tabla del 28-10: sin ella no sumaba |
-| Fuera de funciones (constantes, datos, comentarios) | 6 127 (5 995) | — | |
+| Maduración (`mad*`, desoves, Broodstock, reproductivo) | 12 298 (9 579) | 923 (736) | La INTERFAZ del registro operativo vive sólo aquí; su LÓGICA tiene gemelo en `registros/lib` (`mad-libro.js`, `mad-resumen.js`, `ficha-maduracion-*.schema.js`), igualado por pruebas de paridad |
+| Resto (fichas estándar, UI, utilidades) | 7 270 (4 897) | 600 (356) | Aquí cae casi toda la 🦐 Camaronera y la mitad de 📦 Insumos (ver debajo) |
+| Plantilla del GAS (`GAS()`) | 2 118 (2 175) | 1 | Un template literal de 2 114 líneas (2 171): `GAS/Code.gs` en otra copia; bajó al retirar las Evidencias |
+| Traslado (`tras*`) | 1 782 (1 724) | 105 (101) | Idéntico en las tres copias (`verificar-3copias-v3`, bloque de Traslado) |
+| Envío, cola y sincronización | 1 888 (1 570) | 71 (51) | Escribe en las hojas de producción |
+| Microbiología y agua | 1 464 (1 405) | 119 (109) | |
+| Score y Auditoría del AsT | 1 293 (1 155) | 98 (90) | |
+| Biología molecular (`bio*`) | 1 222 (1 145) | 76 (75) | |
+| PDF, fotos y compartir | 1 023 (1 064) | 27 (30) | Hasta el 29-10, «PDF, QR, fotos y evidencias»: el portal QR y las Evidencias se retiraron el 2026-12-16. El guion conserva `qr` y `evid` en su patrón para comparar |
+| Almacenamiento local | 566 (574) | 57 (58) | |
+| Grilla y celdas | 591 (568) | 35 (33) | |
+| Supervisión y revisiones (`sup*`, `rev*`) | 24 (5) | 3 (1) | Faltaba en la tabla del 28-10: sin ella no sumaba |
+| Fuera de funciones (constantes, datos, comentarios) | 7 287 (6 127) | — | |
 
-🔧 **Mantenimiento** (2026-10-28) no tiene fila: se mide con la clasificación del 28-10 para poder comparar, así que sus
-69 funciones (las que llevan «mnt» en el nombre; 510 líneas) caen en la primera familia que casa: 60 en «Resto» (429
-líneas), 6 en «Envío» (71), 2 en «Almacenamiento» y 1 en «Grilla».
+Lo nuevo desde el 28-10 no tiene fila: se mide con la clasificación del 28-10 para poder comparar, así que cada función
+cae en la primera familia que casa (cifras del 2026-12-21; guion `anatomia-grupos-nuevos.mjs`, junto al de arriba, sólo lectura):
+- 🔧 **Mantenimiento** (2026-10-28; «mnt» en el nombre): 73 funciones, 547 líneas — 64 en «Resto» (466), 6 en «Envío» (71),
+  2 en «Almacenamiento» y 1 en «Grilla».
+- 🦐 **Camaronera** (2026-12-08; `cam*`): 109 funciones, 763 líneas — 100 en «Resto» (671), 3 en «Envío» (56), 3 en
+  «Microbiología» (24), 2 en «Grilla» y 1 en «Traslado».
+- 📦 **Insumos** de Maduración y de Lab. Algas (2026-12-04; `madIns*`, `algIns*`): 126 funciones, 1 253 líneas — 75 en
+  «Resto» (789), 48 en «Maduración» (447), 2 en «Envío» y 1 en «Supervisión». El MODELO de Insumos de Algas tiene gemelo
+  en `registros/lib/algas-insumos.model.js`, igualado letra a letra por `algas-insumos.paridad.test.js`.
 
-Otras cifras del 2026-10-29 (entre paréntesis, las del 28-10): 1 641 funciones de primer nivel (1 575); **24
-constructores de envíos** (22) (`grep -oE "function build[A-Za-z]*Payload" public/registros/engine.js | sort -u`); **71
-claves `larv4_`** (67) (`grep -oE "larv4_[A-Za-z0-9_]+" public/registros/engine.js | sort -u | wc -l`); 210 accesos a
-`localStorage` (207) (`grep -oE "localStorage\.(getItem|setItem|removeItem)" public/registros/engine.js | wc -l`); **279
-`onclick` en línea** (268) (`grep -o 'onclick=' public/registros/engine.js | wc -l`); 10 `fetch(` (10).
+Otras cifras del 2026-12-21 (entre paréntesis, las del 29-10): 2 115 funciones de primer nivel (1 641); **26
+constructores de envíos** (24) (`grep -oE "function build[A-Za-z]*Payload" public/registros/engine.js | sort -u`); **78
+claves `larv4_`** (71) (`grep -oE "larv4_[A-Za-z0-9_]+" public/registros/engine.js | sort -u | wc -l`); 256 accesos a
+`localStorage` (210) (`grep -oE "localStorage\.(getItem|setItem|removeItem)" public/registros/engine.js | wc -l`); **326
+`onclick` en línea** (279) (`grep -o 'onclick=' public/registros/engine.js | wc -l`); 10 `fetch(` (10).
 
 ## 3. Lo que no se puede romper
 
@@ -85,7 +93,7 @@ claves `larv4_`** (67) (`grep -oE "larv4_[A-Za-z0-9_]+" public/registros/engine.
 ## 4. La decisión que condiciona todo: el gemelo `index (8)` 🙋
 
 Hoy cada cambio del motor se hace DOS veces, y lo que se saca a un módulo ES vuelve a `index (8)` como copia en línea
-(las 29 contrapartes de `__rgLib` que cuenta `verificar-3copias-v3`, las mismas el 28-10 y el 29-10). Mientras sea así, sacar código del motor no
+(las 29 contrapartes de `__rgLib` que cuenta `verificar-3copias-v3`, las mismas el 28-10, el 29-10 y el 21-12). Mientras sea así, sacar código del motor no
 quita trabajo: lo cambia de sitio. Dos caminos:
 
 - **A · Generar `index (8)` desde el repo.** Un script que junte `shell.html`, el CSS de Registros sin prefijo,
@@ -110,10 +118,10 @@ Cada una: qué, por qué, cómo se verifica y cuándo está hecha. Ninguna cambi
    Saldo, los esquemas) vive dos veces, igualada por las paridades `probar-paridad-mad-*`; delegar quita la copia del
    motor. *Verificación:* las paridades pasan a comprobar que el motor DELEGA, más la suite y los humos de
    `index (8)`. *Hecha:* sin gemelo en línea de esas funciones. Con el camino B, `index (8)` conserva sus copias.
-3. **La persistencia local, declarada** (riesgo medio). Las 71 claves (2026-10-29) en un módulo con su nombre, su caducidad y quién
+3. **La persistencia local, declarada** (riesgo medio). Las 78 claves (2026-12-21) en un módulo con su nombre, su caducidad y quién
    las escribe, **sin renombrar ninguna**: hacerlas visibles y comprobables, no cambiarlas. *Verificación:* una prueba
    de inventario (todas las del motor están declaradas) y la suite. *Hecha:* ninguna clave fuera del módulo.
-4. **Los constructores de los envíos** (riesgo medio-alto). Los 24 (2026-10-29) deciden qué llega a cada hoja; las cabeceras ya
+4. **Los constructores de los envíos** (riesgo medio-alto). Los 26 (2026-12-21) deciden qué llega a cada hoja; las cabeceras ya
    viven en los esquemas de `registros/lib`. Salen uno a uno, cada uno con su prueba de cabecera contra el GAS (llave y
    firma). *Verificación:* las pruebas de envío existentes, la de cada esquema contra el GAS real (por `doPost`, como
    `mad-zonas.test.js`) y, al publicar, un envío real de cada hoja tocada. *Hecha:* el motor sólo llama.
@@ -135,5 +143,6 @@ Cada una: qué, por qué, cómo se verifica y cuándo está hecha. Ninguna cambi
 ## 7. Decisiones abiertas 🙋
 
 1. `index (8)`: generado (A) o a mano (B) — §4. Es la que más cambia el coste de todo lo demás.
-2. Cuándo se aborda la deuda: la lista de trabajo la tiene «al final».
+2. Cuándo se aborda la deuda: la lista de trabajo la tiene «al final». Mientras tanto el motor sigue creciendo (~6 800 líneas
+   del 29-10 al 21-12), y cada ficha nueva que entra en él suma a la tajada que algún día habrá que sacar.
 3. El orden: la 1 primero (la mejor relación entre trabajo quitado y riesgo); la 6, cuando convenga un respiro.
