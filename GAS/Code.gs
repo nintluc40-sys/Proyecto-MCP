@@ -22,11 +22,12 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "2fcb0862c21c";
+const GAS_VERSION = "75609da79508";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
-// Va en ?p=ver junto al sello: es lo que un cliente tiene que saber ANTES de enviar. Un GAS que
-// no nombra una capacidad no la tiene.
+// Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
+// sello (2026-12-21). La consultan quien abre ?p=ver y el utillaje de diagnóstico, para saber qué hojas
+// conoce el GAS desplegado. Un GAS que no nombra una capacidad no la tiene.
 //  · "matriz-cuaterna" (2026-09-16): la MATRIZ se llavea por (Trovan · Piscina · Código genético ·
 //    Lote), así que el mismo chip admite varios individuos. Sustituye a "matriz-reciclaje", que
 //    nombraba la regla anterior: un chip = una hembra viva, y sólo se reutilizaba el de una muerta.
