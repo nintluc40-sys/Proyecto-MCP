@@ -219,7 +219,7 @@ volver a abrir esto, esto es lo que ya se midió:
     con la temperatura y el oxígeno por hora de UN día —«Día», por defecto el de la foto, con ◀ ▶— o del período
     entero —«Período»: el mapa de calor y las líneas por día—; y debajo, desde el 2026-10-27, **🌡️ Zonas de desove y
     reservorios**, lo de la hoja «Maduración Zonas» como su grilla de captura: «Día», una fila por zona y tanque con
-    sus 12 tomas de temperatura y sus 4 de O₂, cada una del color de su estado con los umbrales de la SALA —también en
+    sus 12 tomas de temperatura y sus 12 de O₂ (4 hasta el 2026-12-21), cada una del color de su estado con los umbrales de la SALA —también en
     los reservorios—; «Período», por zona y tanque, los días con lectura, la mínima–media–máxima y cuántas tomas
     quedaron fuera; los filtros del tablero no le aplican; `operativo.zonas.js`, y en «Últimos registros» la hoja es
     diaria como la de la Sala),
@@ -622,6 +622,13 @@ cerrarlo), la grilla lo **avisa**: lo que se teclee lo corrige; para una ronda n
 allí sigue (el GAS no vacía celdas) para borrarla a mano.
 En **🏠 Salas**, la columna `RAS` dice **en qué porcentaje** usa el RAS esa sala (`No`, `10%` …
 `100%`); lo que falta hasta el 100 es agua de playa y no se anota.
+*(2026-12-21.)* En **🏠 Salas** el **oxígeno se toma cada 2 horas**, como la temperatura (02:00 … 00:00), en
+las salas y en las zonas de desove y reservorios. En las hojas `Maduración Sala` y `Maduración Zonas`, las
+cuatro columnas de antes (`Oxígeno 06:00`, `12:00`, `18:00`, `00:00`) **no se movieron**: las ocho nuevas van al
+final (Sala, 54 columnas; Zonas, 27), porque las llaves son por posición. Por eso el GAS subió
+`LIMITS.mad.maxCols` a 60. En pantalla y en el PDF van en el orden de la hora; el tablero las lee por su
+nombre, y en el detalle de una sala, «Período» dibuja el **mínimo, el promedio y el máximo** de cada día. Las
+zonas suman **Reservorio 3** (bajo el 2) y **Torre** (bajo RAS), por área y sin tanque, como los reservorios.
 
 **🍤 Alimentación** es la única ficha que no registra lo ocurrido sino lo que hay que dar: por
 sala se define una agenda de tomas (hora · alimento · % de biomasa) y la ración sale de

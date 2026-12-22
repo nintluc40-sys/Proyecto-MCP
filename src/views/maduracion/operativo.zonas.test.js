@@ -20,12 +20,12 @@ describe('el catálogo', () => {
     const src = readFileSync(join(process.cwd(), 'public/registros/engine.js'), 'utf8');
     const bloque = src.match(/const MAD_ZONAS = \[([\s\S]*?)\];/)[1];
     const deEngine = [...bloque.matchAll(/zona:\s*"([^"]+)",\s*tanques:\s*(\d+)/g)].map((m) => ({ zona: m[1], tanques: +m[2] }));
-    expect(deEngine).toHaveLength(8);
+    expect(deEngine).toHaveLength(10);   // + Reservorio 3 y Torre (21-12)
     expect(ZONAS).toEqual(deEngine);
   });
-  it('las horas de las tomas son las de la sala: 12 de temperatura (2:00 … 0:00) y 4 de O₂', () => {
+  it('las horas de las tomas son las de la sala: 12 de temperatura (2:00 … 0:00) y 12 de O₂ (cada 2 h desde el 21-12)', () => {
     expect(HORAS_TEMP).toEqual(['2:00', '4:00', '6:00', '8:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '0:00']);
-    expect(HORAS_OX).toEqual(['06:00', '12:00', '18:00', '00:00']);
+    expect(HORAS_OX).toEqual(['02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '00:00']);
   });
 });
 
@@ -55,11 +55,11 @@ describe('las lecturas de UN día', () => {
     expect(t3.temp[0]).toBe(bajoT);
     expect(t3.estTemp[0]).toBe('bajo');
     expect(t3.estTemp.slice(1)).toEqual(Array(11).fill(''));
-    expect(t3.ox[3]).toBe(bajoO);
-    expect(t3.estOx).toEqual(['', '', '', 'bajo']);
+    expect(t3.ox[11]).toBe(bajoO);
+    expect(t3.estOx).toEqual([...Array(11).fill(''), 'bajo']);
     expect(d.find((z) => z.zona === MAS && z.tanque === 1)).toMatchObject({ temp: [...Array(11).fill(null), okT] });
     expect(d.find((z) => z.zona === E1).estTemp[2]).toBe('alto');
-    expect(d.find((z) => z.zona === R1)).toMatchObject({ tanque: '', estTemp: ['ok', ...Array(11).fill('')], estOx: ['ok', '', '', ''] });
+    expect(d.find((z) => z.zona === R1)).toMatchObject({ tanque: '', estTemp: ['ok', ...Array(11).fill('')], estOx: ['', '', 'ok', ...Array(9).fill('')] });
   });
 
   it('una (zona, tanque) repetida el mismo día: cada toma, la ÚLTIMA que la trae (un vacío no borra)', () => {

@@ -19,7 +19,7 @@ import {
   kpiVivos, kpiLotes, kpiSalas, kpiOcupacion, kpiMortalidad, kpiReproduccion,
   mapaDePlanta, MODOS_MAPA, ESTADO_VACIO, ESTADO_SIN, alertas, TIPOS_AVISO, ultimosRegistros, ETIQUETA_HOJA, ESPERA_DIAS,
   AVISO_CUARENTENA_DIAS, cuarentenasDeLotes, curvaDeCuarentena, primerIngresoDeLotes, conIngresoDelLote,
-  lecturasDelUltimoRegistro, evaluarLecturas, tarjetasDeSalas, detalleDeSala, ambienteDelDia,
+  lecturasDelUltimoRegistro, evaluarLecturas, tarjetasDeSalas, detalleDeSala, ambienteDelDia, minPromMax,
   indiceDeFiltro, cicloDelLote, etiquetasDeFiltro, DIMENSIONES_FILTRO, kpiBiomasa,
 } from './operativo.tablero.js';
 import { modeloOperativo, serieDiaria, diasDeTanque, SALAS_VISIBLES } from './operativo.data.js';
@@ -737,11 +737,21 @@ describe('Maduración · tablero · el detalle de una sala', () => {
 
   it('oxígeno: una serie por hora de lectura, en orden de fechas, con huecos; y su umbral', () => {
     expect(d.oxigeno.fechas[0]).toBe('2026-09-13');
-    expect(d.oxigeno.series.map((s) => s.hora)).toEqual(['06:00', '12:00', '18:00', '00:00']);
-    expect(d.oxigeno.series[0].valores).toEqual([null, null, null, null, null, 3.9, null]);
-    expect(d.oxigeno.series[2].valores).toEqual([null, null, null, null, null, null, 4.5]);
+    expect(d.oxigeno.series.map((s) => s.hora)).toEqual(['02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '00:00']);
+    expect(d.oxigeno.series[2].valores).toEqual([null, null, null, null, null, 3.9, null]);
+    expect(d.oxigeno.series[8].valores).toEqual([null, null, null, null, null, null, 4.5]);
     expect(d.oxigeno.umbral).toMatchObject({ min: 4, max: null });
     expect(d.oxigeno.lecturas).toBe(3);
+  });
+
+  it('🆕 21-12 · el de varios días: el mínimo, el promedio y el máximo de cada día (con el O₂ cada 2 h, 12 líneas no se leerían)', () => {
+    const vacio = [null, null, null, null, null];
+    expect(d.oxigeno.minimo).toEqual([...vacio, 3.9, 4.5]);     // el 18: 06:00 = 3,9 y 12:00 = 4
+    expect(d.oxigeno.promedio).toEqual([...vacio, 3.95, 4.5]);
+    expect(d.oxigeno.maximo).toEqual([...vacio, 4, 4.5]);
+    // fuera de orden: el mínimo no es la primera lectura ni el máximo la última
+    expect(minPromMax([null, 5.2, 3.1, 4.6, null])).toEqual({ min: 3.1, prom: 4.3, max: 5.2 });
+    expect(minPromMax([null, null])).toEqual({ min: null, prom: null, max: null });
   });
 
   it('los tanques: cargas del Saldo, últimos pesos hasta la foto y las observaciones del último parte', () => {

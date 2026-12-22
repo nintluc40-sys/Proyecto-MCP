@@ -1043,6 +1043,10 @@ export function detalleDeSala(M, sala, periodo, F, partes) {
   });
   const asc = dias.slice().reverse();
   const series = RESUMEN_OXIGENOS.map((c) => ({ columna: c, hora: horaDe(c), valores: asc.map((f) => valorDelDia(f, c)) }));
+  /* 2026-12-21 (usuario: «Mínimo, promedio y máximo») · con el O₂ cada 2 h, una línea por hora serían doce: el gráfico de varios
+     días dibuja el mínimo, el promedio y el máximo de cada día (null el día sin lecturas). `series` sigue: la usa el de UN día. */
+  const delDia = asc.map((_, i) => minPromMax(series.map((s) => s.valores[i])));
+  const resumenDia = { minimo: delDia.map((x) => x.min), promedio: delDia.map((x) => x.prom), maximo: delDia.map((x) => x.max) };
   const contar = (listas) => listas.reduce((a, l) => a + l.filter((v) => v !== null).length, 0);
 
   const cargas = new Map();
@@ -1072,7 +1076,7 @@ export function detalleDeSala(M, sala, periodo, F, partes) {
     sala,
     calor: { horas: RESUMEN_TEMPS.map(horaDe), filas: filasCalor, umbral: umbralVigente('temperatura'), lecturas: contar(filasCalor.map((x) => x.valores)),
       diasConLectura: conLectura(RESUMEN_TEMPS) },
-    oxigeno: { fechas: asc, series, umbral: umbralVigente('oxigeno'), lecturas: contar(series.map((x) => x.valores)),
+    oxigeno: { fechas: asc, series, ...resumenDia, umbral: umbralVigente('oxigeno'), lecturas: contar(series.map((x) => x.valores)),
       diasConLectura: conLectura(RESUMEN_OXIGENOS) },
     densidad: umbralVigente('densidad'),
     tanques: mapa.tanques.map((c) => {
@@ -1105,6 +1109,13 @@ const minutosDe = (h) => { const [a, b] = String(h).split(':').map(Number); retu
  * @param {object} d      lo de `detalleDeSala`
  * @param {string} fecha  AAAA-MM-DD
  */
+/** El mínimo, el promedio (a 2 decimales) y el máximo de las lecturas de un día; null sin ninguna (los null no cuentan). */
+export function minPromMax(valores) {
+  const v = (valores || []).filter((x) => x !== null && x !== undefined && Number.isFinite(x));
+  if (!v.length) return { min: null, prom: null, max: null };
+  return { min: Math.min(...v), prom: Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100, max: Math.max(...v) };
+}
+
 export function ambienteDelDia(d, fecha) {
   const horas = d.calor.horas;
   const fila = d.calor.filas.find((f) => f.fecha === fecha);

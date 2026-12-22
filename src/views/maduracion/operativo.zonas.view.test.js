@@ -68,8 +68,8 @@ describe('🏠 Salas → 🌡️ Zonas de desove y reservorios', () => {
     const f = filasDia();
     expect(f.map((tr) => [tr.querySelector('th').textContent, tr.querySelector('.mop-zonas-tq').textContent]))
       .toEqual([[MAS, '1'], ['', '2'], [R1, '—']]);
-    // 12 tomas de temperatura + 4 de O₂
-    expect(f[0].querySelectorAll('td')).toHaveLength(1 + 12 + 4);
+    // 12 tomas de temperatura + 12 de O₂ (cada 2 h desde el 21-12)
+    expect(f[0].querySelectorAll('td')).toHaveLength(1 + 12 + 12);
   });
 
   it('cada toma con el color de su estado frente al umbral de la SALA (también en los reservorios), y su ayuda', async () => {
@@ -78,8 +78,9 @@ describe('🏠 Salas → 🌡️ Zonas de desove y reservorios', () => {
     const celdas = [...t1.querySelectorAll('td')].slice(1);   // fuera la del tanque
     expect(celdas.slice(0, 3).map((c) => [c.textContent, c.className])).toEqual([['27,5', 'is-bajo'], ['28,4', 'is-ok'], ['30', 'is-alto']]);
     expect(celdas[3].className).toBe('');                       // sin lectura
-    expect([celdas[12].textContent, celdas[12].className]).toEqual(['3,8', 'mop-zonas-ox is-bajo']);
-    expect([celdas[13].textContent, celdas[13].className]).toEqual(['5,2', 'is-ok']);
+    expect([celdas[12].textContent, celdas[12].className]).toEqual(['', 'mop-zonas-ox']);   // 02:00, sin lectura: abre el O₂
+    expect([celdas[14].textContent, celdas[14].className]).toEqual(['3,8', 'is-bajo']);     // 06:00
+    expect([celdas[17].textContent, celdas[17].className]).toEqual(['5,2', 'is-ok']);       // 12:00
     expect(celdas[0].getAttribute('title')).toBe(`${MAS} · Tanque 1 · 2:00 · 27,5 °C`);
     expect(r1.querySelectorAll('td')[1].className).toBe('is-bajo');
     expect(r1.querySelectorAll('td')[1].getAttribute('title')).toBe(`${R1} · toda el área · 2:00 · 26,9 °C`);

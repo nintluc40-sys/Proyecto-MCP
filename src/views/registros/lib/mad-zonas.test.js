@@ -8,7 +8,7 @@
    «Maduración Zonas», con llave (Fecha, Zona, Tanque), y en el mismo PDF de Salas.
 
    Qué se exige:
-   1 · La grilla pinta las 21 filas (18 + Ambiente, RAS y Agua de playa, 26-11) y sólo se guardan y envían las que llevan alguna lectura.
+   1 · La grilla pinta las 23 filas (18 + Ambiente, RAS y Agua de playa, 26-11; + Reservorio 3 y Torre, 21-12) y sólo se guardan y envían las que llevan alguna lectura.
    2 · Las mismas reglas que Salas: fuera de rango no se guarda (bloquea a mano, avisa en silencio) y una
        lectura borrada se guarda borrada. Cada (fecha, zona, tanque) es UN registro: guardar otra vez
        actualiza, y el T1 de una zona no es el de otra.
@@ -106,22 +106,26 @@ const celS = (si, k) => document.querySelector('#fp-salas [name="sg_' + si + '_'
 const zonas = () => H.loadMad('zonas').map((r) => r.data);
 
 describe('Maduración · Zonas · la grilla', () => {
-  it('pinta las 21 filas en su orden: 6 + 5 + 5 tanques, los dos reservorios y Ambiente, RAS y Agua de playa, sin tanque', () => {
+  it('pinta las 23 filas en su orden: 6 + 5 + 5 tanques, los tres reservorios y Ambiente, RAS, Torre y Agua de playa, sin tanque', () => {
     expect(H.MAD_ZONAS_FILAS.map((f) => f.zona + '|' + f.tanque)).toEqual([
       ...[1, 2, 3, 4, 5, 6].map((t) => 'Sala desove (masivos)|' + t),
       ...[1, 2, 3, 4, 5].map((t) => 'Sala desove/eclosión 1|' + t),
       ...[1, 2, 3, 4, 5].map((t) => 'Sala desove/eclosión 2|' + t),
-      'Reservorio 1|', 'Reservorio 2|', 'Ambiente|', 'RAS|', 'Agua de playa|',
+      'Reservorio 1|', 'Reservorio 2|', 'Reservorio 3|', 'Ambiente|', 'RAS|', 'Torre|', 'Agua de playa|',   // 21-12: Res. 3 y Torre
     ]);
     const filas = document.querySelectorAll('#fp-zonas tbody tr');
-    expect(filas).toHaveLength(21);
-    // Las doce temperaturas y los cuatro O₂, en cada fila, con el rango de las salas.
-    for (let zi = 0; zi < 21; zi++) {
+    expect(filas).toHaveLength(23);
+    // Las doce temperaturas y los doce O₂ (cada 2 h desde el 21-12), en cada fila, con el rango de las salas.
+    for (let zi = 0; zi < 23; zi++) {
       expect(celZ(zi, 'temp_02').max).toBe('40');
       expect(celZ(zi, 'temp_00')).not.toBeNull();
       expect(celZ(zi, 'ox_06').max).toBe('20');
       expect(celZ(zi, 'ox_00')).not.toBeNull();
+      expect(celZ(zi, 'ox_02').max).toBe('20');
+      expect(celZ(zi, 'ox_22')).not.toBeNull();
     }
+    expect(filas[18].textContent).toContain('Reservorio 3');
+    expect(filas[21].textContent).toContain('Torre');
     expect(filas[16].textContent).toContain('Reservorio 1');
     expect(filas[16].textContent).toContain('—');
     expect(filas[0].textContent).toContain('T1');
@@ -176,11 +180,18 @@ describe('Maduración · Zonas · guardar', () => {
   });
 
   it('🆕 26-11 · las tres áreas nuevas (Ambiente, RAS, Agua de playa) se guardan como un reservorio: sin tanque', () => {
-    ponerZ(18, 'temp_02', 27.5);      // Ambiente
-    ponerZ(19, 'ox_06', 6.1);         // RAS
-    ponerZ(20, 'temp_10', 28.4);      // Agua de playa
+    ponerZ(19, 'temp_02', 27.5);      // Ambiente
+    ponerZ(20, 'ox_06', 6.1);         // RAS
+    ponerZ(22, 'temp_10', 28.4);      // Agua de playa
     expect(H.saveMadSalasGrid()).toBe(3);
     expect(zonas().map((x) => x.zona + '|' + x.tanque).sort()).toEqual(['Agua de playa|', 'Ambiente|', 'RAS|']);
+  });
+
+  it('🆕 21-12 · Reservorio 3 y Torre, también como un reservorio; con su O₂ de las horas nuevas', () => {
+    ponerZ(18, 'ox_04', 5.9);         // Reservorio 3
+    ponerZ(21, 'ox_22', 6.3);         // Torre
+    expect(H.saveMadSalasGrid()).toBe(2);
+    expect(zonas().map((x) => [x.zona, x.tanque, x.ox_04, x.ox_22]).sort()).toEqual([['Reservorio 3', '', 5.9, ''], ['Torre', '', '', 6.3]]);
   });
 
   it('cada (fecha, zona, tanque) es UN registro: guardar otra vez actualiza, y el T1 de otra zona es otro', () => {
@@ -212,7 +223,9 @@ describe('Maduración · Zonas · el envío', () => {
   const CAB = ['Fecha', 'Zona', 'Tanque',
     'Temperatura 2:00', 'Temperatura 4:00', 'Temperatura 6:00', 'Temperatura 8:00', 'Temperatura 10:00', 'Temperatura 12:00',
     'Temperatura 14:00', 'Temperatura 16:00', 'Temperatura 18:00', 'Temperatura 20:00', 'Temperatura 22:00', 'Temperatura 0:00',
-    'Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00'];
+    'Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00',
+    // 2026-12-21 · las 8 de O₂ nuevas, AL FINAL: lo de antes no se mueve
+    'Oxígeno 02:00', 'Oxígeno 04:00', 'Oxígeno 08:00', 'Oxígeno 10:00', 'Oxígeno 14:00', 'Oxígeno 16:00', 'Oxígeno 20:00', 'Oxígeno 22:00'];
 
   it('va a «Maduración Zonas» con su cabecera; el tanque como número y el reservorio sin él', async () => {
     ponerZ(1, 'temp_02', 28.1);       // masivos · T2
@@ -224,6 +237,7 @@ describe('Maduración · Zonas · el envío', () => {
     expect(p.headers).toEqual(CAB);
     const filas = p.rows.map((f) => [f[1], f[2], f[3], f[17]]).sort((a, b) => a[0].localeCompare(b[0]));
     expect(filas).toEqual([['Reservorio 2', '', '', 6.2], ['Sala desove (masivos)', 2, 28.1, '']]);
+    expect(p.rows.every((f) => f.length === CAB.length)).toBe(true);
     expect(H.loadMad('zonas').every((r) => r.synced)).toBe(true);
   });
 
@@ -357,10 +371,10 @@ describe('Maduración · Zonas · el GAS (Code.gs)', () => {
     expect((hojas['Maduración Zonas'] || { filas: [] }).filas).toEqual([]);
   });
 
-  it('la firma de Code.gs casa con la cabecera del cliente (3 «Tanque», 19 «Oxígeno 00:00»)', () => {
+  it('la firma de Code.gs casa con la cabecera del cliente (3 «Tanque», 19 «Oxígeno 00:00»; las 8 de O₂ nuevas, detrás)', () => {
     const cab = payloadDe([]).headers;
     expect(CODE_GS).toMatch(/"Maduración Zonas":\s*\[\[3, "Tanque"\], \[19, "Oxígeno 00:00"\]\]/);
-    expect([cab[2], cab[18], cab.length]).toEqual(['Tanque', 'Oxígeno 00:00', 19]);
+    expect([cab[2], cab[18], cab.length]).toEqual(['Tanque', 'Oxígeno 00:00', 27]);
   });
 });
 

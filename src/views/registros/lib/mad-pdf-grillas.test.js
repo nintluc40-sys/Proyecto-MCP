@@ -61,7 +61,7 @@ beforeEach(() => {
   escrito = null;
   abiertas = 0;
   window.open = () => { abiertas++; return { document: { write: (h) => { escrito = h; }, close() {}, title: '' } }; };
-  for (const f of ['salas', 'tanques', 'lotes']) localStorage.removeItem(H.madKey(f));
+  for (const f of ['salas', 'tanques', 'lotes', 'zonas']) localStorage.removeItem(H.madKey(f));
 });
 
 const sembrar = (ficha, registros) => localStorage.setItem(H.madKey(ficha), JSON.stringify(registros));
@@ -104,6 +104,29 @@ describe('Maduración · PDF de Salas', () => {
     const fila = Array.from(doc.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent.trim());
     expect(fila).toHaveLength(cab.length);
     expect([fila[cab.indexOf('Ent 08:00')], fila[cab.indexOf('Ent 00:00')], fila[cab.indexOf('Amb 08:00')]]).toEqual(['29.4', '27', '31.5']);
+  });
+  it('🔴 21-12 · el O₂ cada 2 h: 12 columnas, las 4 de antes en su sitio y las 8 nuevas detrás; cada valor bajo su cabecera', () => {
+    sembrar('salas', [{ id: 'a', ts: 2000, synced: true, data: { fecha: '2026-09-10', sala: 'Sala 4', ox_02: 5.1, ox_06: 5.6, ox_10: 6.2, ox_22: 4.8, ox_00: 4.9 } }]);
+    H.downloadMadPDF('salas');
+    const doc = pdf();
+    const cab = Array.from(doc.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+    expect(cab.filter((t) => /^O₂ /.test(t))).toHaveLength(12);
+    expect(cab.indexOf('O₂ 06:00')).toBe(cab.indexOf('T 00:00') + 1);
+    const fila = Array.from(doc.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent.trim());
+    expect(fila).toHaveLength(cab.length);
+    expect(['O₂ 02:00', 'O₂ 06:00', 'O₂ 10:00', 'O₂ 22:00', 'O₂ 00:00'].map((h) => fila[cab.indexOf(h)])).toEqual(['5.1', '5.6', '6.2', '4.8', '4.9']);
+  });
+  it('🔴 21-12 · y las zonas, debajo, con sus 12 O₂ en el orden de la hora', () => {
+    sembrar('salas', [{ id: 'a', ts: 2000, synced: true, data: { fecha: '2026-09-10', sala: 'Sala 4', temp_02: 28 } }]);
+    sembrar('zonas', [{ id: 'z', ts: 2000, synced: true, data: { fecha: '2026-09-10', zona: 'Torre', tanque: '', ox_04: 6.4, ox_18: 5.5 } }]);
+    H.downloadMadPDF('salas');
+    const tablas = pdf().querySelectorAll('table');
+    const z = tablas[tablas.length - 1];
+    const cab = Array.from(z.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+    expect(cab.filter((t) => /^O₂ /.test(t))).toEqual(['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '00'].map((h) => 'O₂ ' + h + ':00'));
+    const fila = Array.from(z.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent.trim());
+    expect(fila).toHaveLength(cab.length);
+    expect([fila[cab.indexOf('Zona')], fila[cab.indexOf('O₂ 04:00')], fila[cab.indexOf('O₂ 18:00')]]).toEqual(['Torre', '6.4', '5.5']);
   });
 });
 

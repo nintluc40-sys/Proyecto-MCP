@@ -157,7 +157,7 @@ const MAD_SHEET     = {
   zonas:   "Maduración Zonas"
 };
 /* ZONAS DE DESOVE Y RESERVORIOS (2026-10-27, usuario) · temperatura y O₂ con el horario de las salas (temperatura cada 2 h,
-   O₂ cada 6 h), por TANQUE en las salas de desove y por ÁREA en los reservorios. Cada (zona, tanque) es una fila de la
+   O₂ cada 2 h desde el 2026-12-21; antes cada 6 h), por TANQUE en las salas de desove y por ÁREA en los reservorios. Cada (zona, tanque) es una fila de la
    grilla, y sólo se guardan y envían las que llevan alguna lectura: se llenan seguidos los tanques que estén en uso.
    🔑 HOJA PROPIA, «Maduración Zonas», con llave (Fecha, Zona, Tanque): en «Maduración Sala» se mezclarían con las salas en
    el tablero, el Saldo, Visitante y Planta, y su llave (Fecha, Sala) no distingue tanques. Un reservorio va sin tanque. */
@@ -167,9 +167,11 @@ const MAD_ZONAS = [
   { zona: "Sala desove/eclosión 2", tanques: 5 },
   { zona: "Reservorio 1",           tanques: 0 },
   { zona: "Reservorio 2",           tanques: 0 },
+  { zona: "Reservorio 3",           tanques: 0 },   // 2026-12-21 (usuario): «debajo de Reservorio 2»
   // 2026-11-26 (usuario) · tres áreas más, como los reservorios: una fila cada una, sin tanque.
   { zona: "Ambiente",               tanques: 0 },   // 2026-11-27 (usuario): antes «Colector»
   { zona: "RAS",                    tanques: 0 },
+  { zona: "Torre",                  tanques: 0 },   // 2026-12-21 (usuario): «debajo de la fila de RAS»
   { zona: "Agua de playa",          tanques: 0 }
 ];
 /** Las filas de la grilla de zonas, en su orden: { zona, tanque } (tanque "" en un reservorio). */
@@ -10450,7 +10452,8 @@ async function madTqCopiarWsp(){
 // día; Nauplios/Hembra = N5 ÷ desoves y Fertilidad = N2 ÷ huevos, sobre los desoves que ya tienen N5 / N2.
 const MAD_RES_TEMPS = ["Temperatura 2:00","Temperatura 4:00","Temperatura 6:00","Temperatura 8:00","Temperatura 10:00","Temperatura 12:00",
   "Temperatura 14:00","Temperatura 16:00","Temperatura 18:00","Temperatura 20:00","Temperatura 22:00","Temperatura 0:00"];
-const MAD_RES_OXIGENOS = ["Oxígeno 06:00","Oxígeno 12:00","Oxígeno 18:00","Oxígeno 00:00"];
+const MAD_RES_OXIGENOS = ["Oxígeno 02:00","Oxígeno 04:00","Oxígeno 06:00","Oxígeno 08:00","Oxígeno 10:00","Oxígeno 12:00",
+  "Oxígeno 14:00","Oxígeno 16:00","Oxígeno 18:00","Oxígeno 20:00","Oxígeno 22:00","Oxígeno 00:00"];   // cada 2 h desde el 2026-12-21
 const MAD_RES_MAX_TRAT = 5;
 function _madResNum(v){ const t=madLibroTxt(v); if(t==="") return null; const n=Number(t); return isFinite(n) ? n : null; }
 function _madResR2(n){ return Math.round(n*100)/100; }
@@ -21280,10 +21283,17 @@ async function _madReproRegistrarElegidas(seq){
 
 // ── Render Salas — GRILLA tipo Parámetros ─────────────
 // Las 7 salas son filas fijas. Columnas: Estado, RAS, 12 Temperaturas
-// (cada 2h), 4 Oxígenos (cada 6h). Un indicador ⏳/✅ por sala.
+// (cada 2h), 12 Oxígenos (cada 2h desde el 2026-12-21; antes 4, cada 6h). Un indicador ⏳/✅ por sala.
 // Sin historial visual — la grilla ES la vista del día.
 const _SALA_TEMP_KEYS = ["temp_02","temp_04","temp_06","temp_08","temp_10","temp_12","temp_14","temp_16","temp_18","temp_20","temp_22","temp_00"];
-const _SALA_OX_KEYS   = ["ox_06","ox_12","ox_18","ox_00"];
+/* 2026-12-21 (usuario: «que el registro de oxígeno sea como el de temperatura … cada dos horas») · el O₂, 12 lecturas, a las
+   horas de la temperatura y en su orden (02:00 … 00:00), en las salas y en las zonas de desove y reservorios. En la HOJA, las
+   cuatro de antes (_SALA_OX_ANTES: 06, 12, 18 y 00) se quedan en su columna y las ocho nuevas (_SALA_OX_NUEVAS) van AL FINAL
+   (usuario: «Nuevas al final»): las llaves son posicionales y así las filas que ya existen no se tocan (ver buildMadPayload).
+   La columna de cada una: «Oxígeno HH:00», como las de antes (en buildMadPayload van escritas, como todas sus cabeceras). */
+const _SALA_OX_KEYS   = ["ox_02","ox_04","ox_06","ox_08","ox_10","ox_12","ox_14","ox_16","ox_18","ox_20","ox_22","ox_00"];
+const _SALA_OX_ANTES  = ["ox_06","ox_12","ox_18","ox_00"];
+const _SALA_OX_NUEVAS = _SALA_OX_KEYS.filter(function(k){ return _SALA_OX_ANTES.indexOf(k) === -1; });
 /* 2026-12-10 (usuario) · LA TEMPERATURA AMBIENTE, cada 2 horas: «a lado de cada hora … otra columna denominada: Amb.», la de la
    sala y a su lado la del ambiente. Una por cada hora de temperatura, en el MISMO orden; mismo rango (0–40 °C) y misma regla:
    fuera de rango se marca y no se guarda. En la hoja van AL FINAL (ver buildMadPayload): la llave es posicional [0,1]. */
@@ -21397,7 +21407,7 @@ function renderMadSalas(){
             <th>RAS</th>
             <th>Toneladas<br><span style="font-weight:400;font-size:9px">por tanque</span></th>
             <th colspan="${3*_SALA_TEMP_KEYS.length}" class="thg">Temperatura (°C) · cada 2 horas · sala, Ent. (entrada del agua) y Amb. (ambiente)</th>
-            <th colspan="4" class="thg2">O₂ (mg/L) · cada 6 horas</th>
+            <th colspan="${_SALA_OX_KEYS.length}" class="thg2">O₂ (mg/L) · cada 2 horas</th>
           </tr>
           <tr>
             <!-- ⚠ un <th> vacío por CADA columna anterior a las temperaturas (Sala · St ·
@@ -21820,7 +21830,7 @@ function clearMadSalasGrid(){
 
 /* ══════════════════════════════════════════
    MADURACIÓN · ZONAS DE DESOVE Y RESERVORIOS (2026-10-27, usuario)
-   Temperatura (cada 2 h) y O₂ (cada 6 h) por (zona, tanque), en una tabla DENTRO de 🏠 Salas: misma fecha, mismos
+   Temperatura (cada 2 h) y O₂ (cada 2 h desde el 2026-12-21; antes cada 6 h) por (zona, tanque), en una tabla DENTRO de 🏠 Salas: misma fecha, mismos
    botones y mismas reglas que las salas (fuera de rango no se guarda; una lectura borrada se guarda borrada). Va a su
    hoja, «Maduración Zonas» (MAD_SHEET.zonas), por la puerta del sello: es hoja NUEVA y un GAS anterior la rechazaría.
    La tabla vive en #fp-zonas, dentro de #fp-salas: el pegado (madGridPaste) la trata como grilla propia, con sus
@@ -21874,7 +21884,7 @@ function _madZonasTablaHTML(fecha){
             <th style="min-width:34px">Tanque</th>
             <th style="min-width:28px">St</th>
             <th colspan="12" class="thg">Temperatura (°C) · cada 2 horas</th>
-            <th colspan="4" class="thg2">O₂ (mg/L) · cada 6 horas</th>
+            <th colspan="${_SALA_OX_KEYS.length}" class="thg2">O₂ (mg/L) · cada 2 horas</th>
           </tr>
           <tr>
             <!-- ⚠ un <th> vacío por CADA columna anterior a las temperaturas (Zona · Tanque · St). -->
@@ -21988,7 +21998,7 @@ function _madZonasPdfHTML(zList){
   if(!zList || !zList.length) return "";
   const headers = ['#','Fecha','Zona','Tanque',
     'T 02:00','T 04:00','T 06:00','T 08:00','T 10:00','T 12:00','T 14:00','T 16:00','T 18:00','T 20:00','T 22:00','T 00:00',
-    'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00','Estado sync'];
+    ].concat(_SALA_OX_KEYS.map(function(k){ return 'O₂ ' + k.slice(3) + ':00'; }), ['Estado sync']);
   const filas = zList.map(function(r, idx){
     const d = r.data || {};
     const st = r.synced ? '<b style="color:#166534">✔ Sinc.</b>' : '<b style="color:#92400e">⏳ Pend.</b>';
@@ -23485,7 +23495,7 @@ function downloadMadPDF(ficha){
        función y el PDF salió con las columnas corridas. Si tocas esta lista, baja a rowsHtml. */
     headers = ['#','Fecha','Sala','Estado','Estado por lote','RAS','Ton',
       'T 02:00','T 04:00','T 06:00','T 08:00','T 10:00','T 12:00','T 14:00','T 16:00','T 18:00','T 20:00','T 22:00','T 00:00',
-      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00'].concat(_SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), _SALA_ENT_KEYS.map(function(k){ return 'Ent ' + k.replace("ent_","") + ':00'; }), ['Estado sync']);
+      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00'].concat(_SALA_OX_NUEVAS.map(function(k){ return 'O₂ ' + k.slice(3) + ':00'; }), _SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), _SALA_ENT_KEYS.map(function(k){ return 'Ent ' + k.replace("ent_","") + ':00'; }), ['Estado sync']);
     rowsHtml = list.map((r, idx) => {
       const d = r.data || {};
       const st = r.synced ? '<b style="color:#166534">✔ Sinc.</b>' : '<b style="color:#92400e">⏳ Pend.</b>';
@@ -23513,7 +23523,7 @@ function downloadMadPDF(ficha){
         <td>${pdfVal(d.ox_12)}</td>
         <td>${pdfVal(d.ox_18)}</td>
         <td>${pdfVal(d.ox_00)}</td>
-        ${_SALA_AMB_KEYS.concat(_SALA_ENT_KEYS).map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
+        ${_SALA_OX_NUEVAS.concat(_SALA_AMB_KEYS, _SALA_ENT_KEYS).map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
         <td>${st}</td>
       </tr>`;
     }).join('');
@@ -23667,14 +23677,17 @@ function buildMadPayload(ficha, records){
         "Temperatura ambiente 2:00","Temperatura ambiente 4:00","Temperatura ambiente 6:00","Temperatura ambiente 8:00","Temperatura ambiente 10:00","Temperatura ambiente 12:00","Temperatura ambiente 14:00","Temperatura ambiente 16:00","Temperatura ambiente 18:00","Temperatura ambiente 20:00","Temperatura ambiente 22:00","Temperatura ambiente 0:00",
         /* 2026-12-10 noche · la temperatura de ENTRADA del agua (12), detrás de las de ambiente por lo mismo. La hoja pasa de 34
            a 46 columnas: LIMITS.mad.maxCols sube a 52 en el GAS. */
-        "Temperatura entrada 2:00","Temperatura entrada 4:00","Temperatura entrada 6:00","Temperatura entrada 8:00","Temperatura entrada 10:00","Temperatura entrada 12:00","Temperatura entrada 14:00","Temperatura entrada 16:00","Temperatura entrada 18:00","Temperatura entrada 20:00","Temperatura entrada 22:00","Temperatura entrada 0:00"],
+        "Temperatura entrada 2:00","Temperatura entrada 4:00","Temperatura entrada 6:00","Temperatura entrada 8:00","Temperatura entrada 10:00","Temperatura entrada 12:00","Temperatura entrada 14:00","Temperatura entrada 16:00","Temperatura entrada 18:00","Temperatura entrada 20:00","Temperatura entrada 22:00","Temperatura entrada 0:00"]
+        /* 2026-12-21 · el O₂ cada 2 h: las 8 lecturas nuevas (_SALA_OX_NUEVAS), detrás de las de entrada por lo mismo que ellas.
+           La hoja pasa de 46 a 54 columnas: LIMITS.mad.maxCols sube a 60 en el GAS. */
+        .concat(["Oxígeno 02:00","Oxígeno 04:00","Oxígeno 08:00","Oxígeno 10:00","Oxígeno 14:00","Oxígeno 16:00","Oxígeno 20:00","Oxígeno 22:00"]),   // las de _SALA_OX_NUEVAS, en su orden
       rows: records.map(r => {
         const d = r.data || {};
         return [d.fecha, d.sala, d.estado,
           num(d.temp_02), num(d.temp_04), num(d.temp_06), num(d.temp_08), num(d.temp_10), num(d.temp_12),
           num(d.temp_14), num(d.temp_16), num(d.temp_18), num(d.temp_20), num(d.temp_22), num(d.temp_00),
           num(d.ox_06), num(d.ox_12), num(d.ox_18), num(d.ox_00), d.ras,
-          d.estado_lote || "", num(d.toneladas)].concat(_SALA_AMB_KEYS.concat(_SALA_ENT_KEYS).map(function(k){ return num(d[k]); }));
+          d.estado_lote || "", num(d.toneladas)].concat(_SALA_AMB_KEYS.concat(_SALA_ENT_KEYS, _SALA_OX_NUEVAS).map(function(k){ return num(d[k]); }));
       })
     };
   }
@@ -23686,13 +23699,15 @@ function buildMadPayload(ficha, records){
       sheetName: "Maduración Zonas",
       headers: ["Fecha","Zona","Tanque",
         "Temperatura 2:00","Temperatura 4:00","Temperatura 6:00","Temperatura 8:00","Temperatura 10:00","Temperatura 12:00","Temperatura 14:00","Temperatura 16:00","Temperatura 18:00","Temperatura 20:00","Temperatura 22:00","Temperatura 0:00",
-        "Oxígeno 06:00","Oxígeno 12:00","Oxígeno 18:00","Oxígeno 00:00"],
+        "Oxígeno 06:00","Oxígeno 12:00","Oxígeno 18:00","Oxígeno 00:00"]
+        // 2026-12-21 · las 8 lecturas nuevas de O₂, AL FINAL (la firma «Oxígeno 00:00» sigue en la 19): la hoja pasa de 19 a 27.
+        .concat(["Oxígeno 02:00","Oxígeno 04:00","Oxígeno 08:00","Oxígeno 10:00","Oxígeno 14:00","Oxígeno 16:00","Oxígeno 20:00","Oxígeno 22:00"]),   // las de _SALA_OX_NUEVAS, en su orden
       rows: records.map(r => {
         const d = r.data || {};
         return [d.fecha, d.zona, int(d.tanque),
           num(d.temp_02), num(d.temp_04), num(d.temp_06), num(d.temp_08), num(d.temp_10), num(d.temp_12),
           num(d.temp_14), num(d.temp_16), num(d.temp_18), num(d.temp_20), num(d.temp_22), num(d.temp_00),
-          num(d.ox_06), num(d.ox_12), num(d.ox_18), num(d.ox_00)];
+          num(d.ox_06), num(d.ox_12), num(d.ox_18), num(d.ox_00)].concat(_SALA_OX_NUEVAS.map(function(k){ return num(d[k]); }));
       })
     };
   }
@@ -35086,7 +35101,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "75609da79508";
+const GAS_VERSION = "b36a698fbfa5";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -35181,7 +35196,8 @@ const LIMITS = {
   // Subido de 32 a 40 el 2026-12-10: Sala gana la temperatura AMBIENTE de cada hora (12 columnas al final), y pasa a ser
   // más ancha que el tope anterior; con 40 queda el mismo margen de seis que se quiso al subirlo a 32.
   // Subido de 40 a 52 el 2026-12-10 noche: la temperatura de ENTRADA (12 más) la deja en 46; mismo margen de seis.
-  mad:     { maxRows: 1000, maxCols: 52 },
+  // Subido de 52 a 60 el 2026-12-21: el O2 cada 2 h (8 columnas más al final) la deja en 54; mismo margen de seis.
+  mad:     { maxRows: 1000, maxCols: 60 },
   // Biomol: 23 columnas desde 2026-08-23 (las 19 anteriores MENOS la pareja
   // genérica, que se retiró, MÁS el Ct y las copias de WSSV, IHHNV y AHPND/EMS).
   // maxCols subió de 20 a 32 con holgura, y el despliegue lo lleva desde el 2026-08-24.

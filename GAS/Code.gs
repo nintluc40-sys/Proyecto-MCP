@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "75609da79508";
+const GAS_VERSION = "b36a698fbfa5";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -117,7 +117,8 @@ const LIMITS = {
   // Subido de 32 a 40 el 2026-12-10: Sala gana la temperatura AMBIENTE de cada hora (12 columnas al final), y pasa a ser
   // más ancha que el tope anterior; con 40 queda el mismo margen de seis que se quiso al subirlo a 32.
   // Subido de 40 a 52 el 2026-12-10 noche: la temperatura de ENTRADA (12 más) la deja en 46; mismo margen de seis.
-  mad:     { maxRows: 1000, maxCols: 52 },
+  // Subido de 52 a 60 el 2026-12-21: el O2 cada 2 h (8 columnas más al final) la deja en 54; mismo margen de seis.
+  mad:     { maxRows: 1000, maxCols: 60 },
   // Biomol: 23 columnas desde 2026-08-23 (las 19 anteriores MENOS la pareja
   // genérica, que se retiró, MÁS el Ct y las copias de WSSV, IHHNV y AHPND/EMS).
   // maxCols subió de 20 a 32 con holgura, y el despliegue lo lleva desde el 2026-08-24.

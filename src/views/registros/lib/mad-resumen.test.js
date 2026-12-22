@@ -126,7 +126,8 @@ describe('Resumen · piezas', () => {
     expect(estadisticaDia([30])).toEqual({ n: 1, prom: 30, ultima: 30, cv: '' });
     expect(estadisticaDia(['', 'x'])).toEqual({ n: 0, prom: '', ultima: '', cv: '' });
     expect(RESUMEN_TEMPS).toHaveLength(12);
-    expect(RESUMEN_OXIGENOS).toEqual(['Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00']);
+    // 2026-12-21 · el O₂ cada 2 h, en el orden de la hora (no el de la hoja: allí las 8 nuevas van al final)
+    expect(RESUMEN_OXIGENOS).toEqual(['02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '00:00'].map((h) => 'Oxígeno ' + h));
   });
   it('días entre fechas, en UTC', () => {
     expect(diasEntre('2026-01-10', '2026-02-01')).toBe(22);

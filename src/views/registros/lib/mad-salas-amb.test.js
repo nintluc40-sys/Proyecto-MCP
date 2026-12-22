@@ -152,7 +152,7 @@ describe('🏠 Salas · Amb. · en la hoja «Maduración Sala»', () => {
     expect(p.headers.slice(3, 15)).toEqual(HORAS.map((h) => 'Temperatura ' + h));
     expect(p.headers.slice(0, 2)).toEqual(['Fecha', 'Sala']);
     expect(p.headers[21]).toBe('Toneladas');
-    expect(p.headers).toHaveLength(46);   // detrás, las 12 de entrada (10-12 noche)
+    expect(p.headers).toHaveLength(54);   // detrás, las 12 de entrada (10-12 noche) y las 8 de O₂ nuevas (21-12)
   });
   it('🔴 cada valor en su columna, y la fila tiene el ancho de la cabecera', () => {
     const d = { fecha: '2026-12-10', sala: 'Sala 2', temp_02: 28 };
@@ -170,6 +170,6 @@ describe('🏠 Salas · Amb. · en la hoja «Maduración Sala»', () => {
     const gs = readFileSync(join(process.cwd(), 'GAS/Code.gs'), 'utf8');
     const tope = Number(gs.match(/mad:\s*\{ maxRows: \d+, maxCols: (\d+) \}/)[1]);
     expect(payload({ fecha: '2026-12-10', sala: 'Sala 2' }).headers.length).toBeLessThanOrEqual(tope);
-    expect(tope).toBe(52);
+    expect(tope).toBe(60);
   });
 });

@@ -27,7 +27,10 @@ import { lotesDeMix } from './ficha-maduracion-desoves.schema.js';
 
 export const RESUMEN_TEMPS = ['Temperatura 2:00', 'Temperatura 4:00', 'Temperatura 6:00', 'Temperatura 8:00', 'Temperatura 10:00', 'Temperatura 12:00',
   'Temperatura 14:00', 'Temperatura 16:00', 'Temperatura 18:00', 'Temperatura 20:00', 'Temperatura 22:00', 'Temperatura 0:00'];
-export const RESUMEN_OXIGENOS = ['Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00'];
+/* El O₂, cada 2 h desde el 2026-12-21 (usuario: «como el de temperatura»): las 12 columnas, en el orden de la hora. En la hoja las
+   8 nuevas van al final (las de antes no se movieron), así que el orden de aquí NO es el de la hoja: se leen por su nombre. */
+export const RESUMEN_OXIGENOS = ['Oxígeno 02:00', 'Oxígeno 04:00', 'Oxígeno 06:00', 'Oxígeno 08:00', 'Oxígeno 10:00', 'Oxígeno 12:00',
+  'Oxígeno 14:00', 'Oxígeno 16:00', 'Oxígeno 18:00', 'Oxígeno 20:00', 'Oxígeno 22:00', 'Oxígeno 00:00'];
 export const RESUMEN_MAX_TRAT = 5;
 
 const txt = (v) => (v === null || v === undefined ? '' : String(v).trim());

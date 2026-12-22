@@ -510,6 +510,10 @@ describe('Maduración · operativo · 🏠 Salas', () => {
     click(root.querySelector('[data-mop-amb-modo="periodo"]'));
     expect(root.querySelectorAll('.mop-calor tbody tr')).toHaveLength(30);
     expect(makeChart.mock.calls.map((c) => c[0])).toContain('mopOx');
+    // 2026-12-21 · el O₂ de varios días: mínimo, promedio y máximo del día (no una línea por hora) y el mínimo del umbral
+    const ox = makeChart.mock.calls.find((c) => c[0] === 'mopOx')[1];
+    expect(ox.data.datasets.slice(0, 3).map((x) => x.label)).toEqual(['Mínimo del día', 'Promedio', 'Máximo del día']);
+    expect(ox.data.datasets[3].label).toMatch(/^Mínimo /);
     const tq1 = makeChart.mock.calls.find((c) => c[0] === 'mopTq')[1];
     expect(tq1.data.labels).toHaveLength(15);
     // el mínimo del laboratorio y el máximo publicado (2026-10-22 noche), con su decimal: sin él, el mínimo decía «5»

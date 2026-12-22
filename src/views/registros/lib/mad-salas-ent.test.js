@@ -80,13 +80,13 @@ describe('🏠 Salas · Ent. · en la grilla', () => {
     expect(cs).toEqual(cs.map((_c, i) => i));
     ENT.forEach((k) => expect(Number(celda('Sala 1', k).getAttribute('data-c')), k)
       .toBe(Number(celda('Sala 1', k.replace('ent_', 'temp_')).getAttribute('data-c')) + 1));
-    expect(Number(celda('Sala 1', 'ox_06').getAttribute('data-c'))).toBe(40);
+    expect(Number(celda('Sala 1', 'ox_02').getAttribute('data-c'))).toBe(40);   // el O₂ cada 2 h (21-12): la primera, a las 02:00
   });
   it('🔴 las cabeceras de hora dicen «HH:00» (salían «02:»), en Salas y en Zonas, temperatura y O₂', () => {
     const horas = (sel) => Array.from(document.querySelectorAll(sel + ' thead tr:last-child th'))
       .map((t) => t.textContent.trim()).filter((t) => /^\d/.test(t));
     const temp = ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '00'].map((h) => h + ':00');
-    const ox = ['06:00', '12:00', '18:00', '00:00'];
+    const ox = temp;   // 2026-12-21 · el O₂, a las mismas horas que la temperatura
     expect(horas('#fp-zonas')).toEqual(temp.concat(ox));
     const sala = Array.from(celda('Sala 1', 'ras').closest('table').querySelectorAll('thead tr:last-child th'))
       .map((t) => t.textContent.trim()).filter((t) => /^\d/.test(t));
@@ -122,13 +122,41 @@ describe('🏠 Salas · Ent. · lo que se guarda', () => {
   });
 });
 
+describe('🏠 Salas · el O₂ cada 2 h (2026-12-21, usuario: «como el de temperatura»)', () => {
+  const OX = ['ox_02', 'ox_04', 'ox_06', 'ox_08', 'ox_10', 'ox_12', 'ox_14', 'ox_16', 'ox_18', 'ox_20', 'ox_22', 'ox_00'];
+  it('🔴 en la grilla, una celda por hora (02:00 … 00:00), seguidas y del rango del O₂ (0–20)', () => {
+    const cs = OX.map((k) => Number(celda('Sala 2', k).getAttribute('data-c')));
+    expect(cs).toEqual(cs.map((_c, i) => cs[0] + i));
+    OX.forEach((k) => expect([celda('Sala 2', k).min, celda('Sala 2', k).max], k).toEqual(['0', '20']));
+  });
+  it('🔴 se guarda lo tecleado a una hora nueva, y en la hoja va a su columna', () => {
+    pon('Sala 2', { ox_04: 5.7, ox_20: 4.6, ox_06: 5.2 });
+    expect(H.saveMadSalasGrid()).toBeGreaterThan(0);
+    const d = H.loadMad('salas').find((x) => x.data.sala === 'Sala 2').data;
+    expect([d.ox_04, d.ox_20, d.ox_06]).toEqual([5.7, 4.6, 5.2]);
+    const p = payload(d);
+    expect(p.rows[0]).toHaveLength(p.headers.length);
+    expect(['Oxígeno 04:00', 'Oxígeno 20:00', 'Oxígeno 06:00'].map((c) => p.rows[0][p.headers.indexOf(c)])).toEqual([5.7, 4.6, 5.2]);
+  });
+  it('🔴 en la hoja: las 4 de antes NO se mueven y las 8 nuevas van AL FINAL, en el orden de la hora', () => {
+    const p = payload({ fecha: '2026-12-21', sala: 'Sala 2' });
+    expect(p.headers.slice(15, 19)).toEqual(['Oxígeno 06:00', 'Oxígeno 12:00', 'Oxígeno 18:00', 'Oxígeno 00:00']);
+    expect(p.headers.slice(46)).toEqual(['02', '04', '08', '10', '14', '16', '20', '22'].map((h) => 'Oxígeno ' + h + ':00'));
+  });
+  it('📋 Copiar Wsp: el O₂ es la ÚLTIMA medición del día, también a una hora nueva', () => {
+    const t = H.madSalasTextoWsp([{ sala: 'Sala 1', temp_14: 28, ox_06: 5, ox_16: 4.4 }]).texto;
+    expect(t).toContain('Oxígeno: 4,4');
+    expect(t).not.toContain('Oxígeno: 5');
+  });
+});
+
 describe('🏠 Salas · Ent. · en la hoja «Maduración Sala»', () => {
   it('🔴 12 columnas AL FINAL, detrás de las de ambiente; lo de antes no se mueve', () => {
     const p = payload({ fecha: '2026-12-10', sala: 'Sala 2' });
-    expect(p.headers.slice(34)).toEqual(HORAS.map((h) => 'Temperatura entrada ' + h));
+    expect(p.headers.slice(34, 46)).toEqual(HORAS.map((h) => 'Temperatura entrada ' + h));
     expect(p.headers.slice(22, 34)).toEqual(HORAS.map((h) => 'Temperatura ambiente ' + h));
     expect(p.headers.slice(0, 2)).toEqual(['Fecha', 'Sala']);
-    expect(p.headers).toHaveLength(46);
+    expect(p.headers).toHaveLength(54);   // + las 8 de O₂ nuevas (21-12), detrás
   });
   it('🔴 cada valor en su columna, con el ancho de la cabecera', () => {
     const d = { fecha: '2026-12-10', sala: 'Sala 2', amb_02: 31 };
@@ -141,7 +169,7 @@ describe('🏠 Salas · Ent. · en la hoja «Maduración Sala»', () => {
   it('🔴 cabe en el tope del GAS, en las DOS copias (Code.gs y la que lleva el motor)', () => {
     const tope = (txt) => Number(txt.match(/mad:\s*\{ maxRows: \d+, maxCols: (\d+) \}/)[1]);
     const gs = tope(readFileSync(join(process.cwd(), 'GAS/Code.gs'), 'utf8'));
-    expect([gs, tope(readFileSync(ENGINE, 'utf8'))]).toEqual([52, 52]);
+    expect([gs, tope(readFileSync(ENGINE, 'utf8'))]).toEqual([60, 60]);
     expect(payload({ fecha: '2026-12-10', sala: 'Sala 2' }).headers.length).toBeLessThanOrEqual(gs);
   });
 });

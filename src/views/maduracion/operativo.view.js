@@ -2042,8 +2042,10 @@ function dibujarDetalle(d) {
   if (_ambiente) dibujarAmbiente(d, E);   // 3 · el día
   else if (d.oxigeno.lecturas) {
     const u = d.oxigeno.umbral;
-    const datasets = d.oxigeno.series.map((s, i) => ({ label: s.hora, data: s.valores, borderColor: COLORES_OX[i], backgroundColor: COLORES_OX[i],
-      tension: 0, pointRadius: 2.5, borderWidth: 2, spanGaps: true }));
+    // 2026-12-21 · el mínimo, el promedio y el máximo de cada día (las 12 horas, una línea cada una, no se leerían)
+    const datasets = [['Mínimo del día', d.oxigeno.minimo], ['Promedio', d.oxigeno.promedio], ['Máximo del día', d.oxigeno.maximo]]
+      .map(([label, data], i) => ({ label, data, borderColor: COLORES_OX[i], backgroundColor: COLORES_OX[i],
+        tension: 0, pointRadius: 2.5, borderWidth: i === 1 ? 2.5 : 2, spanGaps: true }));
     if (u && u.min !== null) {
       datasets.push({ label: `Mínimo ${nf(u.min, 1)} mg/L`, data: d.oxigeno.fechas.map(() => u.min), borderColor: '#e0533b', borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 });
     }

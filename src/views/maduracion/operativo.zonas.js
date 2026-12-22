@@ -1,7 +1,7 @@
 /* ============================================================
    MADURACIÓN · OPERATIVO — las ZONAS de desove y los reservorios (2026-10-27, Sesión A ronda 9, tarea 2)
 
-   La hoja «Maduración Zonas» (desde el 2026-10-27, ronda 8) lleva la temperatura cada 2 h y el O₂ cada 6 h de las zonas
+   La hoja «Maduración Zonas» (desde el 2026-10-27, ronda 8) lleva la temperatura cada 2 h y el O₂ (cada 6 h; cada 2 h desde el 2026-12-21) de las zonas
    de desove —por TANQUE— y de los reservorios —por ÁREA, sin tanque—, con las MISMAS columnas que «Maduración Sala»
    (`RESUMEN_TEMPS`, `RESUMEN_OXIGENOS`): es la misma medición en otro sitio. Se tecleaba y no se veía en ninguna parte.
    Decisiones del usuario (2026-10-27): un bloque en 🏠 Salas, como la grilla de captura (Día: cada toma; Período: por
@@ -21,13 +21,15 @@ export const ZONAS = [
   { zona: 'Sala desove/eclosión 2', tanques: 5 },
   { zona: 'Reservorio 1', tanques: 0 },
   { zona: 'Reservorio 2', tanques: 0 },
+  { zona: 'Reservorio 3', tanques: 0 },   // 2026-12-21 (usuario)
   // 2026-11-26 (usuario) · tres áreas más, como los reservorios.
   { zona: 'Ambiente', tanques: 0 },   // 2026-11-27 (usuario): antes «Colector»
   { zona: 'RAS', tanques: 0 },
+  { zona: 'Torre', tanques: 0 },   // 2026-12-21 (usuario)
   { zona: 'Agua de playa', tanques: 0 },
 ];
 const horaDe = (columna) => columna.split(' ').pop();
-/** Las horas de las tomas: la temperatura, 2:00 … 0:00; el O₂, 06:00 … 00:00. */
+/** Las horas de las tomas: la temperatura, 2:00 … 0:00; el O₂, 02:00 … 00:00 (cada 2 h desde el 2026-12-21; antes 06 … 00). */
 export const HORAS_TEMP = RESUMEN_TEMPS.map(horaDe);
 export const HORAS_OX = RESUMEN_OXIGENOS.map(horaDe);
 
