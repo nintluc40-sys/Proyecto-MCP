@@ -21,13 +21,16 @@ export const ZONAS = [
   { zona: 'Sala desove/eclosión 2', tanques: 5 },
   { zona: 'Reservorio 1', tanques: 0 },
   { zona: 'Reservorio 2', tanques: 0 },
-  { zona: 'Reservorio 3', tanques: 0 },   // 2026-12-21 (usuario)
-  // 2026-11-26 (usuario) · tres áreas más, como los reservorios.
-  { zona: 'Ambiente', tanques: 0 },   // 2026-11-27 (usuario): antes «Colector»
-  { zona: 'RAS', tanques: 0 },
+  { zona: 'Colector 3 (RAS)', tanques: 0 },   // 2026-12-21 (usuario); 22-12: antes «Reservorio 3»
+  // 2026-11-26 (usuario) · tres áreas más, como los reservorios. 2026-12-22 (usuario): fuera «Ambiente»; sus días guardados
+  // siguen saliendo, detrás de las del catálogo (como toda zona que no está en él).
+  { zona: 'Colector 1 (RAS)', tanques: 0 },   // 2026-12-22 (usuario): antes «RAS»
   { zona: 'Torre', tanques: 0 },   // 2026-12-21 (usuario)
   { zona: 'Agua de playa', tanques: 0 },
 ];
+/** 2026-12-22 (usuario: «leerlos como Colector 1») · el nombre de antes de una zona → el de ahora. Lo guardado en la hoja con el
+ *  viejo se lee con el nuevo y cae en la MISMA fila: la hoja no se toca (MAD_ZONAS_ANTES de engine.js, para lo del equipo). */
+export const ZONAS_ANTES = { RAS: 'Colector 1 (RAS)' };
 const horaDe = (columna) => columna.split(' ').pop();
 /** Las horas de las tomas: la temperatura, 2:00 … 0:00; el O₂, 02:00 … 00:00 (cada 2 h desde el 2026-12-21; antes 06 … 00). */
 export const HORAS_TEMP = RESUMEN_TEMPS.map(horaDe);
@@ -38,6 +41,7 @@ const esIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 /* El mismo criterio que `num` del tablero y del Saldo: vacío → null; lo que no es un número finito → null. */
 const num = (v) => { const t = txt(v); if (t === '') return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 const tanqueDe = (r) => { const n = num(r.Tanque); return n === null ? '' : n; };
+const zonaDe = (r) => { const z = txt(r.Zona); return Object.prototype.hasOwnProperty.call(ZONAS_ANTES, z) ? ZONAS_ANTES[z] : z; };
 
 /** El puesto de (zona, tanque) en la grilla; lo que no está en el catálogo, detrás, por nombre. */
 function orden(a, b) {
@@ -45,7 +49,7 @@ function orden(a, b) {
   return i(a.zona) - i(b.zona) || (i(a.zona) === ZONAS.length ? a.zona.localeCompare(b.zona, 'es') : 0)
     || (a.tanque === '' ? -1 : b.tanque === '' ? 1 : a.tanque - b.tanque);
 }
-const clave = (r) => txt(r.Zona) + '|' + tanqueDe(r);
+const clave = (r) => zonaDe(r) + '|' + tanqueDe(r);
 
 /**
  * Las lecturas de UN día: una fila por (zona, tanque) con alguna, en el orden de la grilla. Cada toma, con su estado
@@ -58,7 +62,7 @@ export function zonasDelDia(filas, fecha) {
   for (const r of filas || []) {
     if (txt(r.Fecha).slice(0, 10) !== fecha || !txt(r.Zona)) continue;
     const k = clave(r);
-    if (!por.has(k)) por.set(k, { zona: txt(r.Zona), tanque: tanqueDe(r), temp: HORAS_TEMP.map(() => null), ox: HORAS_OX.map(() => null) });
+    if (!por.has(k)) por.set(k, { zona: zonaDe(r), tanque: tanqueDe(r), temp: HORAS_TEMP.map(() => null), ox: HORAS_OX.map(() => null) });
     const z = por.get(k);
     RESUMEN_TEMPS.forEach((c, i) => { const v = num(r[c]); if (v !== null) z.temp[i] = v; });
     RESUMEN_OXIGENOS.forEach((c, i) => { const v = num(r[c]); if (v !== null) z.ox[i] = v; });
@@ -95,7 +99,7 @@ export function zonasDelPeriodo(filas, desde, hasta) {
     const f = txt(r.Fecha).slice(0, 10);
     if (!esIso(f) || f < desde || f > hasta || !txt(r.Zona)) continue;
     const k = clave(r);
-    if (!por.has(k)) por.set(k, { zona: txt(r.Zona), tanque: tanqueDe(r), dias: new Map() });
+    if (!por.has(k)) por.set(k, { zona: zonaDe(r), tanque: tanqueDe(r), dias: new Map() });
     // por día y toma, la última lectura (como `zonasDelDia`): una fila repetida no cuenta dos veces
     const d = por.get(k).dias;
     if (!d.has(f)) d.set(f, { temp: new Map(), ox: new Map() });

@@ -167,13 +167,17 @@ const MAD_ZONAS = [
   { zona: "Sala desove/eclosión 2", tanques: 5 },
   { zona: "Reservorio 1",           tanques: 0 },
   { zona: "Reservorio 2",           tanques: 0 },
-  { zona: "Reservorio 3",           tanques: 0 },   // 2026-12-21 (usuario): «debajo de Reservorio 2»
-  // 2026-11-26 (usuario) · tres áreas más, como los reservorios: una fila cada una, sin tanque.
-  { zona: "Ambiente",               tanques: 0 },   // 2026-11-27 (usuario): antes «Colector»
-  { zona: "RAS",                    tanques: 0 },
+  { zona: "Colector 3 (RAS)",       tanques: 0 },   // 2026-12-21 (usuario): «debajo de Reservorio 2»; 22-12: antes «Reservorio 3»
+  // 2026-11-26 (usuario) · tres áreas más, como los reservorios: una fila cada una, sin tanque. 2026-12-22 (usuario): fuera
+  // «Ambiente» (antes «Colector»; lo ya guardado sigue en la hoja y en el tablero).
+  { zona: "Colector 1 (RAS)",       tanques: 0 },   // 2026-12-22 (usuario): antes «RAS» (ver MAD_ZONAS_ANTES)
   { zona: "Torre",                  tanques: 0 },   // 2026-12-21 (usuario): «debajo de la fila de RAS»
   { zona: "Agua de playa",          tanques: 0 }
 ];
+/* 2026-12-22 (usuario: «leerlos como Colector 1») · LOS NOMBRES DE ANTES. Una fila guardada en este equipo con el nombre viejo
+   se lee con el nuevo (loadMad), para que siga en su fila de la grilla; lo que ya está en la hoja no se toca: el tablero lo lee
+   igual (ZONAS_ANTES de operativo.zonas.js). «Reservorio 3» no está: nunca llegó a guardarse. */
+const MAD_ZONAS_ANTES = { "RAS": "Colector 1 (RAS)" };
 /** Las filas de la grilla de zonas, en su orden: { zona, tanque } (tanque "" en un reservorio). */
 const MAD_ZONAS_FILAS = MAD_ZONAS.reduce(function(out, z){
   if(!z.tanques) out.push({ zona: z.zona, tanque: "" });
@@ -9105,7 +9109,11 @@ function loadMad(ficha){
     const raw = localStorage.getItem(madKey(ficha));
     if(!raw) return [];
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
+    if(!Array.isArray(arr)) return [];
+    if(ficha === "zonas") arr.forEach(function(r){   // 2026-12-22 · el nombre de antes, con el de ahora (MAD_ZONAS_ANTES)
+      if(r && r.data && Object.prototype.hasOwnProperty.call(MAD_ZONAS_ANTES, r.data.zona)) r.data.zona = MAD_ZONAS_ANTES[r.data.zona];
+    });
+    return arr;
   }catch(x){ return []; }
 }
 function saveMadList(ficha, list, callado){   // `callado` (2026-11-05): quien llama da su propio aviso (↩ Recuperar)
@@ -21530,12 +21538,13 @@ function _madSalasPintaEstado(libro){
    de hora, va la de cada una), decimales con coma. Copia lo que está en PANTALLA y avisa si algo no está guardado o
    sincronizado. Una línea sin valor no se escribe.
    2026-12-22 (usuario) · y debajo, «Áreas extras: (C; O2)»: una línea por área, «Nombre: temperatura; oxígeno». Decisiones:
-   sólo las 6 del ejemplo, con sus nombres y en su orden (_MAD_WSP_AREAS: «Agua de playa» se escribe «Playa»); de cada
+   sólo las 6 del ejemplo, con sus nombres y en su orden (_MAD_WSP_AREAS: «Agua de playa» se escribe «Playa»; desde el 22-12,
+   «Colector 1 (RAS)» en el puesto del «Ras» y «Colector 3 (RAS)» en el del «Reservorio 3», con su nombre entero); de cada
    una, como en las salas, la temperatura de su ÚLTIMA hora y el O₂ de la última medición del día; si su hora no es la
    de la cabecera, va al lado («Torre (18:00): …»); la lectura que falta, «—»; sin ninguna de las dos, el área no sale. */
 const _madWspNum = function(n){ return String(n).replace(".", ","); };
-const _MAD_WSP_AREAS = [["Agua de playa", "Playa"], ["RAS", "Ras"], ["Reservorio 1", "Reservorio 1"], ["Reservorio 2", "Reservorio 2"],
-  ["Reservorio 3", "Reservorio 3"], ["Torre", "Torre"]];
+const _MAD_WSP_AREAS = [["Agua de playa", "Playa"], ["Colector 1 (RAS)", "Colector 1 (RAS)"], ["Reservorio 1", "Reservorio 1"],
+  ["Reservorio 2", "Reservorio 2"], ["Colector 3 (RAS)", "Colector 3 (RAS)"], ["Torre", "Torre"]];
 function _madWspVale(v){ return v !== "" && v != null && isFinite(v); }
 /** Las áreas extras de la grilla de zonas (las filas de _collectZonasGrid), en el orden y con el nombre del mensaje. */
 function _madWspAreas(zonas){

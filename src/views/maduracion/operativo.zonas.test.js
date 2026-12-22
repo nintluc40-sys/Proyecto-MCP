@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ZONAS, HORAS_TEMP, HORAS_OX, zonasDelDia, zonasDelPeriodo, diasConZonas, rotuloTanque } from './operativo.zonas.js';
+import { ZONAS, ZONAS_ANTES, HORAS_TEMP, HORAS_OX, zonasDelDia, zonasDelPeriodo, diasConZonas, rotuloTanque } from './operativo.zonas.js';
 import { umbralVigente } from './operativo.umbrales.js';
 
 const Z = (fecha, zona, tanque, lect = {}) => ({ Fecha: fecha, Zona: zona, Tanque: tanque === '' ? '' : String(tanque), ...lect });
@@ -20,8 +20,25 @@ describe('el catálogo', () => {
     const src = readFileSync(join(process.cwd(), 'public/registros/engine.js'), 'utf8');
     const bloque = src.match(/const MAD_ZONAS = \[([\s\S]*?)\];/)[1];
     const deEngine = [...bloque.matchAll(/zona:\s*"([^"]+)",\s*tanques:\s*(\d+)/g)].map((m) => ({ zona: m[1], tanques: +m[2] }));
-    expect(deEngine).toHaveLength(10);   // + Reservorio 3 y Torre (21-12)
+    expect(deEngine).toHaveLength(9);   // + Reservorio 3 y Torre (21-12); 22-12: fuera Ambiente
     expect(ZONAS).toEqual(deEngine);
+    expect(ZONAS.slice(-4).map((z) => z.zona)).toEqual(['Colector 3 (RAS)', 'Colector 1 (RAS)', 'Torre', 'Agua de playa']);
+    // y los nombres de antes, los mismos que lee el equipo (MAD_ZONAS_ANTES)
+    expect(ZONAS_ANTES).toEqual(JSON.parse(src.match(/const MAD_ZONAS_ANTES = (\{[^}]*\});/)[1]));
+  });
+  it('🔴 22-12 · lo guardado con «RAS» se lee como «Colector 1 (RAS)» (la misma fila); «Ambiente» sigue saliendo, detrás', () => {
+    const filas = [
+      Z('2026-12-20', 'RAS', '', { 'Temperatura 2:00': '28', 'Oxígeno 06:00': '5' }),
+      Z('2026-12-20', 'Colector 1 (RAS)', '', { 'Temperatura 4:00': '29' }),
+      Z('2026-12-20', 'Ambiente', '', { 'Temperatura 2:00': '26' }),
+      Z('2026-12-20', 'Torre', '', { 'Temperatura 2:00': '27' }),
+    ];
+    const dia = zonasDelDia(filas, '2026-12-20');
+    expect(dia.map((z) => z.zona)).toEqual(['Colector 1 (RAS)', 'Torre', 'Ambiente']);
+    expect(dia[0].temp.slice(0, 2)).toEqual([28, 29]);
+    expect(dia[0].ox[2]).toBe(5);
+    const per = zonasDelPeriodo(filas.concat([Z('2026-12-19', 'RAS', '', { 'Temperatura 2:00': '30' })]), '2026-12-19', '2026-12-20');
+    expect(per.map((z) => [z.zona, z.dias])).toEqual([['Colector 1 (RAS)', 2], ['Torre', 1], ['Ambiente', 1]]);
   });
   it('las horas de las tomas son las de la sala: 12 de temperatura (2:00 … 0:00) y 12 de O₂ (cada 2 h desde el 21-12)', () => {
     expect(HORAS_TEMP).toEqual(['2:00', '4:00', '6:00', '8:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '0:00']);

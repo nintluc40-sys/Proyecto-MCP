@@ -211,28 +211,30 @@ describe('📋 Copiar Wsp · las áreas extras (2026-12-22, usuario)', () => {
       Z('Torre', { temp_20: 29.5, ox_20: 5.5 }),          // en la grilla va antes que Agua de playa: en el mensaje, al final
       Z('Reservorio 1', { temp_20: 29.1, ox_20: 5.6 }),
       Z('Agua de playa', { temp_20: 28.7, ox_20: 5.8 }),
-      Z('RAS', { temp_20: 30.5, ox_20: 5.2 }),
+      Z('Colector 3 (RAS)', { temp_20: 29.8, ox_20: 5.3 }),   // 22-12: antes «Reservorio 3», en su puesto (tras los reservorios)
+      Z('Colector 1 (RAS)', { temp_20: 30.5, ox_20: 5.2 }),   // 22-12: antes «RAS» («Ras»), en su puesto (tras Playa)
     ]);
     expect(m.texto).toBe('Temperaturas de módulos · 20/12 · 20:00\n\n'
       + 'Sala 1:\nEntrada: 30,3\nTanques: 29,6\nAmbiente: 26,8\nOxígeno: 5,1\n\n'
       + 'Sala 2:\nEntrada: 30,2\nTanques: 29,4\nAmbiente: 26,8\nOxígeno: 5,3\n\n'
-      + 'Áreas extras: (C; O2)\nPlaya: 28,7; 5,8\nRas: 30,5; 5,2\nReservorio 1: 29,1; 5,6\nTorre: 29,5; 5,5');
-    expect(m.areas).toEqual(['Playa', 'Ras', 'Reservorio 1', 'Torre']);
+      + 'Áreas extras: (C; O2)\nPlaya: 28,7; 5,8\nColector 1 (RAS): 30,5; 5,2\nReservorio 1: 29,1; 5,6\nColector 3 (RAS): 29,8; 5,3\nTorre: 29,5; 5,5');
+    expect(m.areas).toEqual(['Playa', 'Colector 1 (RAS)', 'Reservorio 1', 'Colector 3 (RAS)', 'Torre']);
   });
   it('🔴 como en las salas: la ÚLTIMA hora de temperatura y el último O₂; otra hora, al lado; lo que falta, «—»', () => {
     const m = H.madSalasTextoWsp([{ sala: 'Sala 3', temp_20: 29 }], F, [
       Z('Reservorio 2', { temp_16: 28.2, temp_18: 28.4, ox_06: 5.9, ox_16: 5.3 }),   // su última hora es 18:00; su último O₂, el de las 16:00
-      Z('Reservorio 3', { temp_20: 28.8 }),                              // sin O₂
+      Z('Colector 3 (RAS)', { temp_20: 28.8 }),                          // sin O₂
       Z('Torre', { ox_20: 5.7 }),                                         // sin temperatura
     ]);
-    expect(m.texto.split('\n\n').pop()).toBe('Áreas extras: (C; O2)\nReservorio 2 (18:00): 28,4; 5,3\nReservorio 3: 28,8; —\nTorre: —; 5,7');
+    expect(m.texto.split('\n\n').pop()).toBe('Áreas extras: (C; O2)\nReservorio 2 (18:00): 28,4; 5,3\nColector 3 (RAS): 28,8; —\nTorre: —; 5,7');
   });
   it('🔴 sólo las 6 áreas: ni Ambiente ni los tanques de las salas de desove; un área sin lecturas no sale', () => {
     const m = H.madSalasTextoWsp([{ sala: 'Sala 3', temp_20: 29 }], F, [
       Z('Ambiente', { temp_20: 26, ox_20: 6 }),
       { fecha: F, zona: 'Sala desove (masivos)', tanque: 2, temp_20: 29.9, ox_20: 5 },
       { fecha: F, zona: 'Torre', tanque: 1, temp_20: 30 },            // con tanque no es el área
-      Z('RAS', {}),
+      Z('Colector 1 (RAS)', {}),
+      Z('RAS', { temp_20: 30 }),                                      // el nombre de antes no es un área del mensaje
     ]);
     expect(m.areas).toEqual([]);
     expect(m.texto).not.toContain('Áreas extras');
@@ -257,20 +259,19 @@ describe('📋 Copiar Wsp · el botón', () => {
   it('🔴 copia también las áreas extras de PANTALLA, y avisa si no están guardadas', async () => {
     pon('Sala 3', { temp_08: '28.1' });
     ponZ('Torre', { temp_08: '29.3', ox_08: '5.4' });
-    ponZ('Ambiente', { temp_08: '26' });
+    ponZ('Colector 1 (RAS)', { temp_08: '30.1' });
     const m = await H.madSalasCopiarWsp();
     expect(copiado).toBe(m.texto);
-    expect(copiado).toContain('Áreas extras: (C; O2)\nTorre: 29,3; 5,4');
-    expect(copiado).not.toContain('Ambiente: 26');
-    expect(avisos.at(-1)).toMatch(/1 sala\(s\) y 1 área\(s\) extra.*Sala 3, Torre sin guardar/);
+    expect(copiado).toContain('Áreas extras: (C; O2)\nColector 1 (RAS): 30,1; —\nTorre: 29,3; 5,4');
+    expect(avisos.at(-1)).toMatch(/1 sala\(s\) y 2 área\(s\) extra.*Sala 3, Colector 1 \(RAS\), Torre sin guardar/);
     H.saveMadSalasGrid();
     await H.madSalasCopiarWsp();
-    expect(avisos.at(-1)).toMatch(/Sala 3, Torre sin sincronizar/);
+    expect(avisos.at(-1)).toMatch(/Sala 3, Colector 1 \(RAS\), Torre sin sincronizar/);
     expect(avisos.at(-1)).not.toMatch(/sin guardar/);
     ponZ('Torre', { ox_08: '5.6' });   // cambiada en pantalla tras guardar
     await H.madSalasCopiarWsp();
     expect(avisos.at(-1)).toMatch(/Torre sin guardar/);
-    expect(avisos.at(-1)).toMatch(/Sala 3 sin sincronizar/);
+    expect(avisos.at(-1)).toMatch(/Sala 3, Colector 1 \(RAS\) sin sincronizar/);
   });
   it('🔴 está en la ficha y copia lo de PANTALLA', async () => {
     expect(document.getElementById('sal-wsp-btn').getAttribute('onclick')).toBe('madSalasCopiarWsp()');

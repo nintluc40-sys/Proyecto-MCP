@@ -8,7 +8,9 @@
    «Maduración Zonas», con llave (Fecha, Zona, Tanque), y en el mismo PDF de Salas.
 
    Qué se exige:
-   1 · La grilla pinta las 23 filas (18 + Ambiente, RAS y Agua de playa, 26-11; + Reservorio 3 y Torre, 21-12) y sólo se guardan y envían las que llevan alguna lectura.
+   1 · La grilla pinta las 22 filas (18 + Ambiente, RAS y Agua de playa, 26-11; + Reservorio 3 y Torre, 21-12; 22-12: Reservorio 3 →
+       «Colector 3 (RAS)», RAS → «Colector 1 (RAS)» y fuera Ambiente) y sólo se guardan y envían las que llevan alguna lectura.
+       Lo guardado en el equipo con «RAS» se lee como «Colector 1 (RAS)» y sigue en su fila.
    2 · Las mismas reglas que Salas: fuera de rango no se guarda (bloquea a mano, avisa en silencio) y una
        lectura borrada se guarda borrada. Cada (fecha, zona, tanque) es UN registro: guardar otra vez
        actualiza, y el T1 de una zona no es el de otra.
@@ -106,17 +108,17 @@ const celS = (si, k) => document.querySelector('#fp-salas [name="sg_' + si + '_'
 const zonas = () => H.loadMad('zonas').map((r) => r.data);
 
 describe('Maduración · Zonas · la grilla', () => {
-  it('pinta las 23 filas en su orden: 6 + 5 + 5 tanques, los tres reservorios y Ambiente, RAS, Torre y Agua de playa, sin tanque', () => {
+  it('pinta las 22 filas en su orden: 6 + 5 + 5 tanques, Reservorio 1 y 2, Colector 3 (RAS), Colector 1 (RAS), Torre y Agua de playa, sin tanque', () => {
     expect(H.MAD_ZONAS_FILAS.map((f) => f.zona + '|' + f.tanque)).toEqual([
       ...[1, 2, 3, 4, 5, 6].map((t) => 'Sala desove (masivos)|' + t),
       ...[1, 2, 3, 4, 5].map((t) => 'Sala desove/eclosión 1|' + t),
       ...[1, 2, 3, 4, 5].map((t) => 'Sala desove/eclosión 2|' + t),
-      'Reservorio 1|', 'Reservorio 2|', 'Reservorio 3|', 'Ambiente|', 'RAS|', 'Torre|', 'Agua de playa|',   // 21-12: Res. 3 y Torre
+      'Reservorio 1|', 'Reservorio 2|', 'Colector 3 (RAS)|', 'Colector 1 (RAS)|', 'Torre|', 'Agua de playa|',   // 22-12: nombres nuevos, sin Ambiente
     ]);
     const filas = document.querySelectorAll('#fp-zonas tbody tr');
-    expect(filas).toHaveLength(23);
+    expect(filas).toHaveLength(22);
     // Las doce temperaturas y los doce O₂ (cada 2 h desde el 21-12), en cada fila, con el rango de las salas.
-    for (let zi = 0; zi < 23; zi++) {
+    for (let zi = 0; zi < 22; zi++) {
       expect(celZ(zi, 'temp_02').max).toBe('40');
       expect(celZ(zi, 'temp_00')).not.toBeNull();
       expect(celZ(zi, 'ox_06').max).toBe('20');
@@ -124,8 +126,11 @@ describe('Maduración · Zonas · la grilla', () => {
       expect(celZ(zi, 'ox_02').max).toBe('20');
       expect(celZ(zi, 'ox_22')).not.toBeNull();
     }
-    expect(filas[18].textContent).toContain('Reservorio 3');
-    expect(filas[21].textContent).toContain('Torre');
+    expect(filas[18].textContent).toContain('Colector 3 (RAS)');
+    expect(filas[19].textContent).toContain('Colector 1 (RAS)');
+    expect(filas[20].textContent).toContain('Torre');
+    expect(filas[21].textContent).toContain('Agua de playa');
+    expect(document.getElementById('fp-zonas').textContent).not.toContain('Ambiente');
     expect(filas[16].textContent).toContain('Reservorio 1');
     expect(filas[16].textContent).toContain('—');
     expect(filas[0].textContent).toContain('T1');
@@ -179,19 +184,32 @@ describe('Maduración · Zonas · guardar', () => {
     expect(avisos.at(-1).tipo).toBe('warn');
   });
 
-  it('🆕 26-11 · las tres áreas nuevas (Ambiente, RAS, Agua de playa) se guardan como un reservorio: sin tanque', () => {
-    ponerZ(19, 'temp_02', 27.5);      // Ambiente
-    ponerZ(20, 'ox_06', 6.1);         // RAS
-    ponerZ(22, 'temp_10', 28.4);      // Agua de playa
-    expect(H.saveMadSalasGrid()).toBe(3);
-    expect(zonas().map((x) => x.zona + '|' + x.tanque).sort()).toEqual(['Agua de playa|', 'Ambiente|', 'RAS|']);
+  it('🆕 26-11 · las áreas (Colector 1 (RAS), Agua de playa) se guardan como un reservorio: sin tanque', () => {
+    ponerZ(19, 'ox_06', 6.1);         // Colector 1 (RAS)
+    ponerZ(21, 'temp_10', 28.4);      // Agua de playa
+    expect(H.saveMadSalasGrid()).toBe(2);
+    expect(zonas().map((x) => x.zona + '|' + x.tanque).sort()).toEqual(['Agua de playa|', 'Colector 1 (RAS)|']);
   });
 
-  it('🆕 21-12 · Reservorio 3 y Torre, también como un reservorio; con su O₂ de las horas nuevas', () => {
-    ponerZ(18, 'ox_04', 5.9);         // Reservorio 3
-    ponerZ(21, 'ox_22', 6.3);         // Torre
+  it('🆕 21-12 · Colector 3 (RAS) y Torre, también como un reservorio; con su O₂ de las horas nuevas', () => {
+    ponerZ(18, 'ox_04', 5.9);         // Colector 3 (RAS)
+    ponerZ(20, 'ox_22', 6.3);         // Torre
     expect(H.saveMadSalasGrid()).toBe(2);
-    expect(zonas().map((x) => [x.zona, x.tanque, x.ox_04, x.ox_22]).sort()).toEqual([['Reservorio 3', '', 5.9, ''], ['Torre', '', '', 6.3]]);
+    expect(zonas().map((x) => [x.zona, x.tanque, x.ox_04, x.ox_22]).sort()).toEqual([['Colector 3 (RAS)', '', 5.9, ''], ['Torre', '', '', 6.3]]);
+  });
+
+  it('🔴 22-12 · lo guardado en el equipo con «RAS» se lee como «Colector 1 (RAS)»: sale en su fila y guardar otra vez lo actualiza', () => {
+    H.saveMadList('zonas', [{ id: 'v1', ts: 1, synced: true, syncedAt: 1, data: { fecha: HOY(), zona: 'RAS', tanque: '', temp_02: 27.1 } },
+      { id: 'v2', ts: 1, synced: true, syncedAt: 1, data: { fecha: HOY(), zona: 'Reservorio 1', tanque: '', temp_02: 26 } }]);
+    expect(zonas().map((x) => x.zona).sort()).toEqual(['Colector 1 (RAS)', 'Reservorio 1']);
+    H.renderMadSalas();
+    expect(celZ(19, 'temp_02').value).toBe('27.1');
+    ponerZ(19, 'temp_04', 27.6);
+    H.saveMadSalasGrid();
+    const c1 = H.loadMad('zonas').filter((r) => r.data.zona === 'Colector 1 (RAS)');
+    expect(c1).toHaveLength(1);
+    expect([c1[0].data.temp_02, c1[0].data.temp_04, c1[0].synced]).toEqual([27.1, 27.6, false]);
+    expect(H.loadMad('zonas').filter((r) => r.data.zona === 'Reservorio 1')[0].data.zona, 'los demás nombres no cambian').toBe('Reservorio 1');
   });
 
   it('cada (fecha, zona, tanque) es UN registro: guardar otra vez actualiza, y el T1 de otra zona es otro', () => {
