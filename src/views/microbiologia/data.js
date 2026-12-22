@@ -89,8 +89,9 @@ export const isMicroRow = (r) => !!r && /microbiolog/i.test(stripAccents(r._Shee
 // que isMicroRow (sin acentos) para que aguante grafías de la pestaña.
 export const isPatRow = (r) => !!r && /patolog/i.test(stripAccents(r._SheetOrigin || ''));
 
-/** Fecha de un análisis de Patología: «Fecha muestreo» es la columna 1 de PAT_SHEET_HEADERS. */
-export const patFecha = (r) => (r && (r['Fecha muestreo'] || r['Fecha resultados'])) || '';
+/** Fecha de un análisis de Patología: «Fecha muestreo» es la columna 1 de PAT_SHEET_HEADERS; si falta, «Fecha resultados».
+ *  Por getField (regla 6 de CLAUDE.md, 2026-12-21): tolera la mayúscula y no toma una celda de sólo espacios. */
+export const patFecha = (r) => getField(r, ['Fecha muestreo', 'Fecha Muestreo', 'Fecha resultados', 'Fecha Resultados']);
 
 // ── niveles (semáforo de 4 grados ya calculado en la hoja) ──
 export const NIVELES = ['Mínimo', 'Leve', 'Moderado', 'Elevado'];

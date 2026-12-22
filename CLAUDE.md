@@ -106,6 +106,11 @@ migración del monolito `sistema F.html`. Este documento es la **fuente de está
    cabecera escribe el propio sistema y se vigila, con su esquema o su script, se leen por su nombre EXACTO. Son el tablero y los
    motores de Maduración (`maduracion/operativo.*`, `maduracion/data.js`, `registros/lib/{mad-libro,mad-resumen,reproductivo.data}.js`) y las de
    «Clima» (`clima/clima.data.js`). Tolerar variantes ahí haría que el tablero y el Saldo pudieran leer columnas distintas del mismo dato.
+
+   **Y una más, al revés** (2026-12-21, decisión del usuario: documentarla, no migrarla): `biomolecular/index.js` no usa
+   `getField` porque ya es tolerante a su manera: `normalizeRows` pasa cada cabecera por `COL_ALIASES` (sin espacios ni
+   mayúsculas, con o sin tilde) y la vista lee después los nombres canónicos. Migrarla sería reescribir la lectura de la hoja
+   BIOMOL (miles de filas, la qPCR por patógeno ya en uso) sin ganar tolerancia. Lo nuevo de esa vista entra por `COL_ALIASES`.
 7. **Fechas** siempre por `parseAnyDate()` (soporta serial Excel, dd/mm/yyyy, ISO). No uses
    `new Date(str)` directo.
 

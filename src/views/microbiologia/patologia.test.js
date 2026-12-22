@@ -112,6 +112,9 @@ describe('H3 · isPatRow / patFecha', () => {
   it('la fecha sale de «Fecha muestreo» y cae a «Fecha resultados» si falta', () => {
     expect(patFecha(patRow())).toBe('04/09/2026');
     expect(patFecha(patRow({ 'Fecha muestreo': '', 'Fecha resultados': '06/09/2026' }))).toBe('06/09/2026');
+    expect(patFecha(patRow({ 'Fecha muestreo': '   ', 'Fecha resultados': '06/09/2026' })), 'sólo espacios = vacía').toBe('06/09/2026');
+    expect(patFecha({ _SheetOrigin: 'Patología en Fresco', 'Fecha Muestreo': '05/09/2026' }), 'con mayúscula').toBe('05/09/2026');
+    expect(patFecha(null)).toBe('');
   });
 });
 
