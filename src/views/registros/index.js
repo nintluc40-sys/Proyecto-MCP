@@ -7,8 +7,8 @@
    se aloja su shell + motor dentro de esta vista:
      · CSS portada y scopeada bajo `.registros-app` (registros.css).
      · Shell (login por módulo + PIN + topbar + tabs + modales) en shell.html.
-     · Motor (engine.js) y librería QR servidos desde /public/registros, cargados
-       de forma DIFERIDA al entrar por primera vez (auto-bootean contra el DOM).
+     · Motor (engine.js) servido desde /public/registros (la librería QR del portal de
+       Evidencias se retiró con él el 2026-12-16), cargado de forma DIFERIDA al entrar por primera vez (auto-bootean contra el DOM).
    Persistencia: mismas claves `larv4_` (mismo origen). Sync: mismo GAS desplegado.
    Login por ROL: interno a esta vista (rejilla de módulos + PIN del original).
    ============================================================ */
@@ -96,7 +96,7 @@ function loadScript(src) {
     }
     const s = document.createElement('script');
     s.src = src;
-    s.async = false; // preserva el orden QR → engine
+    s.async = false; // un script clásico, en orden (hoy sólo engine.js; antes iba la librería QR delante)
     s.dataset.rg = src;
     s.onload = () => { s.dataset.loaded = '1'; resolve(); };
     s.onerror = () => reject(new Error('No se pudo cargar ' + src));

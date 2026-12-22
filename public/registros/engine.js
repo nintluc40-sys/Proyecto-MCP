@@ -31675,7 +31675,7 @@ const MIC_LVL_TXT = { v:"Mínimo", y:"Leve", o:"Moderado", r:"Elevado" };
    para todo. La MISMA tabla que el tablero (`unidadUFC` en src/views/microbiologia/data.js, H-011): el AGUA por mL, el
    ANIMAL por gramo y la SUPERFICIE (hisopados y placa ambiental) por placa; Larvicultura · Muestra y · Despacho según su
    tipo de muestra; Externas y Maduración · Despacho según su Tipo, y sin él «UFC» a secas. Lo vigila
-   micUnidad.paridad.test.js, que compara las dos tablas formato a formato. Sólo el RÓTULO: el valor no cambia. */
+   src/views/registros/lib/micUnidad.test.js, que compara las dos tablas formato a formato. Sólo el RÓTULO: el valor no cambia. */
 const MIC_UNIDAD_FORMATO = {
   reservorios:"mL", "mad-agua":"mL", ras:"mL", "agua-mar":"mL", "agua-limpia-mar":"mL", "algas-mensual":"mL", "algas-r":"mL",
   artemia:"g", "mad-principal":"g", "mad-ensayo":"g", "alim-vivo":"g",

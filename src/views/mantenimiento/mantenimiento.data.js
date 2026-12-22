@@ -26,7 +26,9 @@ import {
 export { MNT_TRAB_SHEET, MNT_LECT_SHEET };
 export const MNT_EQUIPOS_SHEET = 'Mantenimiento Equipos';
 export const MNT_PLAN_SHEET = 'Mantenimiento Plan';
-/* Las cuatro hojas: ninguna es un registro del laboratorio, así que no mueven la «última fecha» (core/sheets.js). */
+/* Las cuatro hojas: ninguna es un registro del laboratorio, así que no mueven la «última fecha». Eso lo hace
+   `FUERA_DEL_RANGO` de core/sheets.js con sus nombres escritos aparte (core/ no importa de views/): esta lista no la lee,
+   y las ata src/core/sheets.mantenimiento.test.js, que falla si se renombra una sola. */
 export const MNT_HOJAS = [MNT_TRAB_SHEET, MNT_LECT_SHEET, MNT_EQUIPOS_SHEET, MNT_PLAN_SHEET];
 /* Las cabeceras de las dos hojas a mano. Las prepara el archivo para pegar (fuera del repo) y se leen con tolerancia. */
 export const MNT_EQUIPOS_HEADERS = ['Código', 'Modelo', 'Serie', 'Ubicación', 'Estado', 'Ajuste horómetro (h)', 'Ajuste desde',
