@@ -143,6 +143,10 @@ que este repo ya vigila a mano en los tres sitios donde no le queda más remedio
   `<select>`, qué hace `selTab` al cambiar de pestaña, el orden en que se pinta— se mira en Chrome (una sonda sobre
   `index (8)` con Google simulado) antes de convertirlo en regla. El 2026-11-09 una regla de Algas suponía que el Área
   traía un valor por defecto; en Chrome arranca vacía, y la prueba, en happy-dom, no lo podía ver.
+- **Una prueba que depende de la HORA fija el reloj**, no sólo la fecha: las grillas de Maduración cambian de día a las 02:00
+  (`_madGridDiaDeLaApp`), y una suite que cruzó esa hora a mitad de prueba sembró en un día y buscó en otro (2026-12-18).
+  Las de las grillas llevan `relojAMediodia()` en el `beforeEach` (`vi.useFakeTimers({ toFake: ['Date', …] })` y
+  `vi.setSystemTime` a las 12:00 de hoy) y `vi.useRealTimers()` en el `afterEach`.
 - **Una prueba que comprueba que algo NO pasa** («no pregunta», «no envía») comprueba también que lo demás SÍ pasó (la
   sesión se abrió, el registro llegó): si no, pasa igual cuando la función no hizo nada.
 
