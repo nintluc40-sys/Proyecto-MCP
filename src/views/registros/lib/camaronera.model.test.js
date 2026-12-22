@@ -4,8 +4,8 @@ import { describe, it, expect } from 'vitest';
 import {
   CAM_CHEQUEADORES, CAM_ENC_HEADERS, CAM_ITEMS, CAM_BLOQUES, CAM_RES_HEADERS, CAM_ESTADO,
   camModLbl, camTqNum, camIso, camEncId, camEncuestaVacia, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila,
-  camEncResumen, camPct, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
-  camMicroDelTanque, camMicroNiveles, camEsNombre, camFirmaValida, camFirmaTrazos, camFirmaSVG, CAM_SEMAFORO, camSemNivel, camEncSemaforo,
+  camPct, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
+  camMicroDelTanque, camMicroNiveles, camFirmaValida, camFirmaTrazos, camFirmaSVG, CAM_SEMAFORO, camSemNivel, camEncSemaforo,
 } from './camaronera.model.js';
 
 const larv = (f, corr, tq, extra = {}) => Object.assign({ Fecha: f, Corrida: corr, 'Módulo': 'M01', Tanque: 'TQ ' + tq,
@@ -17,8 +17,6 @@ const objDe = (fila) => Object.fromEntries(CAM_ENC_HEADERS.map((h, i) => [h, fil
 describe('Camaronera · la lista y las preguntas', () => {
   it('los cinco chequeadores del usuario, y nadie más', () => {
     expect(CAM_CHEQUEADORES).toEqual(['Jesús Delgado', 'Darwin Rodríguez', 'Laura Conde', 'Luis Méndez', 'Angel Tómala']);
-    expect(camEsNombre('Laura Conde')).toBe(true);
-    expect(camEsNombre('laura conde')).toBe(false);
   });
   it('las 12 preguntas del Word en 5 bloques; la 2 admite «No se analizó»', () => {
     expect(CAM_BLOQUES.map((b) => b.items.length)).toEqual([2, 2, 3, 3, 2]);
@@ -97,7 +95,6 @@ describe('Camaronera · la encuesta', () => {
     expect(v.e.r.necrosis).toBe('Sí');
     expect(v.e.p.necrosis).toBe('12');
     expect(v.e.p.nado).toBe('');
-    expect(camEncResumen(v.e)).toEqual({ si: 1, max: 12 });
     expect(o.Firma).toBe(FIRMA);
     expect(v.e.firma).toBe(FIRMA);
   });

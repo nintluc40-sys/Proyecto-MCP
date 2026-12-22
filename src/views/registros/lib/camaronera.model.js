@@ -72,7 +72,6 @@ function camModLbl(v){
   return n >= 1 && n <= 10 ? "M" + String(n).padStart(2, "0") : "";
 }
 function camCorr(v){ return camTxt(v).replace(/\.0+$/, ""); }
-function camEsNombre(n){ return CAM_CHEQUEADORES.indexOf(n) !== -1; }
 /** Fecha de una celda (texto «aaaa-mm-dd», «dd/mm/aaaa» o Date) → «aaaa-mm-dd»; si no se entiende, "". */
 function camIso(v){
   if(v instanceof Date && !isNaN(v)) return v.getFullYear() + "-" + String(v.getMonth() + 1).padStart(2, "0") + "-" + String(v.getDate()).padStart(2, "0");
@@ -162,17 +161,6 @@ function camEncuestaDesdeFila(o){
   e.firma = camTxt(o.Firma);
   return { fecha: camIso(o.Fecha), hora: camTxt(o.Hora), chequeador: camTxt(o.Chequeador), modulo: camModLbl(o["Módulo"]),
     corrida: camCorr(o.Corrida), tanque: camTqNum(o.Tanque), id: camTxt(o.ID), e: e };
-}
-/** Cuántos ítems salieron «Sí» y el mayor % de ellos (para pintar el seguimiento). */
-function camEncResumen(e){
-  let si = 0, max = null;
-  CAM_ITEMS.forEach(function(it){
-    if(camTxt(e.r[it.k]) !== "Sí") return;
-    si++;
-    const pc = camPct(e.p[it.k]);
-    if(pc !== null && (max === null || pc > max)) max = pc;
-  });
-  return { si: si, max: max };
 }
 /* El semáforo de una encuesta (2026-12-08, usuario): cuántas preguntas salieron «Sí» SOBRE las contestadas Sí/No
    («No se analizó» y las vacías no cuentan): «2/10». Cortes (decididos): ningún Sí = Excelente; hasta 1/4 = Bueno;
@@ -292,8 +280,8 @@ export {
   CAM_CHEQUEADORES, CAM_SUPERVISOR, CAM_SHEET_RES, CAM_SHEET_ENC, CAM_RES_HEADERS, CAM_ESTADO, CAM_SN, CAM_SNX, CAM_BLOQUES,
   CAM_ITEMS, CAM_OBS_MAX, CAM_ENC_HEADERS, CAM_FIRMA_W, CAM_FIRMA_H, CAM_FIRMA_MAX, CAM_FIRMA_MIN_PUNTOS,
   camFirmaTrazos, camFirmaValida, camFirmaSVG, CAM_MODULOS, CAM_TANQUES, CAM_DESPACHO_COLS,
-  camTxt, camTqNum, camTqLbl, camModLbl, camCorr, camEsNombre, camIso, camClaveTanque, camEncId,
-  camEncuestaVacia, camPct, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila, camEncResumen, CAM_SEMAFORO, camSemNivel, camEncSemaforo,
+  camTxt, camTqNum, camTqLbl, camModLbl, camCorr, camIso, camClaveTanque, camEncId,
+  camEncuestaVacia, camPct, camValidarEncuesta, camEncuestaFila, camEncuestaDesdeFila, CAM_SEMAFORO, camSemNivel, camEncSemaforo,
   camEsDespacho, camNum, camCorridaEnCurso, camInfoTanque, camReservas, camReservaDe, camEstadoTanques, camPuedeSoltar,
   camMicroDelTanque, camMicroNiveles,
 };
