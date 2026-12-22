@@ -270,7 +270,7 @@ describe('Insumos de Algas · reabrir desde la hoja', () => {
     const m = algInsDesdeHoja(viejas, '570');
     expect(m.dias).toEqual([{ prod: '100' }]);
     expect(m.real).toBe(undefined);
-    expect(m.params).toEqual(algInsParamsDef());
+    expect(m.params).toEqual(algInsParamsExcel('4, 5'));   // 21-12: sin dosis guardadas, las del Excel de SUS módulos
   });
   it('otra corrida, o ninguna: null', () => {
     const hoja = comoObjetos(algInsBuildRows(corrida577()));

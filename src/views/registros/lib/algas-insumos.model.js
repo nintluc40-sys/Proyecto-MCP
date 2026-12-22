@@ -387,6 +387,9 @@ function algInsDesdeHoja(filas, corrida){
   const f0 = mias[0];
   m.corrida = c; m.modulos = algInsModulosDe(f0["Módulos"]); m.tecnico = algInsTxt(f0["Técnico"], 60); m.fecha = algInsFechaIso(f0.Fecha);
   m.hasta = algInsFechaIso(f0["Fecha hasta"]);
+  // 2026-12-21 (usuario: «Las guardadas») · la dosis que la corrida no trae guardada (un insumo que entró después, como
+  // Premasivos o el cloruro férrico) es la del Excel para SUS módulos, no la genérica: la de hoy para esa corrida.
+  m.params = algInsParamsExcel(algInsModulosTxt(m.modulos));
   m.dias = [];
   const vtxt = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? "" : String(x); };
   mias.forEach(function(r){
@@ -458,6 +461,20 @@ function algInsEnRango(c, desde, hasta){
   if(String(hasta || "").trim() !== "" && cmp(c, String(hasta).trim()) > 0) return false;
   return true;
 }
+/* 2026-12-21 (usuario: «Las de la hoja») · LAS CORRIDAS QUE LA 📑 BITÁCORA OFRECE PARA CORREGIR: las del resumen de la hoja
+   cuyo periodo toca el último mes, es decir, su «Fecha hasta» (o su Fecha, si no tiene periodo) cae a ALG_INS_BIT_DIAS días
+   o menos de `hoy`; una fecha futura también entra. Sin fecha legible, fuera. Conserva el orden del resumen. */
+const ALG_INS_BIT_DIAS = 30;
+function algInsDelUltimoMes(resumen, hoy, dias){
+  const h = algInsFechaIso(hoy);
+  if(!algInsFechaValida(h)) return [];
+  const n = (dias == null || !isFinite(Number(dias))) ? ALG_INS_BIT_DIAS : Number(dias);
+  const corte = new Date(Date.UTC(Number(h.slice(0, 4)), Number(h.slice(5, 7)) - 1, Number(h.slice(8, 10))) - n * 86400000).toISOString().slice(0, 10);
+  return (resumen || []).filter(function(r){
+    const f = algInsFechaValida(algInsFechaIso((r || {}).hasta)) ? algInsFechaIso(r.hasta) : algInsFechaIso((r || {}).fecha);
+    return algInsFechaValida(f) && f >= corte;
+  });
+}
 const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Fecha hasta","Producto","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
 /** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado. */
 function algInsExcelVarias(resumen, desde, hasta){
@@ -518,5 +535,5 @@ export {
   ALG_INS_DOSIS_MOD, algInsParamsExcel, algInsDosisPrevias, algInsDato,
   ALG_INS_EXCEL_VARIAS_CAB, algInsNum, algInsFechaValida, algInsFechaIso, algInsModulosTxt, algInsParam, algInsNuevo, algInsDiaVacio,
   algInsDiaCalc, algInsCalcular, algInsBuildRows, buildAlgInsPayload, algInsValidar, algInsDesdeHoja, algInsResumenHoja, algInsEnRango,
-  algInsExcelVarias, algInsExcelCorrida, algInsHasta, algInsPeriodoDias, algInsPeriodoTxt, algInsParamsMigrar, algInsParamsDef, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
+  algInsExcelVarias, algInsExcelCorrida, ALG_INS_BIT_DIAS, algInsDelUltimoMes, algInsHasta, algInsPeriodoDias, algInsPeriodoTxt, algInsParamsMigrar, algInsParamsDef, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
 };

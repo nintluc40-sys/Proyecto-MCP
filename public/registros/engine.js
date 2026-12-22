@@ -6593,6 +6593,9 @@ function algInsDesdeHoja(filas, corrida){
   const f0 = mias[0];
   m.corrida = c; m.modulos = algInsModulosDe(f0["Módulos"]); m.tecnico = algInsTxt(f0["Técnico"], 60); m.fecha = algInsFechaIso(f0.Fecha);
   m.hasta = algInsFechaIso(f0["Fecha hasta"]);
+  // 2026-12-21 (usuario: «Las guardadas») · la dosis que la corrida no trae guardada (un insumo que entró después, como
+  // Premasivos o el cloruro férrico) es la del Excel para SUS módulos, no la genérica: la de hoy para esa corrida.
+  m.params = algInsParamsExcel(algInsModulosTxt(m.modulos));
   m.dias = [];
   const vtxt = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? "" : String(x); };
   mias.forEach(function(r){
@@ -6663,6 +6666,20 @@ function algInsEnRango(c, desde, hasta){
   if(String(desde || "").trim() !== "" && cmp(c, String(desde).trim()) < 0) return false;
   if(String(hasta || "").trim() !== "" && cmp(c, String(hasta).trim()) > 0) return false;
   return true;
+}
+/* 2026-12-21 (usuario: «Las de la hoja») · LAS CORRIDAS QUE LA 📑 BITÁCORA OFRECE PARA CORREGIR: las del resumen de la hoja
+   cuyo periodo toca el último mes, es decir, su «Fecha hasta» (o su Fecha, si no tiene periodo) cae a ALG_INS_BIT_DIAS días
+   o menos de `hoy`; una fecha futura también entra. Sin fecha legible, fuera. Conserva el orden del resumen. */
+const ALG_INS_BIT_DIAS = 30;
+function algInsDelUltimoMes(resumen, hoy, dias){
+  const h = algInsFechaIso(hoy);
+  if(!algInsFechaValida(h)) return [];
+  const n = (dias == null || !isFinite(Number(dias))) ? ALG_INS_BIT_DIAS : Number(dias);
+  const corte = new Date(Date.UTC(Number(h.slice(0, 4)), Number(h.slice(5, 7)) - 1, Number(h.slice(8, 10))) - n * 86400000).toISOString().slice(0, 10);
+  return (resumen || []).filter(function(r){
+    const f = algInsFechaValida(algInsFechaIso((r || {}).hasta)) ? algInsFechaIso(r.hasta) : algInsFechaIso((r || {}).fecha);
+    return algInsFechaValida(f) && f >= corte;
+  });
 }
 const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Fecha hasta","Producto","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
 /** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado. */
@@ -8709,6 +8726,7 @@ function renderBitacora(){
         </div>
       </div>
     </div>`;
+    _bitAinsMontar(fp);   // 🧪 2026-12-21 · las corridas de Insumos, también sin registros de Lab_Algas
     return;
   }
 
@@ -8793,6 +8811,65 @@ function renderBitacora(){
       </div>
     </div>
   </div>`;
+  _bitAinsMontar(fp);   // 🧪 2026-12-21 · las corridas de Insumos del último mes, debajo
+}
+/* 🧪 2026-12-21 (usuario) · LAS CORRIDAS DE INSUMOS, EN LA BITÁCORA, PARA CORREGIRLAS. Debajo de los registros de Lab_Algas,
+   las corridas de la hoja «Insumos Algas» cuyo periodo toca el último mes (algInsDelUltimoMes), guardadas desde cualquier
+   equipo («Las de la hoja»): se leen de la hoja, así que necesitan señal; sin ella se ve la última lectura de esta sesión.
+   ✏️ abre la corrida en la pestaña 🧪 Insumos con sus dosis guardadas («Las guardadas»), y «☁️ Guardar y sincronizar» la
+   REEMPLAZA entera en la hoja, como siempre. Si la corrida tiene un envío en la cola de este equipo, se abre ése: es lo más
+   nuevo. La hoja se relee al abrir la Bitácora si la última lectura tiene más de BIT_AINS_RELEER_MS, o con 🔄. */
+const BIT_AINS_RELEER_MS = 2 * 60 * 1000;
+let _bitAins = { hoja: null, ts: 0, leyendo: false, error: false };
+function _bitAinsMontar(fp){
+  if(!fp) return;
+  let box = document.getElementById("bit-ains");
+  if(!box){ box = document.createElement("div"); box.id = "bit-ains"; fp.appendChild(box); }
+  _bitAinsPintar();
+  if(!_bitAins.leyendo && Date.now() - _bitAins.ts > BIT_AINS_RELEER_MS) bitAinsLeer();
+}
+async function bitAinsLeer(){
+  if(_bitAins.leyendo) return;
+  _bitAins.leyendo = true; _bitAins.error = false; _bitAinsPintar();
+  let hoja = null;
+  try{ hoja = await _madHojaFresca(ALG_INS_SHEET); }catch(_){ hoja = null; }
+  _bitAins.leyendo = false;
+  if(hoja){ _bitAins.hoja = hoja; _bitAins.ts = Date.now(); } else _bitAins.error = true;
+  _bitAinsPintar();
+}
+function _bitAinsHTML(){
+  const cab = '<div class="fc" style="margin-top:12px"><div class="fc-h"><div class="fc-t">🧪 Insumos · corridas del último mes</div>'
+    + '<button class="btn" type="button" onclick="bitAinsLeer()" title="Vuelve a leer la hoja" style="font-size:11px">🔄 Actualizar</button></div><div class="fc-b">';
+  const pie = '<div style="margin-top:8px;font-size:10.5px;color:var(--tx3);line-height:1.6">ℹ️ Las corridas de la hoja «' + escapeHtml(ALG_INS_SHEET) + '» de los últimos ' + ALG_INS_BIT_DIAS
+    + ' días (por su «Fecha hasta», o su fecha si no tiene periodo), guardadas desde cualquier equipo. Usa <b>✏️ Editar</b> para abrirla en 🧪 Insumos, corregirla y volver a guardarla: al guardar, reemplaza entera la de la hoja.</div></div></div>';
+  if(!_bitAins.hoja){
+    return cab + (_bitAins.leyendo ? '<div style="font-size:12px;color:#64748b">⏳ Leyendo la hoja…</div>'
+      : '<div style="font-size:12px;color:#92400e">No se pudo leer la hoja (sin señal o sin GAS). Pulsa 🔄 Actualizar cuando haya conexión.</div>') + pie;
+  }
+  const lista = algInsDelUltimoMes(algInsResumenHoja(_bitAins.hoja), today());
+  const aviso = _bitAins.leyendo ? '<div style="font-size:11px;color:#64748b;margin-bottom:6px">⏳ Actualizando…</div>'
+    : _bitAins.error ? '<div style="font-size:11px;color:#92400e;margin-bottom:6px">⚠ No se pudo volver a leer la hoja: se muestra la última lectura.</div>' : '';
+  if(!lista.length) return cab + aviso + '<div style="font-size:12px;color:#64748b">No hay corridas del último mes en la hoja.</div>' + pie;
+  const filas = lista.map(function(r){
+    return '<tr><td style="font-weight:700">' + escapeHtml(r.corrida) + '</td><td>' + escapeHtml(algInsPeriodoTxt(r.fecha, r.hasta)) + '</td><td>' + escapeHtml(r.modulos || "—") + '</td><td>' + escapeHtml(r.tecnico || "—") + '</td>'
+      + '<td><button class="btn" type="button" data-c="' + escapeHtml(r.corrida) + '" onclick="bitAinsEditar(this.getAttribute(\'data-c\'))" title="Abrir esta corrida en 🧪 Insumos para corregirla" style="font-size:11px">✏️ Editar</button></td></tr>';
+  }).join("");
+  return cab + aviso + '<div class="tw"><table class="ft" style="font-size:12px"><thead><tr><th>Corrida</th><th>Periodo</th><th>Módulos</th><th>Técnico</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' + pie;
+}
+function _bitAinsPintar(){ const b = document.getElementById("bit-ains"); if(b) b.innerHTML = _bitAinsHTML(); }
+function bitAinsEditar(c){
+  const cc = algInsTxt(c, 20); if(!cc) return;
+  // Lo que haya sin guardar en la ficha (abierta en esta sesión o en su borrador) se pierde: se pregunta antes.
+  const antes = _algInsEst || _algInsBorrLeer();
+  if(antes && antes.sucio && !confirm("La ficha 🧪 Insumos tiene cambios sin guardar" + (antes.cargadaDe ? " (corrida " + antes.cargadaDe + ")" : "") + ".\nSe reemplazarán por la corrida " + cc + ". ¿Seguir?")) return;
+  const cola = _algInsDeCola(cc);
+  const m = cola || (_bitAins.hoja ? algInsDesdeHoja(_bitAins.hoja, cc) : null);
+  if(!m){ toast("La corrida " + cc + " ya no está en lo leído de la hoja. Pulsa 🔄 Actualizar.", "warn", 5000); return; }
+  selTab("insalgas");   // monta la ficha si aún no lo estaba
+  if(!_algInsEst) _algInsEst = _algInsEstNuevo();
+  if(_bitAins.hoja) _algInsEst.hoja = _bitAins.hoja;   // para el cuadro de corridas guardadas de la ficha
+  _algInsCargar(m, cola ? "cola" : "hoja");
+  toast("Corrida " + cc + (cola ? " abierta desde la cola de este dispositivo" : " abierta desde la hoja") + ": corrígela y pulsa ☁️ Guardar y sincronizar.", "info", 5000);
 }
 
 /* ── PDF de la Bitácora · un PDF por día con todos los registros ── */
