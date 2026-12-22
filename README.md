@@ -629,6 +629,11 @@ final (Sala, 54 columnas; Zonas, 27), porque las llaves son por posición. Por e
 `LIMITS.mad.maxCols` a 60. En pantalla y en el PDF van en el orden de la hora; el tablero las lee por su
 nombre, y en el detalle de una sala, «Período» dibuja el **mínimo, el promedio y el máximo** de cada día. Las
 zonas suman **Reservorio 3** (bajo el 2) y **Torre** (bajo RAS), por área y sin tanque, como los reservorios.
+*(2026-12-22.)* **📋 Copiar Wsp** (en 🏠 Salas) copia lo que está en pantalla. Por sala, va la última hora con
+temperatura del tanque, con su Entrada y su Ambiente, y el último O₂ del día. Debajo va **«Áreas extras: (C; O2)»**:
+Playa, Ras, Reservorio 1, 2 y 3 y Torre, en ese orden, una línea por área con «temperatura; oxígeno». Se toman con la
+misma regla que las salas; si su hora no es la de la cabecera, va al lado, y la lectura que falta sale «—». Ambiente y
+los tanques de las salas de desove no salen. El aviso dice qué sala o área no está guardada o sincronizada.
 
 **🍤 Alimentación** es la única ficha que no registra lo ocurrido sino lo que hay que dar: por
 sala se define una agenda de tomas (hora · alimento · % de biomasa) y la ración sale de

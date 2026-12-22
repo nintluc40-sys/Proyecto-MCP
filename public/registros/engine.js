@@ -21528,9 +21528,31 @@ function _madSalasPintaEstado(libro){
    pulsar. Decisiones del usuario: por sala, la ÚLTIMA hora con temperatura del tanque; Entrada y Ambiente de ESA hora; el
    oxígeno, la última medición del día; una sala sin temperatura no sale. Cabecera con fecha y hora (si las salas difieren
    de hora, va la de cada una), decimales con coma. Copia lo que está en PANTALLA y avisa si algo no está guardado o
-   sincronizado. Una línea sin valor no se escribe. */
+   sincronizado. Una línea sin valor no se escribe.
+   2026-12-22 (usuario) · y debajo, «Áreas extras: (C; O2)»: una línea por área, «Nombre: temperatura; oxígeno». Decisiones:
+   sólo las 6 del ejemplo, con sus nombres y en su orden (_MAD_WSP_AREAS: «Agua de playa» se escribe «Playa»); de cada
+   una, como en las salas, la temperatura de su ÚLTIMA hora y el O₂ de la última medición del día; si su hora no es la
+   de la cabecera, va al lado («Torre (18:00): …»); la lectura que falta, «—»; sin ninguna de las dos, el área no sale. */
 const _madWspNum = function(n){ return String(n).replace(".", ","); };
-function madSalasTextoWsp(filas, fecha){
+const _MAD_WSP_AREAS = [["Agua de playa", "Playa"], ["RAS", "Ras"], ["Reservorio 1", "Reservorio 1"], ["Reservorio 2", "Reservorio 2"],
+  ["Reservorio 3", "Reservorio 3"], ["Torre", "Torre"]];
+function _madWspVale(v){ return v !== "" && v != null && isFinite(v); }
+/** Las áreas extras de la grilla de zonas (las filas de _collectZonasGrid), en el orden y con el nombre del mensaje. */
+function _madWspAreas(zonas){
+  const out = [];
+  _MAD_WSP_AREAS.forEach(function(par){
+    const d = (zonas || []).find(function(z){ return z && z.zona === par[0] && String(z.tanque == null ? "" : z.tanque) === ""; });
+    if(!d) return;
+    let i = -1, j = -1;
+    _SALA_TEMP_KEYS.forEach(function(k, ki){ if(_madWspVale(d[k])) i = ki; });
+    _SALA_OX_KEYS.forEach(function(k, ki){ if(_madWspVale(d[k])) j = ki; });
+    if(i < 0 && j < 0) return;
+    const hora = (i >= 0 ? _SALA_TEMP_KEYS[i].replace("temp_", "") : _SALA_OX_KEYS[j].replace("ox_", "")) + ":00";
+    out.push({ zona: par[0], nombre: par[1], hora: hora, t: i >= 0 ? d[_SALA_TEMP_KEYS[i]] : "", ox: j >= 0 ? d[_SALA_OX_KEYS[j]] : "" });
+  });
+  return out;
+}
+function madSalasTextoWsp(filas, fecha, zonas){
   const salas = [];
   (filas || []).forEach(function(d){
     let i = -1;
@@ -21541,10 +21563,14 @@ function madSalasTextoWsp(filas, fecha){
     const h = _SALA_TEMP_KEYS[i].replace("temp_", "");
     salas.push({ sala: d.sala, hora: h + ":00", ent: d[_SALA_ENT_KEYS[i]], tq: d[_SALA_TEMP_KEYS[i]], amb: d[_SALA_AMB_KEYS[i]], ox: ox });
   });
-  if(!salas.length) return { texto: "", salas: [] };
-  const unaHora = salas.every(function(x){ return x.hora === salas[0].hora; });
+  const areas = _madWspAreas(zonas);
+  if(!salas.length && !areas.length) return { texto: "", salas: [], areas: [] };
+  // La hora de la cabecera es la de las salas (si todas la comparten); sin salas, la de las áreas.
+  const base = salas.length ? salas : areas;
+  const unaHora = base.every(function(x){ return x.hora === base[0].hora; });
+  const horaCab = unaHora ? base[0].hora : "";
   const f = String(fecha || "").split("-");
-  const cab = "Temperaturas de módulos · " + (f.length === 3 ? f[2] + "/" + f[1] : fecha) + (unaHora ? " · " + salas[0].hora : "");
+  const cab = "Temperaturas de módulos · " + (f.length === 3 ? f[2] + "/" + f[1] : fecha) + (horaCab ? " · " + horaCab : "");
   const vale = function(v){ return v !== "" && v != null && isFinite(v); };
   const bloques = salas.map(function(x){
     const l = [x.sala + (unaHora ? "" : " (" + x.hora + ")") + ":"];
@@ -21554,7 +21580,14 @@ function madSalasTextoWsp(filas, fecha){
     if(vale(x.ox)) l.push("Oxígeno: " + _madWspNum(x.ox));
     return l.join("\n");
   });
-  return { texto: cab + "\n\n" + bloques.join("\n\n"), salas: salas.map(function(x){ return x.sala; }) };
+  if(areas.length){
+    const v = function(n){ return vale(n) ? _madWspNum(n) : "—"; };
+    bloques.push(["Áreas extras: (C; O2)"].concat(areas.map(function(a){
+      return a.nombre + (a.hora === horaCab ? "" : " (" + a.hora + ")") + ": " + v(a.t) + "; " + v(a.ox);
+    })).join("\n"));
+  }
+  return { texto: cab + "\n\n" + bloques.join("\n\n"), salas: salas.map(function(x){ return x.sala; }),
+           areas: areas.map(function(a){ return a.nombre; }) };
 }
 /* Qué salas del mensaje no están guardadas (lo de pantalla difiere de lo guardado en las claves que se copian) o no
    sincronizadas. */
@@ -21567,6 +21600,21 @@ function _madWspPendientes(filas, fecha){
     const r = guard[d.sala];
     const igual = r && claves.every(function(k){ const a = d[k], b = r.data[k]; return (a === "" || a == null ? "" : String(+a)) === (b === "" || b == null ? "" : String(+b)); });
     if(!igual) sinGuardar.push(d.sala); else if(!r.synced) sinSync.push(d.sala);
+  });
+  return { sinGuardar: sinGuardar, sinSync: sinSync };
+}
+/* Lo mismo para las áreas extras del mensaje (por su nombre del mensaje): lo de pantalla frente a lo guardado en zonas. */
+function _madWspPendientesZonas(zonas, fecha){
+  const guard = {};
+  loadMad("zonas").forEach(function(r){ if(r && r.data && r.data.fecha === fecha && String(r.data.tanque == null ? "" : r.data.tanque) === "") guard[r.data.zona] = r; });
+  const claves = _SALA_TEMP_KEYS.concat(_SALA_OX_KEYS);
+  const sinGuardar = [], sinSync = [];
+  _MAD_WSP_AREAS.forEach(function(par){
+    const d = (zonas || []).find(function(z){ return z && z.zona === par[0] && String(z.tanque == null ? "" : z.tanque) === ""; });
+    if(!d) return;
+    const r = guard[par[0]];
+    const igual = r && claves.every(function(k){ const a = d[k], b = r.data[k]; return (a === "" || a == null ? "" : String(+a)) === (b === "" || b == null ? "" : String(+b)); });
+    if(!igual) sinGuardar.push(par[1]); else if(!r.synced) sinSync.push(par[1]);
   });
   return { sinGuardar: sinGuardar, sinSync: sinSync };
 }
@@ -21585,15 +21633,21 @@ async function madSalasCopiarWsp(){
   const fechaEl = document.getElementById("mad-salas-fecha");
   const fecha = (fechaEl && isValidDate(fechaEl.value)) ? fechaEl.value : today();
   const filas = _collectSalasGrid(fecha);
-  const m = madSalasTextoWsp(filas, fecha);
-  if(!m.texto){ toast("No hay temperaturas de sala en la grilla para copiar.", "warn", 4000); return m; }
+  const zonas = _collectZonasGrid(fecha);
+  const m = madSalasTextoWsp(filas, fecha, zonas);
+  if(!m.texto){ toast("No hay temperaturas de sala ni lecturas de las áreas extras en la grilla para copiar.", "warn", 4000); return m; }
   const usadas = filas.filter(function(d){ return m.salas.indexOf(d.sala) !== -1; });
   const p = _madWspPendientes(usadas, fecha);
+  const pz = _madWspPendientesZonas(zonas.filter(function(z){
+    return _MAD_WSP_AREAS.some(function(par){ return par[0] === z.zona && m.areas.indexOf(par[1]) !== -1; });
+  }), fecha);
+  p.sinGuardar = p.sinGuardar.concat(pz.sinGuardar);
+  p.sinSync = p.sinSync.concat(pz.sinSync);
   const ok = await _madCopiarTexto(m.texto);
   if(!ok){ window.prompt("Copia el mensaje:", m.texto); return m; }
   const ojo = (p.sinGuardar.length ? " · ⚠ Ojo: " + p.sinGuardar.join(", ") + " sin guardar" : "")
             + (p.sinSync.length ? " · ⚠ " + p.sinSync.join(", ") + " sin sincronizar" : "");
-  toast("📋 Copiado para WhatsApp: " + m.salas.length + " sala(s)" + ojo, ojo ? "warn" : "ok", ojo ? 7000 : 3000);
+  toast("📋 Copiado para WhatsApp: " + m.salas.length + " sala(s)" + (m.areas.length ? " y " + m.areas.length + " área(s) extra" : "") + ojo, ojo ? "warn" : "ok", ojo ? 7000 : 3000);
   m.pendientes = p;
   return m;
 }

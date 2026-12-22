@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['renderMadSalas', '_collectSalasGrid', 'buildMadPayload', 'loadMad', 'today', 'MAD_SALA_OPTS',
-  'saveMadSalasGrid', '_madSalasVaciar', 'madSalasTextoWsp', 'madSalasCopiarWsp', '_madWspPendientes'];
+  'saveMadSalasGrid', '_madSalasVaciar', 'madSalasTextoWsp', 'madSalasCopiarWsp', '_madWspPendientes', '_madWspPendientesZonas', 'MAD_ZONAS_FILAS'];
 const H = {};
 let avisos = [];
 let copiado = null;
@@ -196,11 +196,82 @@ describe('📋 Copiar Wsp · el mensaje', () => {
   });
   it('🔴 una sala sin temperatura del tanque no sale (aunque tenga Amb., Ent. u O₂); sin ninguna, mensaje vacío', () => {
     expect(H.madSalasTextoWsp([{ sala: 'Sala 1', amb_14: 30, ent_14: 29, ox_06: 5 }, { sala: 'Sala 2', temp_14: 28 }], F).salas).toEqual(['Sala 2']);
-    expect(H.madSalasTextoWsp([{ sala: 'Sala 1', amb_14: 30 }], F)).toEqual({ texto: '', salas: [] });
+    expect(H.madSalasTextoWsp([{ sala: 'Sala 1', amb_14: 30 }], F)).toEqual({ texto: '', salas: [], areas: [] });
+  });
+});
+
+describe('📋 Copiar Wsp · las áreas extras (2026-12-22, usuario)', () => {
+  const F = '2026-12-20';
+  const Z = (zona, lect) => ({ fecha: F, zona, tanque: '', ...lect });
+  it('🔴 el mensaje del ejemplo: las salas y debajo «Áreas extras: (C; O2)», con sus nombres y en su orden', () => {
+    const m = H.madSalasTextoWsp([
+      { sala: 'Sala 1', temp_20: 29.6, ent_20: 30.3, amb_20: 26.8, ox_20: 5.1 },
+      { sala: 'Sala 2', temp_20: 29.4, ent_20: 30.2, amb_20: 26.8, ox_18: 5.3 },
+    ], F, [
+      Z('Torre', { temp_20: 29.5, ox_20: 5.5 }),          // en la grilla va antes que Agua de playa: en el mensaje, al final
+      Z('Reservorio 1', { temp_20: 29.1, ox_20: 5.6 }),
+      Z('Agua de playa', { temp_20: 28.7, ox_20: 5.8 }),
+      Z('RAS', { temp_20: 30.5, ox_20: 5.2 }),
+    ]);
+    expect(m.texto).toBe('Temperaturas de módulos · 20/12 · 20:00\n\n'
+      + 'Sala 1:\nEntrada: 30,3\nTanques: 29,6\nAmbiente: 26,8\nOxígeno: 5,1\n\n'
+      + 'Sala 2:\nEntrada: 30,2\nTanques: 29,4\nAmbiente: 26,8\nOxígeno: 5,3\n\n'
+      + 'Áreas extras: (C; O2)\nPlaya: 28,7; 5,8\nRas: 30,5; 5,2\nReservorio 1: 29,1; 5,6\nTorre: 29,5; 5,5');
+    expect(m.areas).toEqual(['Playa', 'Ras', 'Reservorio 1', 'Torre']);
+  });
+  it('🔴 como en las salas: la ÚLTIMA hora de temperatura y el último O₂; otra hora, al lado; lo que falta, «—»', () => {
+    const m = H.madSalasTextoWsp([{ sala: 'Sala 3', temp_20: 29 }], F, [
+      Z('Reservorio 2', { temp_16: 28.2, temp_18: 28.4, ox_06: 5.9, ox_16: 5.3 }),   // su última hora es 18:00; su último O₂, el de las 16:00
+      Z('Reservorio 3', { temp_20: 28.8 }),                              // sin O₂
+      Z('Torre', { ox_20: 5.7 }),                                         // sin temperatura
+    ]);
+    expect(m.texto.split('\n\n').pop()).toBe('Áreas extras: (C; O2)\nReservorio 2 (18:00): 28,4; 5,3\nReservorio 3: 28,8; —\nTorre: —; 5,7');
+  });
+  it('🔴 sólo las 6 áreas: ni Ambiente ni los tanques de las salas de desove; un área sin lecturas no sale', () => {
+    const m = H.madSalasTextoWsp([{ sala: 'Sala 3', temp_20: 29 }], F, [
+      Z('Ambiente', { temp_20: 26, ox_20: 6 }),
+      { fecha: F, zona: 'Sala desove (masivos)', tanque: 2, temp_20: 29.9, ox_20: 5 },
+      { fecha: F, zona: 'Torre', tanque: 1, temp_20: 30 },            // con tanque no es el área
+      Z('RAS', {}),
+    ]);
+    expect(m.areas).toEqual([]);
+    expect(m.texto).not.toContain('Áreas extras');
+  });
+  it('🔴 sin salas, salen las áreas, y la cabecera lleva su hora', () => {
+    const m = H.madSalasTextoWsp([], F, [Z('Torre', { temp_22: 29.5, ox_22: 5.5 })]);
+    expect(m.texto).toBe('Temperaturas de módulos · 20/12 · 22:00\n\nÁreas extras: (C; O2)\nTorre: 29,5; 5,5');
+    expect(m.salas).toEqual([]);
+  });
+  it('🔴 salas a horas distintas: la cabecera no lleva hora y cada área lleva la suya', () => {
+    const m = H.madSalasTextoWsp([{ sala: 'Sala 2', temp_14: 28 }, { sala: 'Sala 5', temp_12: 27.5 }], F, [Z('Torre', { temp_14: 29 })]);
+    expect(m.texto.startsWith('Temperaturas de módulos · 20/12\n')).toBe(true);
+    expect(m.texto).toContain('\nTorre (14:00): 29; —');
   });
 });
 
 describe('📋 Copiar Wsp · el botón', () => {
+  const zon = (nombre) => H.MAD_ZONAS_FILAS.findIndex((f) => f.zona === nombre && f.tanque === '');
+  const ponZ = (nombre, vals) => Object.keys(vals).forEach((k) => {
+    document.querySelector('#fp-zonas [name="zg_' + zon(nombre) + '_' + k + '"]').value = String(vals[k]);
+  });
+  it('🔴 copia también las áreas extras de PANTALLA, y avisa si no están guardadas', async () => {
+    pon('Sala 3', { temp_08: '28.1' });
+    ponZ('Torre', { temp_08: '29.3', ox_08: '5.4' });
+    ponZ('Ambiente', { temp_08: '26' });
+    const m = await H.madSalasCopiarWsp();
+    expect(copiado).toBe(m.texto);
+    expect(copiado).toContain('Áreas extras: (C; O2)\nTorre: 29,3; 5,4');
+    expect(copiado).not.toContain('Ambiente: 26');
+    expect(avisos.at(-1)).toMatch(/1 sala\(s\) y 1 área\(s\) extra.*Sala 3, Torre sin guardar/);
+    H.saveMadSalasGrid();
+    await H.madSalasCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/Sala 3, Torre sin sincronizar/);
+    expect(avisos.at(-1)).not.toMatch(/sin guardar/);
+    ponZ('Torre', { ox_08: '5.6' });   // cambiada en pantalla tras guardar
+    await H.madSalasCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/Torre sin guardar/);
+    expect(avisos.at(-1)).toMatch(/Sala 3 sin sincronizar/);
+  });
   it('🔴 está en la ficha y copia lo de PANTALLA', async () => {
     expect(document.getElementById('sal-wsp-btn').getAttribute('onclick')).toBe('madSalasCopiarWsp()');
     pon('Sala 3', { temp_08: '28.1', ent_08: '29', amb_08: '27.4', ox_06: '5.3' });
@@ -244,6 +315,6 @@ describe('📋 Copiar Wsp · el botón', () => {
   it('nada que copiar → no copia y lo dice', async () => {
     await H.madSalasCopiarWsp();
     expect(copiado).toBe(null);
-    expect(avisos.at(-1)).toMatch(/No hay temperaturas/);
+    expect(avisos.at(-1)).toMatch(/No hay temperaturas de sala ni lecturas de las áreas extras/);
   });
 });
