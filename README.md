@@ -632,12 +632,14 @@ zonas suman **Reservorio 3** (bajo el 2) y **Torre** (bajo RAS), por área y sin
 *(2026-12-22.)* **📋 Copiar Wsp** (en 🏠 Salas) copia lo que está en pantalla. Por sala, va la última hora con
 temperatura del tanque, con su Entrada y su Ambiente, y el último O₂ del día. Debajo va **«Áreas extras: (C; O2)»**:
 Playa, Colector 1 (RAS), Reservorio 1 y 2, Colector 3 (RAS) y Torre, en ese orden, una línea por área con «temperatura; oxígeno». Se toman con la
-misma regla que las salas; si su hora no es la de la cabecera, va al lado, y la lectura que falta sale «—». Ambiente y
-los tanques de las salas de desove no salen. El aviso dice qué sala o área no está guardada o sincronizada.
+misma regla que las salas; si su hora no es la de la cabecera, va al lado, y la lectura que falta sale «—». El área
+Ambiente y los tanques de las salas de desove no salen. El aviso dice qué sala o área no está guardada o sincronizada.
 *(2026-12-22.)* En las zonas, **Reservorio 3** pasó a llamarse **Colector 3 (RAS)** y **RAS**, **Colector 1 (RAS)**,
 cada una en su puesto; la fila **Ambiente** se quitó de la grilla. La hoja no se tocó: lo guardado con «RAS» se lee
-como «Colector 1 (RAS)» (en el tablero y en lo guardado en el equipo) y los días de «Ambiente» siguen saliendo en el
-tablero, al final. El GAS no cambia: no conoce los nombres de las zonas.
+como «Colector 1 (RAS)» y lo guardado con «Reservorio 3» (el 22-12 por la mañana, desde una tablet aún sin
+actualizar), como «Colector 3 (RAS)», en el tablero y en lo guardado en el equipo (si así quedan dos filas del mismo día,
+se juntan en una). Los días de «Ambiente» siguen saliendo en el tablero, al final. El GAS no cambia: no conoce los
+nombres de las zonas.
 
 **🍤 Alimentación** es la única ficha que no registra lo ocurrido sino lo que hay que dar: por
 sala se define una agenda de tomas (hora · alimento · % de biomasa) y la ración sale de

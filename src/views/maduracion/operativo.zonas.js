@@ -21,7 +21,7 @@ export const ZONAS = [
   { zona: 'Sala desove/eclosión 2', tanques: 5 },
   { zona: 'Reservorio 1', tanques: 0 },
   { zona: 'Reservorio 2', tanques: 0 },
-  { zona: 'Colector 3 (RAS)', tanques: 0 },   // 2026-12-21 (usuario); 22-12: antes «Reservorio 3»
+  { zona: 'Colector 3 (RAS)', tanques: 0 },   // 2026-12-21 (usuario); 22-12: antes «Reservorio 3» (ver ZONAS_ANTES)
   // 2026-11-26 (usuario) · tres áreas más, como los reservorios. 2026-12-22 (usuario): fuera «Ambiente»; sus días guardados
   // siguen saliendo, detrás de las del catálogo (como toda zona que no está en él).
   { zona: 'Colector 1 (RAS)', tanques: 0 },   // 2026-12-22 (usuario): antes «RAS»
@@ -29,8 +29,10 @@ export const ZONAS = [
   { zona: 'Agua de playa', tanques: 0 },
 ];
 /** 2026-12-22 (usuario: «leerlos como Colector 1») · el nombre de antes de una zona → el de ahora. Lo guardado en la hoja con el
- *  viejo se lee con el nuevo y cae en la MISMA fila: la hoja no se toca (MAD_ZONAS_ANTES de engine.js, para lo del equipo). */
-export const ZONAS_ANTES = { RAS: 'Colector 1 (RAS)' };
+ *  viejo se lee con el nuevo y cae en la MISMA fila: la hoja no se toca (MAD_ZONAS_ANTES de engine.js, para lo del equipo).
+ *  2026-12-23 (usuario: «leerlo como Colector 3») · y «Reservorio 3»: el 22-12 por la mañana una tablet con la versión anterior
+ *  envió 6 lecturas con ese nombre. */
+export const ZONAS_ANTES = { RAS: 'Colector 1 (RAS)', 'Reservorio 3': 'Colector 3 (RAS)' };
 const horaDe = (columna) => columna.split(' ').pop();
 /** Las horas de las tomas: la temperatura, 2:00 … 0:00; el O₂, 02:00 … 00:00 (cada 2 h desde el 2026-12-21; antes 06 … 00). */
 export const HORAS_TEMP = RESUMEN_TEMPS.map(horaDe);

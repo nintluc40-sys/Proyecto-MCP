@@ -212,6 +212,34 @@ describe('Maduración · Zonas · guardar', () => {
     expect(H.loadMad('zonas').filter((r) => r.data.zona === 'Reservorio 1')[0].data.zona, 'los demás nombres no cambian').toBe('Reservorio 1');
   });
 
+  it('🔴 23-12 · «Reservorio 3» también: y si el nombre deja dos del mismo día, se JUNTAN (la más nueva manda; lo no enviado sigue pendiente)', () => {
+    // Como la tablet del 22-12: «Reservorio 3» por la mañana (enviado) y, ya actualizada, «Colector 3 (RAS)» desde las 18:00.
+    // La lista va de la más nueva a la más vieja.
+    H.saveMadList('zonas', [
+      { id: 'n', ts: 2, synced: true, syncedAt: 2, data: { fecha: HOY(), zona: 'Colector 3 (RAS)', tanque: '', temp_18: 28.9, temp_02: '' } },
+      { id: 'v', ts: 1, synced: true, syncedAt: 1, data: { fecha: HOY(), zona: 'Reservorio 3', tanque: '', temp_02: 28.1, temp_18: 27 } },
+      { id: 'o', ts: 1, synced: true, syncedAt: 1, data: { fecha: OTRO_DIA, zona: 'Reservorio 3', tanque: '', temp_02: 26 } },
+    ]);
+    let l = H.loadMad('zonas');
+    expect(l.map((r) => [r.id, r.data.zona, r.data.fecha === HOY()])).toEqual([['n', 'Colector 3 (RAS)', true], ['o', 'Colector 3 (RAS)', false]]);
+    expect([l[0].data.temp_02, l[0].data.temp_18, l[0].synced], 'la más nueva manda; la vieja llena sus huecos; las dos enviadas').toEqual([28.1, 28.9, true]);
+    H.renderMadSalas();
+    expect([celZ(18, 'temp_02').value, celZ(18, 'temp_18').value]).toEqual(['28.1', '28.9']);
+    // Si la de nombre viejo no estaba enviada, la junta queda pendiente: sus lecturas salen con el nombre de hoy.
+    H.saveMadList('zonas', [
+      { id: 'n', ts: 2, synced: true, syncedAt: 2, data: { fecha: HOY(), zona: 'Colector 3 (RAS)', tanque: '', temp_18: 28.9 } },
+      { id: 'v', ts: 1, synced: false, syncedAt: null, data: { fecha: HOY(), zona: 'Reservorio 3', tanque: '', temp_04: 28.2 } },
+    ]);
+    l = H.loadMad('zonas');
+    expect(l.map((r) => [r.id, r.data.temp_04, r.data.temp_18, r.synced])).toEqual([['n', 28.2, 28.9, false]]);
+    // Dos con la misma llave SIN nombre viejo no se tocan.
+    H.saveMadList('zonas', [
+      { id: 'a', ts: 2, synced: true, data: { fecha: HOY(), zona: 'Torre', tanque: '', temp_02: 1 } },
+      { id: 'b', ts: 1, synced: true, data: { fecha: HOY(), zona: 'Torre', tanque: '', temp_04: 2 } },
+    ]);
+    expect(H.loadMad('zonas').map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
   it('cada (fecha, zona, tanque) es UN registro: guardar otra vez actualiza, y el T1 de otra zona es otro', () => {
     ponerZ(0, 'temp_02', 28);         // masivos · T1
     ponerZ(6, 'temp_02', 29);         // eclosión 1 · T1

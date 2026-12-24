@@ -40,6 +40,16 @@ describe('el catálogo', () => {
     const per = zonasDelPeriodo(filas.concat([Z('2026-12-19', 'RAS', '', { 'Temperatura 2:00': '30' })]), '2026-12-19', '2026-12-20');
     expect(per.map((z) => [z.zona, z.dias])).toEqual([['Colector 1 (RAS)', 2], ['Torre', 1], ['Ambiente', 1]]);
   });
+  it('🔴 23-12 · y lo guardado con «Reservorio 3» (el 22-12, una tablet sin actualizar) se lee como «Colector 3 (RAS)»: una sola fila', () => {
+    const filas = [
+      Z('2026-12-22', 'Reservorio 3', '', { 'Temperatura 2:00': '28.1', 'Temperatura 12:00': '28.6' }),
+      Z('2026-12-22', 'Colector 3 (RAS)', '', { 'Temperatura 18:00': '28.9', 'Oxígeno 18:00': '5.4' }),
+    ];
+    const dia = zonasDelDia(filas, '2026-12-22');
+    expect(dia.map((z) => z.zona)).toEqual(['Colector 3 (RAS)']);
+    expect([dia[0].temp[0], dia[0].temp[5], dia[0].temp[8], dia[0].ox[8]]).toEqual([28.1, 28.6, 28.9, 5.4]);
+    expect(zonasDelPeriodo(filas, '2026-12-22', '2026-12-22').map((z) => [z.zona, z.dias])).toEqual([['Colector 3 (RAS)', 1]]);
+  });
   it('las horas de las tomas son las de la sala: 12 de temperatura (2:00 … 0:00) y 12 de O₂ (cada 2 h desde el 21-12)', () => {
     expect(HORAS_TEMP).toEqual(['2:00', '4:00', '6:00', '8:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '0:00']);
     expect(HORAS_OX).toEqual(['02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '00:00']);

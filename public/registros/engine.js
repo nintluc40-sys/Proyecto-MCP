@@ -167,7 +167,7 @@ const MAD_ZONAS = [
   { zona: "Sala desove/eclosión 2", tanques: 5 },
   { zona: "Reservorio 1",           tanques: 0 },
   { zona: "Reservorio 2",           tanques: 0 },
-  { zona: "Colector 3 (RAS)",       tanques: 0 },   // 2026-12-21 (usuario): «debajo de Reservorio 2»; 22-12: antes «Reservorio 3»
+  { zona: "Colector 3 (RAS)",       tanques: 0 },   // 2026-12-21 (usuario): «debajo de Reservorio 2»; 22-12: antes «Reservorio 3» (ver MAD_ZONAS_ANTES)
   // 2026-11-26 (usuario) · tres áreas más, como los reservorios: una fila cada una, sin tanque. 2026-12-22 (usuario): fuera
   // «Ambiente» (antes «Colector»; lo ya guardado sigue en la hoja y en el tablero).
   { zona: "Colector 1 (RAS)",       tanques: 0 },   // 2026-12-22 (usuario): antes «RAS» (ver MAD_ZONAS_ANTES)
@@ -176,8 +176,9 @@ const MAD_ZONAS = [
 ];
 /* 2026-12-22 (usuario: «leerlos como Colector 1») · LOS NOMBRES DE ANTES. Una fila guardada en este equipo con el nombre viejo
    se lee con el nuevo (loadMad), para que siga en su fila de la grilla; lo que ya está en la hoja no se toca: el tablero lo lee
-   igual (ZONAS_ANTES de operativo.zonas.js). «Reservorio 3» no está: nunca llegó a guardarse. */
-const MAD_ZONAS_ANTES = { "RAS": "Colector 1 (RAS)" };
+   igual (ZONAS_ANTES de operativo.zonas.js). 2026-12-23 (usuario: «leerlo como Colector 3») · y «Reservorio 3»: no tenía filas
+   al renombrarla, pero el 22-12 por la mañana una tablet con la versión anterior envió 6 lecturas con ese nombre. */
+const MAD_ZONAS_ANTES = { "RAS": "Colector 1 (RAS)", "Reservorio 3": "Colector 3 (RAS)" };
 /** Las filas de la grilla de zonas, en su orden: { zona, tanque } (tanque "" en un reservorio). */
 const MAD_ZONAS_FILAS = MAD_ZONAS.reduce(function(out, z){
   if(!z.tanques) out.push({ zona: z.zona, tanque: "" });
@@ -9110,11 +9111,31 @@ function loadMad(ficha){
     if(!raw) return [];
     const arr = JSON.parse(raw);
     if(!Array.isArray(arr)) return [];
-    if(ficha === "zonas") arr.forEach(function(r){   // 2026-12-22 · el nombre de antes, con el de ahora (MAD_ZONAS_ANTES)
-      if(r && r.data && Object.prototype.hasOwnProperty.call(MAD_ZONAS_ANTES, r.data.zona)) r.data.zona = MAD_ZONAS_ANTES[r.data.zona];
-    });
+    if(ficha === "zonas") return _madZonasConNombreDeHoy(arr);   // 2026-12-22 · el nombre de antes, con el de ahora (MAD_ZONAS_ANTES)
     return arr;
   }catch(x){ return []; }
+}
+/* 2026-12-22/23 · Las filas de zonas guardadas en el equipo, con el nombre de HOY (MAD_ZONAS_ANTES). Si el nombre deja dos con la
+   misma llave (Fecha, Zona, Tanque) —el 22-12, una tablet guardó «Reservorio 3» por la mañana y, ya actualizada, «Colector 3 (RAS)»
+   desde las 18:00—, se JUNTAN en la primera (la lista va de la más nueva a la más vieja): cada lectura que sólo trae la otra se
+   suma, y si la otra no estaba enviada, la junta tampoco (para que lo suyo salga). Dos con la misma llave sin nombre viejo no se
+   tocan: no ocurren (_madMergeRow), y si ocurrieran no es esto lo que debe decidirlo. */
+function _madZonasConNombreDeHoy(arr){
+  const out = [], por = {}, renombrada = new Set();
+  arr.forEach(function(r){
+    const d = r && r.data;
+    if(d && Object.prototype.hasOwnProperty.call(MAD_ZONAS_ANTES, d.zona)){ d.zona = MAD_ZONAS_ANTES[d.zona]; renombrada.add(r); }
+    if(!d){ out.push(r); return; }
+    const k = d.fecha + "|" + d.zona + "|" + String(d.tanque == null ? "" : d.tanque);
+    const ya = por[k];
+    if(!ya || (!renombrada.has(r) && !renombrada.has(ya))){ if(!ya) por[k] = r; out.push(r); return; }
+    Object.keys(d).forEach(function(c){
+      const v = ya.data[c];
+      if((v === "" || v == null) && d[c] !== "" && d[c] != null) ya.data[c] = d[c];
+    });
+    if(!r.synced) ya.synced = false;
+  });
+  return out;
 }
 function saveMadList(ficha, list, callado){   // `callado` (2026-11-05): quien llama da su propio aviso (↩ Recuperar)
   if(!MAD_FICHAS.includes(ficha)) return false;
