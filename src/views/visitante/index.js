@@ -234,7 +234,7 @@ const ALG_KEYS = {
   obs: ['Observaciones', 'observaciones', 'Observación', 'observación'],
 };
 // ⚠ COPIA LITERAL de `SYS_CATS`/`sysCat` en views/algas/index.js (no se importan para no
-// arrastrar la vista Algas al bundle base de Visitante). Si tocas una, TOCA LA OTRA.
+// arrastrar la vista Algas a la descarga de Visitante). Si tocas una, TOCA LA OTRA.
 // EXPORTADAS solo para que `algSysCat.sync.test.js` pueda contrastarlas con el original
 // sobre el mismo conjunto de entradas: antes ambos ficheros afirmaban tener ese test y no
 // existía —ni podía existir, porque esto era privado—, así que la salvaguarda que decían

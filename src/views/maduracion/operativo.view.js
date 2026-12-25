@@ -1766,7 +1766,7 @@ function salasHTML(M, F, d, p) {
 
 /* Tarea 2 de la ronda 9 (2026-10-27, usuario) · 🌡️ las ZONAS de desove y los reservorios («Maduración Zonas»), debajo de
    las salas y como su grilla de captura. «Día» (◀ día ▶, por defecto el de la foto): una fila por zona y tanque con sus
-   12 tomas de temperatura y sus 4 de O₂, cada una del color de su estado con los umbrales de la SALA (en todas, también
+   12 tomas de temperatura y las de O₂ (hasta 12), cada una del color de su estado con los umbrales de la SALA (en todas, también
    los reservorios); «Período»: por zona y tanque, los días con lectura y la mínima–media–máxima, con cuántas tomas
    quedaron fuera. Los filtros del tablero no aplican: las zonas no son salas de animales. Las cifras, de
    operativo.zonas.js (puro). */

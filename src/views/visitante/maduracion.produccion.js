@@ -3,7 +3,7 @@
    departamentos, añadir algo que represente a la producción sala y lote de Maduración»).
 
    Se carga DIFERIDO (`import()` en index.js): trae las reglas del tablero de Maduración —el libro de movimientos y los
-   desoves—, que viven fuera del bundle base, y Visitante sí está en él. Módulo PURO: ni DOM ni red.
+   desoves—, y así Visitante abre sin esperarlas. Módulo PURO: ni DOM ni red.
 
    🔑 No se re-calcula nada con reglas propias, para que Visitante no pueda contradecir al tablero:
    · por LOTE, `tablaDeReproduccion` y `totalesDeReproduccion` (🥚 Reproducción): los nauplios por hembra sólo sobre

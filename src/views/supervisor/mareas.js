@@ -17,7 +17,7 @@ import { esc } from '../../core/format.js';
 import { parseAnyDate, fmtShort, yearMonthKey } from '../../core/dates.js';
 import { pearson } from '../../core/util.js';
 import { bindModal } from '../../ui/modal.js';
-// Capas de datos PURAS de laboratorio (ya en el bundle base vía la vista Microbiología) para
+// Capas de datos PURAS de laboratorio (sin la vista Microbiología, que se carga aparte) para
 // la vista de Correlación marea↔laboratorio.
 import { meltRow as micMelt, rowContext as micCtx, isMicroRow } from '../microbiologia/data.js';
 import { calMeasured, calCtx, loadCalRanges, isCalAguaRow } from '../microbiologia/calagua.data.js';

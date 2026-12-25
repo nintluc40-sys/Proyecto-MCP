@@ -190,8 +190,8 @@ volver a abrir esto, esto es lo que ya se midió:
   total por cada unidad presente, también en el KPI de la Placa del Supervisor. Y desde el 2026-12-03 (usuario: «Todas por
   unidad») las gráficas que suman UFC —carga por patógeno, matriz Patógeno × Ubicación, tendencias y colonias de la Placa—
   suman UNA unidad: con más de una en lo filtrado aparece un selector (`data-mic-ufcu`; por omisión UFC/mL) y con una sola,
-  ninguno (`porUnidad` y `unidadesDe`, en `microbiologia/data.js`). ⚠ Las COLONIAS de la Placa del Supervisor
-  (`microColonies`, `supervisor/module.js`) y su «Dominante» todavía suman por patógeno sin mirar la unidad.
+  ninguno (`porUnidad` y `unidadesDe`, en `microbiologia/data.js`). Desde el 2026-12-18, también las colonias de la Placa del
+  Supervisor (`microColonies`, `supervisor/module.js`) y su «Dominante».
 - **Maduración** (🥚): una entrada con DOS familias (selector interno; abre en Operativo).
   - **📋 Operativo** — el TABLERO del registro operativo, cargado DIFERIDO. Barra de filtros común
     (período —con **Rango** (2026-10-03): desde la fecha elegida hasta la foto, que es su «Hasta»— · foto al día ·
@@ -639,6 +639,14 @@ Ambiente y los tanques de las salas de desove no salen. El aviso dice qué sala 
 (2026-12-25) qué temperatura u oxígeno está fuera de rango y por eso no va en el mensaje: un O₂ que no esté entre 0 y 20
 tampoco se guarda, como la temperatura (antes se recortaba a 20 sin avisar). El 📋 Copiar Wsp de 🛢 Tanques, con
 «Temperaturas de Salas» marcado, lleva las mismas áreas extras, leídas de la hoja «Maduración Zonas».
+**📋 Copiar Wsp de 📥 Ingreso, 🔀 Movimientos y 🥚 Desoves** (`madIngCopiarWsp`, `madMovCopiarWsp`, `madDesCopiarWsp`): al revés que el
+de Salas, no copian la pantalla, sino lo que hay en la HOJA de la fecha de la ficha; sin conexión no copian nada, y si quedan filas de ese
+día en la cola del equipo, el aviso dice cuántas no salen. Ingreso va por lote (piscinas, machos y hembras con su peso promedio, dónde
+quedaron); Movimientos, uno por línea con su motivo y el total; Desoves, por lote, con los N2 y N5 contados ese día, su fertilidad (N2 ÷
+huevos) y los nauplios por hembra (N5 ÷ desoves). El de 🛢 Tanques deja marcar qué bloques lleva y recuerda la última elección.
+**📊 Informe de mortalidad en Excel** (en ⚖️ Saldo, `madInfDescargar`): un mes o un rango de hasta 93 días que ya haya terminado; propone el
+último mes completo. Trae una tabla por día, el resumen del periodo y la hoja «Control», que dice los ajustes que hizo (tanques que se
+vacían, partes repetidos, reorganizaciones de sala) y compara el cierre con el último censo.
 *(2026-12-22.)* En las zonas, **Reservorio 3** pasó a llamarse **Colector 3 (RAS)** y **RAS**, **Colector 1 (RAS)**,
 cada una en su puesto; la fila **Ambiente** se quitó de la grilla. La hoja no se tocó: lo guardado con «RAS» se lee
 como «Colector 1 (RAS)» y lo guardado con «Reservorio 3» (el 22-12 por la mañana, desde una tablet aún sin
@@ -1746,7 +1754,7 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
   ofreciendo en el filtro con su aviso. La ficha y los reportes de cada lote dicen en qué MIX participó, con sus cifras. Con una
   sala, cuenta en las salas de sus lotes. No tiene fila en 🧬 Lotes, que es de animales, y 🛢 Tanques no cambia. Lo vigilan
   `mad-mix.test.js`, `operativo.mix.test.js` y su banco `mutar-mad-mix`. **Límite sabido:** las reglas están probadas con
-  datos de prueba y un MIX inyectado en Chrome; aún no hay un MIX real en la hoja, así que falta verlo con el primero.
+  datos de prueba y un MIX inyectado en Chrome. En la hoja ya hay MIX reales (2026-12-25): falta contrastar con ellos lo que enseña la vista.
 - **Los botones lentos leen en PARALELO.** Medido contra el GAS vivo: 13,5 s → 3,4 s.
 
 ### Otras que han costado caras

@@ -1017,7 +1017,7 @@ const horaDe = (columna) => columna.split(' ').pop();
 
 /**
  * El detalle de una sala en el período: el mapa de calor de la temperatura (día × hora, el día más reciente arriba),
- * las cuatro lecturas diarias de oxígeno, y sus tanques con la composición, H:M, densidad, las cargas del Saldo, los
+ * las lecturas diarias de oxígeno (hasta 12, cada 2 horas), y sus tanques con la composición, H:M, densidad, las cargas del Saldo, los
  * pesos de referencia (los de su carga; desde el 2026-10-25) y las observaciones del último parte. Si una sala tiene dos registros el mismo día, cada lectura es
  * la última que la trae. El ambiente es de la SALA: el filtro de lote o de tanque no lo cambia, sólo marca tanques.
  * `partes`: los de `diasDeTanque`.
@@ -1102,8 +1102,8 @@ export function detalleDeSala(M, sala, periodo, F, partes) {
 const minutosDe = (h) => { const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); };
 /**
  * 3 (2026-09-29, usuario) · el ambiente de UN día en el detalle de una sala («que siempre muestren la información del día»):
- * sus 12 tomas de temperatura con su estado y sus 4 lecturas de oxígeno, sobre el MISMO eje de horas —el de la
- * temperatura, 2:00 … 0:00; el oxígeno cae en 6:00, 12:00, 18:00 y 0:00—. Un día fuera del período del detalle, vacío.
+ * sus 12 tomas de temperatura con su estado y sus lecturas de oxígeno (hasta 12), sobre el MISMO eje de horas —el de la
+ * temperatura, 2:00 … 0:00; el oxígeno, hasta el 21-12-2026, sólo en 6:00, 12:00, 18:00 y 0:00—. Un día fuera del período del detalle, vacío.
  * `ultimaTemp` / `ultimaOx`: el último día ANTERIOR con alguna lectura de cada una (en todo el registro de la sala), para
  * decirlo cuando éste no tiene ninguna.
  * @param {object} d      lo de `detalleDeSala`
