@@ -408,6 +408,40 @@ function nochesViva(rec, v) {
   return fin < ini ? 0 : Math.round((dia0(fin) - dia0(ini)) / 864e5) + 1;
 }
 const tasa = (desoves, noches) => (noches ? (desoves / noches) * 100 : null);
+/** Las noches vivas de cada hembra en la ventana, REPARTIDAS por ubicación (2026-12-24, usuario: «Repartir las noches»):
+ *  cada noche cuenta UNA vez, donde estaba según su último evento o traslado conocido; antes del primero, donde se la vio
+ *  primero (o el origen, si fue un traslado); sin ninguno, donde dice la MATRIZ. Antes, una hembra con eventos en dos
+ *  tanques sumaba TODAS sus noches en los dos, y el de menos estancia salía con la tasa hundida. Sigue el lote y el código,
+ *  no la sala ni el tanque: eso lo decide la ubicación de cada noche. Devuelve un Map ubicación (`keyOf`) → noches. */
+function nochesPorUbicacion(model, f, v, keyOf) {
+  const puntos = new Map();
+  const anota = (trovan, date, o, antes) => {
+    if (!date || !(o.sala || o.tanque)) return;
+    if (!puntos.has(trovan)) puntos.set(trovan, []);
+    puntos.get(trovan).push({ dia: dia0(date), clave: keyOf(o), antes });
+  };
+  model.desoves.forEach((e) => anota(e.trovan, e.date, e));
+  model.mortalidades.forEach((e) => anota(e.trovan, e.date, e));
+  model.movimientos.forEach((m) => anota(m.trovan, m.date, { sala: m.salaDestino, tanque: m.tanqueDestino },
+    m.salaOrigen || m.tanqueOrigen ? keyOf({ sala: m.salaOrigen, tanque: m.tanqueOrigen }) : undefined));
+  const total = new Map();
+  const suma = (k, n) => { if (n > 0) total.set(k, (total.get(k) || 0) + n); };
+  model.females.forEach((r) => {
+    if (!passFem(r, { lote: f.lote, codigo: f.codigo })) return;
+    const noches = nochesViva(r, v);
+    if (!noches) return;
+    const ps = (puntos.get(r.trovan) || []).sort((a, b) => a.dia - b.dia);
+    const ini = dia0(r._ingreso && r._ingreso > v.a ? r._ingreso : v.a);
+    let clave = ps.length ? (ps[0].antes ?? ps[0].clave) : keyOf(r), hechas = 0;
+    for (const p of ps) {
+      const hasta = Math.min(noches, Math.max(hechas, Math.round((p.dia - ini) / 864e5)));
+      suma(clave, hasta - hechas);
+      hechas = hasta; clave = p.clave;
+    }
+    suma(clave, noches - hechas);
+  });
+  return total;
+}
 
 /* ── KPIs globales ── */
 export function kpis(model, f) {
@@ -550,12 +584,10 @@ export function locationStats(model, f, level = 'tanque') {
     if (level !== 'sala' && k === '—' && !map.has(k)) return;
     ensure(k, r).hembras.add(r.trovan);
   });
-  const v = ventana(model, f);
-  const porTrovan = new Map(model.females.map((r) => [r.trovan, r]));
+  const porUbicacion = nochesPorUbicacion(model, f, ventana(model, f), keyOf);
   return [...map.values()].map((g) => {
     const hembras = g.hembras.size, spawners = g.spawners.size;
-    // Hembras-noche del grupo: cada hembra UNA vez (medido: ninguna tiene eventos en dos tanques).
-    let noches = 0; g.hembras.forEach((t) => { const r = porTrovan.get(t); if (r) noches += nochesViva(r, v); });
+    const noches = porUbicacion.get(g.key) || 0;   // hembras-noche: cada noche, sólo donde estaba la hembra
     return {
       key: g.key, sala: g.sala, tanque: g.tanque,
       desoves: g.desoves, mortalidad: g.mortalidad, hembras, spawners,

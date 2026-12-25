@@ -483,7 +483,7 @@ function renderOperativo(model, f) {
         <td class="r">${pct2(x.tasaMortalidad)}</td>
       </tr>`).join('')}</tbody></table></div>`
     : vacioHTML('Sin datos de producción en este filtro')}
-    <p class="mc-note">Fertilidad = % de las hembras observadas (con evento o vivas en la ubicación) que desovaron en el período: a lo largo de meses tiende al 100 %. Tasa/noche = desoves ÷ noches que sus hembras estuvieron vivas en el período (ref. ${TASA_DESOVE_REF.referencia}). Eficiencia = desoves ÷ hembras. Un tanque es sala + número.</p>
+    <p class="mc-note">Fertilidad = % de las hembras observadas (con evento o vivas en la ubicación) que desovaron en el período: a lo largo de meses tiende al 100 %. Tasa/noche = desoves ÷ noches que hubo hembras vivas ahí en el período; cada noche cuenta donde estaba la hembra (ref. ${TASA_DESOVE_REF.referencia}). Eficiencia = desoves ÷ hembras. Un tanque es sala + número.</p>
   </div>`;
 
   const prodChart = `<div class="mc-card">
