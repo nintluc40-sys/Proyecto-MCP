@@ -829,6 +829,9 @@ export function applySheets(sheets) {
   store.globalData = rows;
   store.sheetNames = Object.keys(sheets);
 
+  // Punto 21 (2026-12-25, usuario: «Prevenirlo») · una fecha posterior a HOY es un error de tecleo: no cuenta como la más
+  // reciente, o los atajos de 7 y 30 días quedarían vacíos en todas las vistas. La fila se carga igual.
+  const finDeHoy = new Date().setHours(23, 59, 59, 999);
   let latest = 0;
   rows.forEach((row) => {
     // La hoja "Marea" trae PREDICCIONES futuras (INOCAR): no deben estirar el rango de
@@ -837,7 +840,7 @@ export function applySheets(sheets) {
     // así que la última fecha sería siempre hoy aunque el último registro del laboratorio fuera de ayer.
     if (FUERA_DEL_RANGO.has(row._SheetOrigin)) return;
     const d = parseAnyDate(getField(row, F.fecha));
-    if (d && !isNaN(d) && d.getTime() > latest) latest = d.getTime();
+    if (d && !isNaN(d) && d.getTime() > latest && d.getTime() <= finDeHoy) latest = d.getTime();
   });
   store.latestDateMs = latest;
 
