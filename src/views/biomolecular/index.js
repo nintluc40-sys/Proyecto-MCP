@@ -447,10 +447,11 @@ function updateKPI(data, vis = data) {
   const dates = [...new Set(vis.map((r) => r.f))].sort();
   $('kv-dates').textContent = dates.length;
   $('sample-label').textContent = vis.length + ' muestras';
-  if (dates.length) $('range-label').textContent = fmtD(dates[0]) + (dates.length > 1 ? ' → ' + fmtD(dates[dates.length - 1]) : '');
+  // Punto 28 (2026-12-25) · sin muestras lo dice: antes se quedaba el rango del filtro anterior junto a «0».
+  $('range-label').textContent = !dates.length ? 'sin muestras' : fmtD(dates[0]) + (dates.length > 1 ? ' → ' + fmtD(dates[dates.length - 1]) : '');
 }
 
-function render() { updateKPI(filtered(), visibles()); renderCharts(); drawTable(); }
+function render() { filasTabla = FILAS_TABLA; updateKPI(filtered(), visibles()); renderCharts(); drawTable(); }
 
 // ── Filterbar: lugar ──
 function buildLugarList(lugares) {
@@ -1709,17 +1710,23 @@ function drawSankeyPSM() {
 }
 
 // ── TABLA + export ──
+// Punto 27 (2026-12-25, usuario: «Ancho y tabla por partes») · la tabla enseña las más recientes y sigue con «Mostrar más»: con
+// las 5 000 muestras de golpe eran 106 000 elementos y la vista se paraba al abrir. El Excel lleva siempre todas.
+const FILAS_TABLA = 200;
+let filasTabla = FILAS_TABLA;
 function drawTable() {
   const tbody = $('table-body'); if (!tbody) return; tbody.innerHTML = '';
   const data = byDateDesc(visibles());   // A30
   const badge = (v) => !hasVal(v) ? '<span class="badge badge-na">—</span>' : isPos(v) ? '<span class="badge badge-pos">✕ POS</span>' : '<span class="badge badge-neg">✓ NEG</span>';
   const frag = document.createDocumentFragment();
-  data.forEach((r) => {
+  data.slice(0, filasTabla).forEach((r) => {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td>${escH(fmtD(r.f))}</td><td>${r.cod ? escH(r.cod) : '—'}</td><td>${escH(r.lugar)}</td><td>${escH(r.tq)}</td><td>${r.estadio ? escH(r.estadio) : '—'}</td><td>${r.sexo ? escH(r.sexo) : '—'}</td><td>${badge(r.IHHNV)}</td><td>${badge(r.WSSV)}</td><td>${badge(r.BP)}</td><td>${badge(r.AHPND)}</td><td>${badge(r.NHPB)}</td><td>${badge(r.EHP)}</td>${qpcrCellPat(r, 'ciclo')}${qpcrCellPat(r, 'copias')}`;
     frag.appendChild(tr);
   });
   tbody.appendChild(frag);
+  const mas = $('table-more'), quedan = data.length - filasTabla;
+  if (mas) mas.innerHTML = quedan > 0 ? `<span>${filasTabla} de ${data.length} muestras, las más recientes</span> <button type="button" class="fb-action-btn" id="table-more-btn">Mostrar ${Math.min(FILAS_TABLA, quedan)} más</button>` : '';
 }
 /** Matriz (AoA) de exportación a partir de un conjunto de filas.
  *  Exportada para poder verificar en pruebas que cada valor cae bajo SU cabecera:
@@ -2363,6 +2370,7 @@ function shellHTML() {
           <button type="button" class="fs-btn" data-target="c-table" title="Pantalla completa">⛶</button>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>Fecha</th><th>Código</th><th>Lugar</th><th>Tanque</th><th>Estadío</th><th>Sexo</th><th>IHHNV</th><th>WSSV</th><th>BP</th><th>AHPND/EMS</th><th>NHPB</th><th>EHP</th><th class="q-num" title="Ciclo de amplificación">Ct</th><th class="q-num">Copias/μl</th></tr></thead><tbody id="table-body"></tbody></table></div>
+        <div class="tbl-mas" id="table-more"></div>
       </div>
     </div>
 
@@ -2595,6 +2603,7 @@ function wire(root) {
   // solos al navegar (antes vivían en `document` de por vida y el de mousemove corría
   // en CADA movimiento del ratón en toda la app).
   root.addEventListener('click', (e) => { if (!e.target.closest('.biomol .fb-dropdown-wrap')) closeDropdowns(); });
+  $('table-more').addEventListener('click', (e) => { if (e.target.closest('#table-more-btn')) { filasTabla += FILAS_TABLA; drawTable(); } });
   // Sigue al cursor SOLO mientras esté sobre una forma SVG de un gráfico (ownerSVGElement
   // no nulo). Si el puntero sale a un hueco/fondo/HTML, oculta el tooltip: así no se queda
   // "pegado" cuando el mouseleave de la forma no llegó a dispararse (p. ej. porque el

@@ -246,6 +246,7 @@ describe('Biología Molecular · harness de navegación (D3 stubeado)', () => {
     click(document.getElementById('apply-date-range'));
     const vacio = () => {
       expect(filas()).toBe(0);   // antes: todas
+      expect(document.getElementById('range-label').textContent).toBe('sin muestras');   // punto 28 · antes, el rango anterior
       expect(chips().some((t) => t.includes('2020-01-01 → 2020-01-31'))).toBe(true);
     };
     vacio();
@@ -254,6 +255,22 @@ describe('Biología Molecular · harness de navegación (D3 stubeado)', () => {
     expect(document.getElementById('date-from').value).toBe('2020-01-01');
     click(document.querySelector('#filter-chips .fb-chip-x'));
     expect(filas()).toBe(todas);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('🔴 punto 27 · la tabla enseña 200 y sigue con «Mostrar más»; al filtrar vuelve a 200', () => {
+    const dia = (i) => `${String((i % 28) + 1).padStart(2, '0')}/06/2026`;
+    store.globalData = Array.from({ length: 450 }, (_, i) => B({ Fecha: dia(i), 'Código': 'L' + i, Lugar: i < 440 ? 'Módulo 1' : 'Sala A', Tanque: 'T1', WSSV: 'Negativo' }));
+    biomolecularView(root);
+    const filas = () => document.querySelectorAll('#table-body tr').length;
+    const pie = () => document.getElementById('table-more').textContent.replace(/\s+/g, ' ').trim();
+    expect([filas(), pie()]).toEqual([200, '200 de 450 muestras, las más recientes Mostrar 200 más']);
+    click(document.getElementById('table-more-btn'));
+    expect([filas(), pie()]).toEqual([400, '400 de 450 muestras, las más recientes Mostrar 50 más']);
+    click(document.getElementById('table-more-btn'));
+    expect([filas(), pie()], 'con todas, sin botón').toEqual([450, '']);
+    click(document.querySelector('.biomol [data-preset="all"]'));
+    expect(filas()).toBe(200);
     expect(errSpy).not.toHaveBeenCalled();
   });
 
