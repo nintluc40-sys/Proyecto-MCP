@@ -804,13 +804,14 @@ export function filaAnulada(row) {
 }
 
 /* Revisión de la B (2026-11-07, usuario: «Sí, los cuatro así») · LAS FILAS EN BLANCO DE DESINFECCIÓN. Desde A10, desmarcar
-   en Registros un elemento ya enviado manda su fila EN BLANCO —sin Estado ni Observaciones— para que la hoja quede en «—»:
-   el Apps Script no sabe borrarla. No es un registro: el sistema no la carga, como las anuladas. Sin esto, un módulo con
+   en Registros un elemento ya enviado manda su fila SIN CONTENIDO —Estado y Observaciones en «—» desde el 2026-12-24; antes,
+   vacías, y el Apps Script conservaba lo viejo— para que la hoja quede en «—»: el Apps Script no sabe borrarla. No es un registro: el sistema no la carga, como las anuladas. Sin esto, un módulo con
    todo desmarcado seguía «en desinfección» en el Supervisor y su PDF imprimía una página de «—». Sólo en esa hoja. */
 const DX_HOJA = 'Registro_Desinfección';
-/** ¿Es una fila de Desinfección vaciada desde Registros (sin Estado ni Observaciones)? */
+const dxVacio = (v) => v === '' || v === '—';
+/** ¿Es una fila de Desinfección vaciada desde Registros (Estado y Observaciones vacíos o en «—»)? */
 export function filaDesinfVacia(row) {
-  return !!row && row._SheetOrigin === DX_HOJA && getField(row, ['Estado']) === '' && getField(row, ['Observaciones']) === '';
+  return !!row && row._SheetOrigin === DX_HOJA && dxVacio(getField(row, ['Estado'])) && dxVacio(getField(row, ['Observaciones']));
 }
 
 /** Aplica un set de hojas { name: rows } al store: aplana las filas, limpia la caché

@@ -7,7 +7,8 @@
    viajaba: la hoja se quedaba con su «Sí».
 
    AHORA (usuario: «Sin tocar el Apps Script»): se anota, por módulo y fecha, lo que viaja con contenido; si después falta,
-   viaja EN BLANCO y la fila de la hoja queda en «—». Lo que ya viajó en blanco se olvida. Por los tres caminos de envío:
+   viaja con «—» y la fila de la hoja queda en «—». (Hasta el 2026-12-24 viajaba vacía, y el Apps Script conservaba el «Sí»:
+   estas pruebas sólo miraban el envío. El último bloque lo pasa por el Apps Script REAL.) Lo que ya viajó en blanco se olvida. Por los tres caminos de envío:
    ☁️ de la ficha, 🔄 de hoy y 🔄 de los días anteriores.
 
    Motor REAL sobre el shell real; la red, simulada. Datos ficticios.
@@ -15,6 +16,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createContext, Script } from 'node:vm';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
@@ -95,7 +97,7 @@ describe('A10 · Desinfección: lo que vuelve a «—»', () => {
     expect(fila(ultimo(), 'Reservorio')).toEqual(['Sí', '']);
     await enviarHoy(ficha({ [LIN + '_estado']: 'No' }));
     expect(desinf()).toHaveLength(2);
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
     expect(fila(ultimo(), 'Líneas de agua')).toEqual(['No', '']);
     expect(ultimo().rows.find((x) => x[5] === 'Reservorio').slice(0, 2)).toEqual([HOY, 'M01']);   // la MISMA llave de la hoja
   });
@@ -111,15 +113,15 @@ describe('A10 · Desinfección: lo que vuelve a «—»', () => {
     await enviarHoy(ficha({ [RES + '_estado']: 'Sí', [BOT + '_obs']: 'Lavadas dos veces' }));
     await enviarHoy(ficha({}));
     expect(desinf()).toHaveLength(2);
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
-    expect(fila(ultimo(), 'Botas')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
+    expect(fila(ultimo(), 'Botas')).toEqual(['—', '—']);
   });
 
   it('una observación propia también es contenido: al borrarla, viaja en blanco', async () => {
     await enviarHoy(ficha({ [BOT + '_obs']: 'Lavadas dos veces' }));
     expect(fila(ultimo(), 'Botas')).toEqual(['', 'Lavadas dos veces']);
     await enviarHoy(ficha({ [LIN + '_estado']: 'Sí' }));
-    expect(fila(ultimo(), 'Botas')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Botas')).toEqual(['—', '—']);
   });
 
   it('lo de una fecha no se manda en blanco en otra', async () => {
@@ -140,7 +142,7 @@ describe('A10 · Desinfección: lo que vuelve a «—»', () => {
     H._lastSyncFingerprint.clear();
     guardar({ fecha: AYER, corrida: '601', [LIN + '_estado']: 'No' });
     await H._previasEnviarFichas(MOD, 'https://script.google.com/macros/s/AKfycbPRUEBA/exec');
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
   });
 
   it('🔴 y por 🔄 de hoy (syncAll)', async () => {
@@ -150,7 +152,7 @@ describe('A10 · Desinfección: lo que vuelve a «—»', () => {
     H._lastSyncFingerprint.clear();
     H.saveE(MOD, 'desinfeccion', ficha({ [LIN + '_estado']: 'Sí' }), false);
     await H.syncAll();
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
   });
 });
 
@@ -162,11 +164,11 @@ describe('A10 · Desinfección: el blanco que no llegó se vuelve a mandar', () 
     await enviarHoy(ficha({ [RES + '_estado']: 'Sí', [LIN + '_estado']: 'No' }));
     H.setPostOnce(POST_RECHAZO);
     await enviarHoy(ficha({ [LIN + '_estado']: 'No' }));
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);   // viajó en blanco… y Google lo rechazó
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);   // viajó en blanco… y Google lo rechazó
     H.setPostOnce(POST_OK);
     H._lastSyncFingerprint.clear();
     await enviarHoy(ficha({ [LIN + '_estado']: 'Sí' }));
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
   });
 
   it('🔴 por 🔄 de hoy (syncAll)', async () => {
@@ -181,7 +183,7 @@ describe('A10 · Desinfección: el blanco que no llegó se vuelve a mandar', () 
     H._lastSyncFingerprint.clear();
     H.saveE(MOD, 'desinfeccion', ficha({ [LIN + '_estado']: 'No' }), false);
     await H.syncAll();
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
   });
 
   it('🔴 por 🔄 de los días ANTERIORES', async () => {
@@ -201,17 +203,17 @@ describe('A10 · Desinfección: el blanco que no llegó se vuelve a mandar', () 
     H._lastSyncFingerprint.clear();
     guardar({ fecha: AYER, corrida: '601', [LIN + '_estado']: 'No' });
     await H._previasEnviarFichas(MOD, url);
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
   });
 
   it('lo que se quedó en la COLA sí cuenta como enviado: el blanco no se repite', async () => {
     await enviarHoy(ficha({ [RES + '_estado']: 'Sí' }));
-    expect(anotados()).toHaveLength(1);
+    expect(anotados().filter((k) => k.startsWith('['))).toHaveLength(1);
     H.setPostOnce(async (b) => { envios.push(JSON.parse(JSON.stringify(b))); return 'retry'; });   // sin señal → a la cola
     const p = enviarHoy(ficha({ [LIN + '_estado']: 'Sí' }));
     await vi.advanceTimersByTimeAsync(120000);
     await p;
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
     expect(anotados().some((k) => k.includes('Reservorio'))).toBe(false);
     expect(anotados().some((k) => k.includes('Líneas de agua'))).toBe(true);
   });
@@ -228,7 +230,7 @@ describe('A10 · Desinfección: el blanco que no llegó se vuelve a mandar', () 
     H.setVista(MOD, 'desinfeccion');
     H._lastSyncFingerprint.clear();
     await enviarHoy(ficha({}));
-    expect(fila(ultimo(), 'Líneas de agua')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Líneas de agua')).toEqual(['—', '—']);
   });
 
   it('🔴 por 🔄 de hoy (syncAll): igual', async () => {
@@ -243,7 +245,7 @@ describe('A10 · Desinfección: el blanco que no llegó se vuelve a mandar', () 
     H._lastSyncFingerprint.clear();
     H.saveE(MOD, 'desinfeccion', ficha({ [BOT + '_obs']: 'Lavadas' }), false);
     await H.syncAll();
-    expect(fila(ultimo(), 'Líneas de agua')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Líneas de agua')).toEqual(['—', '—']);
   });
 });
 
@@ -263,8 +265,74 @@ describe('A10 · lo anotado de Desinfección entra en el respaldo', () => {
     almacen.setItem('dx_enviado_v1', v);                 // como lo dejó la versión del 06-11
     H._lastSyncFingerprint.clear();
     await enviarHoy(ficha({ [LIN + '_estado']: 'Sí' }));
-    expect(fila(ultimo(), 'Reservorio')).toEqual(['', '']);
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['—', '—']);
     expect(almacen.getItem('dx_enviado_v1')).toBeNull();
     expect(anotados().some((k) => k.includes('Líneas de agua'))).toBe(true);
+  });
+});
+
+/* 2026-12-24 (diagnóstico, punto 1) · LO QUE QUEDA EN LA HOJA, con el `upsertMadRows` REAL de GAS/Code.gs. */
+describe('Desinfección: lo borrado se corrige de verdad en la hoja', () => {
+  const gas = readFileSync(join(process.cwd(), 'GAS/Code.gs'), 'utf8').split('\r\n').join('\n');
+  let hoja;
+  const subir = (b) => {
+    if (!hoja) hoja = [b.headers.slice()];
+    const w = {
+      getMaxColumns: () => 50, getMaxRows: () => 999, insertColumnsAfter() {}, getLastColumn: () => hoja[0].length, getLastRow: () => hoja.length,
+      getDataRange: () => ({ getValues: () => hoja.map((r) => r.slice()), getDisplayValues: () => hoja.map((r) => r.map(String)) }),
+      getRange: (f, c, nf = 1, nc = 1) => ({
+        getValues: () => Array.from({ length: nf }, (_, i) => Array.from({ length: nc }, (_2, j) => hoja[f - 1 + i]?.[c - 1 + j] ?? '')),
+        setValues: (v) => v.forEach((r, i) => { hoja[f - 1 + i] = hoja[f - 1 + i] || []; r.forEach((x, j) => { hoja[f - 1 + i][c - 1 + j] = x; }); }),
+        setNumberFormat() {}, setNumberFormats() {},
+      }),
+    };
+    const ctx = { w, filas: b.rows.map((r) => r.slice()), Logger: { log() {} }, console };
+    createContext(ctx);
+    new Script(gas + '\n;fmtData=function(){};upsertMadRows(w, filas, [0,1,3,4,5]);').runInContext(ctx);
+  };
+  const enHoja = (elem) => { const r = hoja.filter((x) => x[5] === elem); expect(r).toHaveLength(1); return r[0].slice(6, 9); };
+  beforeEach(() => { hoja = null; H.setPostOnce(async (b) => { await POST_OK(b); subir(b); return 'ok'; }); });
+  const LLENO = { [RES + '_estado']: 'Sí', [RES + '_obs']: 'Con cloro', [RES + '_fec']: HOY };
+
+  it('🔴 desmarcar: la hoja deja de decir «Sí» (antes lo conservaba)', async () => {
+    await enviarHoy(ficha(LLENO));
+    expect(enHoja('Reservorio').slice(0, 2)).toEqual(['Sí', 'Con cloro']);
+    await enviarHoy(ficha({ [LIN + '_estado']: 'No' }));
+    expect(enHoja('Reservorio').slice(0, 2)).toEqual(['—', '—']);
+    expect(enHoja('Líneas de agua')[0]).toBe('No');
+  });
+
+  it('🔴 borrar sólo la observación, o sólo el estado, también se corrige', async () => {
+    await enviarHoy(ficha(LLENO));
+    await enviarHoy(ficha({ [RES + '_estado']: 'Sí' }));
+    expect(enHoja('Reservorio').slice(0, 2)).toEqual(['Sí', '—']);
+    await enviarHoy(ficha({ [RES + '_obs']: 'Pendiente' }));
+    expect(enHoja('Reservorio').slice(0, 2)).toEqual(['—', 'Pendiente']);
+  });
+
+  it('🔴 y sólo la fecha del elemento, en los que la llevan', async () => {
+    await enviarHoy(ficha(LLENO));
+    expect(enHoja('Reservorio')[2]).toBe(HOY);
+    await enviarHoy(ficha({ [RES + '_estado']: 'Sí', [RES + '_obs']: 'Con cloro' }));
+    expect(enHoja('Reservorio')).toEqual(['Sí', 'Con cloro', '—']);
+    await enviarHoy(ficha({}));
+    expect(enHoja('Reservorio').slice(0, 2)).toEqual(['—', '—']);
+  });
+
+  it('volver a marcarlo lo deja como se marcó, y lo que nunca tuvo observación no lleva «—»', async () => {
+    await enviarHoy(ficha({ [RES + '_estado']: 'Sí' }));
+    await enviarHoy(ficha({}));
+    await enviarHoy(ficha({ [RES + '_estado']: 'No' }));
+    expect(fila(ultimo(), 'Reservorio')).toEqual(['No', '']);
+    expect(enHoja('Reservorio')[0]).toBe('No');
+  });
+
+  it('lo anotado por la versión anterior (sin las celdas) también se corrige al desmarcar', async () => {
+    await enviarHoy(ficha({ [RES + '_estado']: 'Sí' }));
+    const o = JSON.parse(almacen.getItem(H.DX_ENV_KEY));
+    o[MOD][HOY] = o[MOD][HOY].filter((k) => k.startsWith('['));
+    almacen.setItem(H.DX_ENV_KEY, JSON.stringify(o));
+    await enviarHoy(ficha({}));
+    expect(enHoja('Reservorio').slice(0, 2)).toEqual(['—', '—']);
   });
 });

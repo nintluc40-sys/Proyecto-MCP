@@ -5442,7 +5442,7 @@ function dxFechaChange(v){
 /* A10 (2026-11-06, usuario: «Sin tocar el Apps Script») · LO QUE YA SE MANDÓ DE CADA DÍA. La hoja se escribe por llave
    (Fecha+Módulo+Tipo+Categoría+Elemento, upsert), y un elemento que vuelve a «—» sin observación propia no viajaba: la hoja
    se quedaba con su «Sí»/«No» de antes. Se anota, por módulo y fecha, lo que viaja CON contenido; si después falta, viaja
-   en blanco y la fila de la hoja queda en «—». Se anota cuando el envío LLEGA o se queda en la cola (que desde A8 no caduca),
+   con «—» (DX_VACIO) y la fila de la hoja queda en «—». Se anota cuando el envío LLEGA o se queda en la cola (que desde A8 no caduca),
    nunca antes: si falla sin quedar en la cola (rechazado, en curso, sin espacio), el siguiente vuelve a llevar el blanco;
    lo que ya viajó en blanco se olvida. Se guardan 60 días. Sin espacio para anotarlo, el envío sigue: sólo se pierde esta
    corrección. */
@@ -5451,6 +5451,13 @@ function dxFechaChange(v){
 const DX_ENV_KEY = PRE + "dx_enviado_v1";
 const DX_ENV_KEY_VIEJA = "dx_enviado_v1";
 const DX_ENV_DIAS = 60;
+/* 2026-12-24 (diagnóstico, punto 1; usuario: «La app envía "—"») · LO BORRADO VIAJA CON «—», NO VACÍO. El Apps Script funde
+   la fila (`upsertMadRows`) y una celda vacía CONSERVA lo que había: la hoja seguía en «Sí» y la app lo daba por corregido.
+   Por lo mismo se anota también QUÉ celdas viajaron llenas («e:» Estado, «o:» Observaciones, «f:» Fecha Elemento, delante de
+   la llave): borrar sólo una de ellas también se corrige. El MCP lee «—» como vacío (`filaDesinfVacia`, core/sheets.js). */
+const DX_VACIO = "—";
+const DX_CELDAS = [["e:", 6], ["o:", 7], ["f:", 8]];
+function _dxLleno(v){ const s = String(v == null ? "" : v); return s !== "" && s !== DX_VACIO; }
 function _dxEnviados(){
   _lsMudarClave(DX_ENV_KEY_VIEJA, DX_ENV_KEY);
   try{ const o = JSON.parse(localStorage.getItem(DX_ENV_KEY) || localStorage.getItem(DX_ENV_KEY_VIEJA) || "{}"); return (o && typeof o === "object" && !Array.isArray(o)) ? o : {}; }
@@ -5465,10 +5472,14 @@ function _dxAnotarEnviado(m, payload){
     const f = String(r[0] || "");
     if(!isValidDate(f)) return;
     const l = Array.isArray(mm[f]) ? mm[f] : (mm[f] = []);
-    const k = _dxClave(r), i = l.indexOf(k);
-    const lleno = String(r[6] == null ? "" : r[6]) !== "" || String(r[7] == null ? "" : r[7]) !== "";
-    if(lleno && i === -1) l.push(k);
-    else if(!lleno && i !== -1) l.splice(i, 1);
+    const k = _dxClave(r);
+    const anota = function(c, lleno){
+      const i = l.indexOf(c);
+      if(lleno && i === -1) l.push(c);
+      else if(!lleno && i !== -1) l.splice(i, 1);
+    };
+    anota(k, _dxLleno(r[6]) || _dxLleno(r[7]));
+    DX_CELDAS.forEach(function(c){ anota(c[0] + k, _dxLleno(r[c[1]])); });
     if(!l.length) delete mm[f];
   });
   const lim = new Date(Date.now() - DX_ENV_DIAS * 864e5).toISOString().slice(0, 10);
@@ -5479,7 +5490,7 @@ function _dxAnotarEnviado(m, payload){
 
 // Construye el payload tidy (1 fila por elemento con estado u observación editada).
 // `dato` (opcional, 2026-10-04): los datos de una ficha concreta —la de un día anterior— en vez de la de hoy.
-// A10: y, en blanco, lo que ya se mandó de esa fecha con contenido y ahora falta (ver _dxAnotarEnviado).
+// A10: y, con «—», lo que ya se mandó de esa fecha con contenido y ahora falta (ver _dxAnotarEnviado y DX_VACIO).
 function buildDesinfeccionPayload(m, dato){
   const e = dato ? null : loadE(m,"desinfeccion"); const d = dato || (e?e.data:{});
   const fecha   = isValidDate(d.fecha||"") ? d.fecha : today();
@@ -5511,12 +5522,16 @@ function buildDesinfeccionPayload(m, dato){
   });
   const ya = (_dxEnviados()[m] || {})[fecha];
   if(Array.isArray(ya) && ya.length){
-    const hay = new Set(rows.map(_dxClave));
+    const hay = new Set(rows.map(_dxClave)), antes = new Set(ya);
+    rows.forEach(function(r){
+      const k = _dxClave(r);
+      DX_CELDAS.forEach(function(c){ if(r[c[1]] === "" && antes.has(c[0] + k)) r[c[1]] = DX_VACIO; });
+    });
     ya.forEach(function(k){
       if(hay.has(k)) return;
       let p = null;
       try{ p = JSON.parse(k); }catch(_){ p = null; }
-      if(Array.isArray(p) && p.length === 3) rows.push([fecha, mLabel(m), corrida, p[0], p[1], p[2], "", "", ""]);
+      if(Array.isArray(p) && p.length === 3) rows.push([fecha, mLabel(m), corrida, p[0], p[1], p[2], DX_VACIO, DX_VACIO, antes.has("f:" + k) ? DX_VACIO : ""]);
     });
   }
   return { sheetName: DESINF_SHEET, headers, rows };

@@ -1430,10 +1430,12 @@ sin avisar**:
 - **Lo que se QUITA también se corrige en la hoja** (A10, 2026-11-06; usuario: «Sin tocar el Apps Script»). El Apps
   Script escribe por llave y no borra, así que lo que dejaba de viajar se quedaba en la hoja como estaba.
   **Desinfección:** se anota, por módulo y fecha, lo que viajó con contenido (`larv4_dx_enviado_v1`, 60 días); un
-  elemento que vuelve a «—» sin observación propia viaja **en blanco** (por ☁️, 🔄 de hoy y 🔄 de días anteriores), y
-  con todo vuelto a «—» se envía igual: la hoja queda en «—». Lo que ya viajó en blanco se olvida, y se anota sólo
-  cuando el envío **llega o queda en la cola**: si se rechaza, el siguiente vuelve a llevar el blanco. El MCP no carga
-  esas filas en blanco (`filaDesinfVacia`, `src/core/sheets.js`): un módulo con todo desmarcado no sale «en
+  elemento que vuelve a «—» sin observación propia viaja **con «—»** (por ☁️, 🔄 de hoy y 🔄 de días anteriores), y
+  con todo vuelto a «—» se envía igual: la hoja queda en «—». Hasta el 2026-12-24 viajaba vacío, y el Apps Script
+  conserva lo que había cuando una celda llega vacía: la hoja seguía en «Sí». Desde entonces también se corrige al borrar
+  **sólo** el estado, la observación o la fecha del elemento. Lo ya corregido se olvida, y se anota sólo
+  cuando el envío **llega o queda en la cola**: si se rechaza, el siguiente lo vuelve a llevar. El MCP no carga
+  esas filas sin contenido (`filaDesinfVacia`, `src/core/sheets.js`): un módulo con todo desmarcado no sale «en
   desinfección» ni imprime páginas de «—» (revisión del 07-11).
   **Microbiología, Calidad de Agua y Patología:** guardar OTRA fecha o corrida de una sesión ya guardada pregunta
   (usuario: «Preguntar cada vez»): **corrección** —lo viejo sale del historial y, si llegó a la hoja, su sesión se

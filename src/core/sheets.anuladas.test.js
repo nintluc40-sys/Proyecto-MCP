@@ -56,6 +56,10 @@ describe('A10 · las filas de Desinfección vaciadas desde Registros', () => {
     expect(filaDesinfVacia({ ...DX('', ''), _SheetOrigin: 'Larvicultura' })).toBe(false);
     expect(filaDesinfVacia(DX('No', ''))).toBe(false);
     expect(filaDesinfVacia(DX('', ''))).toBe(true);
+    // 2026-12-24 · lo borrado viaja con «—»; con algo en la otra celda sigue siendo un registro.
+    expect(filaDesinfVacia(DX('—', '—'))).toBe(true);
+    expect(filaDesinfVacia(DX('—', 'Lavado dos veces'))).toBe(false);
+    expect(filaDesinfVacia(DX('Sí', '—'))).toBe(false);
     expect(filaDesinfVacia(null)).toBe(false);
   });
 });
