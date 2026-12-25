@@ -1504,7 +1504,7 @@ function monthCtx() {
 function fillBioModal(root) {
   const body = root.querySelector('#algBioModalBody'); if (!body) return;
   const ctx = monthCtx();
-  const sumByCorrida = (rows) => { const m = new Map(); rows.forEach((r) => { const c = g(r, 'corrida'), v = num(r, 'cel'); if (c && v !== null) m.set(c, (m.get(c) || 0) + v); }); return [...m.entries()].sort((a, b) => (+a[0]) - (+b[0])); };
+  const sumByCorrida = (rows) => { const m = new Map(); rows.forEach((r) => { const c = g(r, 'corrida'), v = num(r, 'cel'); if (c && v !== null) m.set(c, (m.get(c) || 0) + v); }); return [...m.entries()].sort((a, b) => natCmp(a[0], b[0])); };   // punto 15 · una corrida doble («581-582») no es un número y salía en cualquier sitio
   const nowBy = sumByCorrida(ctx.rows), prevBy = sumByCorrida(ctx.prevRows);
   const nowTot = totalCel(ctx.rows), prevTot = totalCel(ctx.prevRows);
   // Misma Δ que la tarjeta que abre este modal: sobre el promedio diario y nombrando el mes

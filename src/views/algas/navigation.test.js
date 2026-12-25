@@ -135,6 +135,16 @@ describe('Algas · harness de navegación integral', () => {
     expect(errSpy).not.toHaveBeenCalled();
   });
 
+  it('🔴 punto 15 · en Biomasa, una corrida doble va junto a la suya, no en cualquier sitio', () => {
+    const fila = (corrida) => A({ Fecha: '03/06/2026', Corrida_Larv: corrida, Sistema: 'M1', Cel_ml: '1000' });
+    store.globalData = synthData().concat(['577', '575', '574-575', '576', '574'].map(fila));
+    mount();
+    click(root.querySelector('[data-alg-open="bio"]'));
+    const orden = [...root.querySelector('#algBioModalBody .alg-table').querySelectorAll('tbody tr')].map((tr) => tr.cells[0].textContent);
+    expect(orden).toEqual(['C573', 'C574', 'C574-575', 'C575', 'C576', 'C577']);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
   it('indicadores del mes: Biomasa, Descarte, Cobertura (con clic de día) e Índices', () => {
     mount();
     click(root.querySelector('[data-alg-open="bio"]'));
