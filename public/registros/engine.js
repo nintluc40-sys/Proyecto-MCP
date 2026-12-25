@@ -22761,9 +22761,7 @@ function madTqDiaPdf(){
    transferencia, 🔄 Ver vivos con cantidad lo habilita. Decisiones del usuario: SIN desbloqueo a mano; SÓLO en la fecha de
    HOY (un parte atrasado pudo tener animales que hoy ya no están); y un tanque que YA trae cifras no se bloquea —no se
    congela lo tecleado—: va en ÁMBAR y avisado. Sin referencia («—») o con el libro incompleto («?») no se sabe y no se
-   bloquea nada. Se evalúa al pintar los vivos (al abrir la grilla, al cambiar de sala o de fecha y con cada 🔄).
-   2026-12-25 (diagnóstico, punto 55; usuario: «Bloquear también las observaciones») · las casillas de observaciones seguían
-   abiertas y una sola creaba un parte del tanque vacío. Se bloquean con las cifras; la ya marcada queda abierta, para quitarla. */
+   bloquea nada. Se evalúa al pintar los vivos (al abrir la grilla, al cambiar de sala o de fecha y con cada 🔄). */
 function _madTqAplicarBloqueo(fiable){
   const f = document.getElementById("mad-tanques-fecha");
   // «Hoy» es también el día de trabajo de la grilla: entre las 00:00 y las 02:00, el que termina (_madGridDiaDeLaApp).
@@ -22771,11 +22769,10 @@ function _madTqAplicarBloqueo(fiable){
   let bloqueados = 0, avisados = 0, vacios = 0;
   document.querySelectorAll(".tq-vivos").forEach(function(c){
     const fila = c.closest("tr"); if(!fila) return;
-    const ins = fila.querySelectorAll("input.pinp"), obs = fila.querySelectorAll(".tg-ms-op");
+    const ins = fila.querySelectorAll("input.pinp");
     fila.classList.remove("tq-sin-animales", "tq-sin-animales-aviso");   // primero limpio: un 🔄 posterior pudo dar animales
     fila.style.background = ""; fila.removeAttribute("title");
     ins.forEach(function(i){ i.disabled = false; });
-    obs.forEach(function(o){ o.disabled = false; });
     if(!fiable || c.getAttribute("data-estado") !== "vacio") return;
     vacios++;
     if(!hoy) return;
@@ -22790,7 +22787,6 @@ function _madTqAplicarBloqueo(fiable){
     fila.style.background = "#fee2e2";
     fila.title = "🔒 Sin animales según la referencia de vivos: no admite partes. Tras un ingreso o una transferencia, 🔄 Ver vivos lo habilita.";
     ins.forEach(function(i){ i.disabled = true; });
-    obs.forEach(function(o){ o.disabled = !o.checked; });
     bloqueados++;
   });
   const nota = document.getElementById("tq-vivos-nota");
