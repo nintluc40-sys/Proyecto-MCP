@@ -1539,7 +1539,7 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
 - **La encuesta**: una por tanque y día, con la firma dibujada (sin ella no se guarda); la fecha y la hora las pone el
   GAS, y volver a mandarla ese día la reemplaza.
 - **Sin cola**: el cliente envía al momento (`_camPost`, `engine.js`) y dice si no hubo red. Lo tecleado de una
-  encuesta se queda en un borrador del dispositivo hasta guardarse. No pasa por el sello: no es una hoja posicional de
+  encuesta se queda en un borrador del dispositivo hasta guardarse (la de otro día sale arriba, para usarla hoy o descartarla). No pasa por el sello: no es una hoja posicional de
   Maduración.
 - **Quién lo lee**: el modal 🦐 Chequeador del 👁️ Supervisor, sólo lectura. La capacidad `camaronera` de `?p=ver` la
   anuncia, aunque hoy ningún cliente lee `caps`: la única compuerta que la app mira es el sello.

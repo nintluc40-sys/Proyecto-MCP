@@ -7348,6 +7348,41 @@ async function camLiberar(id){
 }
 
 /* ── La encuesta ── */
+/* 2026-12-25 (diagnóstico, punto 22; usuario: «Mostrarlas para decidir») · un borrador de OTRO día contaba como
+   pendiente para siempre y no salía en ningún sitio. Se listan (leídas ya las reservas: antes no se sabe de quién es el tanque), y
+   el chequeador lo usa para hoy o lo descarta. */
+function _camBorrAtrasados(vivas){
+  const b = _camBorrLeer(), mias = {};
+  (vivas || []).forEach(function(r){ mias[_camK(r)] = r; });
+  return Object.keys(b).filter(function(k){ return b[k] && b[k].fecha !== today(); })
+    .map(function(k){ return { k: k, fecha: String(b[k].fecha || ""), r: mias[k] || null, usable: !!(mias[k] && b[k].e) }; });
+}
+function _camBorrAtrasadosHTML(vivas){
+  const l = _camBorrAtrasados(vivas);
+  if(!l.length || !_camDat.res) return "";
+  return '<div data-cam-atrasados style="border:1.5px solid #fcd34d;background:#fffbeb;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12px;color:#92400e">'
+    + '<b>Encuestas a medias sin enviar en este dispositivo</b>' + l.map(function(x){
+      const p = x.k.split("|"), k = escapeHtml(x.k);
+      return '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><span>' + escapeHtml(p[0] || "") + ' · ' + escapeHtml(camTqLbl(p[2] || "")) + ' (C' + escapeHtml(p[1] || "") + ') · del ' + escapeHtml(_diaCorto(x.fecha) || "—")
+        + (x.usable ? '' : ' · ese tanque no es tuyo ahora') + '</span>'
+        + (x.usable ? '<button class="btn" type="button" data-k="' + k + '" onclick="camBorrUsar(this)">Usarla para hoy</button>' : '')
+        + '<button class="btn" type="button" data-k="' + k + '" onclick="camBorrDescartar(this)">🗑 Descartar</button></div>';
+    }).join("") + '<div style="margin-top:6px">Si empiezas otra encuesta de ese tanque, reemplaza a la de a medias.</div></div>';
+}
+function camBorrUsar(b){
+  const k = b.getAttribute("data-k"), x = _camBorrAtrasados(_camMiasVivas()).filter(function(y){ return y.k === k && y.usable; })[0];
+  if(!x) return;
+  if(_camEncHoy(x.r) && !confirm("Hoy ya guardaste la encuesta de ese tanque. Si usas ésta y la guardas, la reemplaza. ¿Seguir?")) return;
+  // La firma es la de aquel día: la de hoy se firma de nuevo.
+  _camBorrPoner(k, Object.assign({}, _camBorrLeer()[k].e, { firma: "" }));
+  _camUi.tq = k; _camUi.copiar = {}; _camUi.paso = null;
+  renderCamChequeador(); updateDots();
+}
+function camBorrDescartar(b){
+  if(!confirm("¿Descartar esta encuesta a medias? Lo contestado se pierde.")) return;
+  _camBorrPoner(b.getAttribute("data-k"), null);
+  renderCamChequeador(); updateDots();
+}
 function camEscogerEncTq(sel){ _camUi.tq = sel.value; _camUi.copiar = {}; _camUi.paso = null; renderCamChequeador(); }
 /** La encuesta que se enseña para el tanque: su borrador de hoy, si hay; si no, la ya enviada hoy (para corregirla); si no, vacía. */
 function _camEncInicial(r){
@@ -7786,7 +7821,7 @@ function renderCamChequeador(){
   const vivas = _camMiasVivas();
   if(_camUi.tq && !vivas.some(function(r){ return _camK(r) === _camUi.tq; })) _camUi.tq = "";
   if(!_camUi.tq && vivas.length) _camUi.tq = _camK(vivas[0]);
-  let cajaEnc = '<div style="' + _MNT_SUBT + '">Encuesta del día · ' + v(hoy) + '</div>';
+  let cajaEnc = '<div style="' + _MNT_SUBT + '">Encuesta del día · ' + v(hoy) + '</div>' + _camBorrAtrasadosHTML(vivas);
   if(!vivas.length) cajaEnc += '<div style="font-size:12px;color:#64748b">Escoge tanques para poder llenar la encuesta.</div>';
   else {
     const r = vivas.filter(function(x){ return _camK(x) === _camUi.tq; })[0];

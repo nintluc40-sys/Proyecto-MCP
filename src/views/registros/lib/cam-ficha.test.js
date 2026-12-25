@@ -17,7 +17,7 @@ const EXPORTAR = ['CAM_MOD', 'CAM_TABS', 'TAB_META', 'PINS', 'CAM_ENC_HEADERS', 
   'buildGrid', 'pickMod', 'goBack', 'selTab', 'isValidMod', 'isStdMod', 'mLabel', 'updateDots', '_pendientesDelModulo', 'today',
   'renderCamChequeador', 'camEntrar', 'camSalir', 'camNombreCambio', 'camActualizar', 'CAM_CACHE_KEY', 'CAM_LARV_COLS', 'camFirmaEmpezar', 'camFirmaPunto', 'camFirmaTerminar', 'camFirmaBorrar', 'camRefrescar', 'camEscogerModulo', 'camMarcarTanque', 'camReservar',
   'camSoltar', 'camLiberar', 'camSoltarEl', 'camLiberarEl', 'camEscogerEncTq', 'camEncCambio', 'camCopiarMarca', 'camEnviarEncuesta', 'camAbrirSeguimiento',
-  'camCerrarSeguimiento', 'camEncIr', 'camEncSiguiente', 'camEncAnterior', 'camEncTodoNormal', 'CAM_BLOQUES', 'camSegFecha', 'camSegHoy', 'camSegTodo', 'camPendientes', 'camEncuestaFila', 'camEncuestaVacia'];
+  'camCerrarSeguimiento', 'camEncIr', 'camEncSiguiente', 'camEncAnterior', 'camEncTodoNormal', 'CAM_BLOQUES', 'camSegFecha', 'camSegHoy', 'camSegTodo', 'camPendientes', 'camBorrUsar', 'camBorrDescartar', 'camEncuestaFila', 'camEncuestaVacia'];
 const H = {};
 
 beforeAll(async () => {
@@ -253,6 +253,46 @@ describe('Camaronera · la encuesta', () => {
     expect(fp().querySelector('input[name="cam-r-necrosis"][value="Sí"]').checked).toBe(true);
     expect(fp().querySelector('[data-cam-pct="necrosis"]').value).toBe('4');
   });
+  /* 2026-12-25 (diagnóstico, punto 22) · contaban como pendientes para siempre, sin salir en ningún sitio. */
+  describe('🔴 las encuestas a medias de otro día se enseñan, para usarlas hoy o descartarlas', () => {
+    const caja = () => document.querySelector('#fp-chequeador [data-cam-atrasados]');
+    const boton = (re, i = 0) => [...caja().querySelectorAll('button')].filter((b) => re.test(b.textContent))[i];
+    const plantar = (o) => localStorage.setItem(H.CAM_BORR_KEY, JSON.stringify(o));
+    const vieja = () => { const e = H.camEncuestaVacia(); e.r[H.CAM_ITEMS[0].k] = 'No'; e.firma = FIRMA_HOJA; return { fecha: '2026-12-01', e }; };
+
+    it('«Usarla para hoy» la abre como borrador de hoy, sin la firma de aquel día', async () => {
+      plantar({ 'M03|920|3': vieja() });
+      await entrar();
+      expect(caja().textContent).toContain('M03');
+      H.camBorrUsar(boton(/Usarla/));
+      const b = JSON.parse(localStorage.getItem(H.CAM_BORR_KEY))['M03|920|3'];
+      expect([b.fecha, b.e.r[H.CAM_ITEMS[0].k], b.e.firma]).toEqual([HOY(), 'No', '']);
+      expect(caja()).toBe(null);
+      expect(document.getElementById('fp-chequeador').textContent).toContain('Borrador sin enviar en este dispositivo');
+      expect(document.querySelector('#fp-chequeador input[name="cam-r-' + H.CAM_ITEMS[0].k + '"][value="No"]').checked).toBe(true);
+    });
+
+    it('la de un tanque que ya no es suyo sólo se puede descartar, y al hacerlo deja de estar pendiente', async () => {
+      plantar({ 'M09|600|2': vieja() });
+      await entrar();
+      expect(caja().textContent).toContain('no es tuyo ahora');
+      expect(boton(/Usarla/)).toBeUndefined();
+      expect(H.camPendientes()).toBe(1);
+      window.confirm = () => false;
+      H.camBorrDescartar(boton(/Descartar/));
+      expect(H.camPendientes()).toBe(1);
+      window.confirm = () => true;
+      H.camBorrDescartar(boton(/Descartar/));
+      expect([H.camPendientes(), caja()]).toEqual([0, null]);
+    });
+
+    it('el borrador de HOY de un tanque suyo no sale ahí: es el que se está llenando', async () => {
+      plantar({ 'M03|920|3': { ...vieja(), fecha: HOY() } });
+      await entrar();
+      expect(caja()).toBe(null);
+    });
+  });
+
   it('el punto del módulo y los pendientes cuentan los borradores', async () => {
     await entrar();
     todoNo();
