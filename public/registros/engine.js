@@ -7104,7 +7104,9 @@ async function _camPost(cuerpo){
       return { status: "error", message: "El GAS desplegado todavía no conoce Camaronera: hay que desplegar la versión nueva (⚙ Config)." };
     return j || { status: "error", message: "Respuesta vacía del servidor." };
   }catch(_){
-    return { status: "error", message: "Sin conexión con Google: no se guardó nada en la hoja. Inténtalo de nuevo con señal." };
+    // 2026-12-25 (diagnóstico, punto 23) · cortado a los 40 s, o con la señal caída a mitad, Google pudo escribirlo: sólo se afirma que no si no había red.
+    if(!ctrl.signal.aborted && navigator.onLine === false) return { status: "error", message: "Sin conexión con Google: no se guardó nada en la hoja. Inténtalo de nuevo con señal." };
+    return { status: "error", message: "Google no contestó a tiempo: no se sabe si se guardó. Pulsa 🔄 Actualizar antes de repetir." };
   }finally{ clearTimeout(t); }
 }
 

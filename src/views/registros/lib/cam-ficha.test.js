@@ -40,6 +40,7 @@ beforeAll(async () => {
   const epilogo = '\n;(function(){ var H = globalThis.__ENG;\n'
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
+    + '\ntry{ H.camPostOrig=_camPost; H.conUrl=function(u){gasUrl=function(){return u;};}; }catch(_){}'
     + '\ntry{ H.setCamPost=function(f){_camPost=f;}; }catch(_){}'
     + '\ntry{ H.madHojaFrescaOrig=_madHojaFresca; }catch(_){}'
     + '\ntry{ H.setLeer=function(f){_madHojaFresca=f;}; }catch(_){}'
@@ -293,6 +294,22 @@ describe('Camaronera · la encuesta', () => {
     });
   });
 
+  /* 2026-12-25 (diagnóstico, punto 23) · decía «no se guardó nada» aunque el GAS hubiera escrito después de los 40 s. */
+  it('🔴 sólo afirma que no se guardó si no había red; si se cortó a mitad, dice que no se sabe', async () => {
+    const f = globalThis.fetch, red = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    const conRed = (v) => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => v });
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    H.conUrl('https://script.google.com/macros/s/AKfycbPRUEBA/exec');
+    try {
+      conRed(false);
+      expect((await H.camPostOrig({ cam: 'encuesta' })).message).toContain('no se guardó nada');
+      conRed(true);
+      expect((await H.camPostOrig({ cam: 'encuesta' })).message).toContain('no se sabe si se guardó');
+    } finally {
+      globalThis.fetch = f;
+      if (red) Object.defineProperty(navigator, 'onLine', red); else delete navigator.onLine;
+    }
+  });
   it('el punto del módulo y los pendientes cuentan los borradores', async () => {
     await entrar();
     todoNo();
