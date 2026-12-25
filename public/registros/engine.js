@@ -8194,7 +8194,9 @@ async function algInsTraerCorrida(){
   if(e.sucio && !confirm("Se reemplazará lo que hay en pantalla por lo guardado de la corrida " + c + ". ¿Seguir?")) return;
   const cola = _algInsDeCola(c);
   if(cola){ _algInsCargar(cola, "cola"); toast("Corrida " + c + " traída de la cola de este dispositivo.", "info", 3500); return; }
-  e.origen = "buscando"; e.sucio = false; _algInsPintarOrigen();
+  /* 2026-12-24 (diagnóstico, punto 4) · `sucio` no se toca: aquí se ponía a false y, si la corrida no estaba en la hoja, lo
+     tecleado quedaba como guardado y se descartaba después sin preguntar. Si se trae, _algInsCargar estrena estado. */
+  e.origen = "buscando"; _algInsPintarOrigen();
   const hoja = await _madHojaFresca(ALG_INS_SHEET);
   if(!hoja){
     e.origen = "nuevo"; e.sucio = true; _algInsPintarOrigen();

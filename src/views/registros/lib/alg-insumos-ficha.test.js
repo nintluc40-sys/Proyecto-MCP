@@ -343,6 +343,23 @@ describe('Lab. Algas · 🧪 Insumos · reabrir, tablero y borrador', () => {
     expect(avisos.some((a) => a.msg.includes('no está guardada'))).toBe(true);
     expect(q('tr[data-ains-dia="0"] [data-ains-dk="prod"]').value).toBe('33');
   });
+  /* 2026-12-24 (diagnóstico, punto 4) · quedaba como «guardado»: traer después otra corrida lo borraba sin preguntar. */
+  it('🔴 y lo tecleado sigue SIN GUARDAR: traer otra corrida pregunta antes de reemplazarlo', async () => {
+    hoja = hojaCon('577');
+    teclea(q('#ains-corrida'), '999'); dia(0, 'prod', '33');
+    confirmar = true;
+    await H.algInsTraerCorrida(); await espera();
+    expect(q('#ains-origen').textContent).toContain('Con cambios sin guardar');
+    preguntas.length = 0;
+    confirmar = false;
+    H.algInsCargarDeHoja('577'); await espera();
+    expect(preguntas).toHaveLength(1);
+    expect(q('tr[data-ains-dia="0"] [data-ains-dk="prod"]').value).toBe('33');
+    confirmar = true;
+    await H.algInsTraerCorrida(); await espera();   // 999 sigue sin estar; y una traída de verdad sí queda limpia
+    H.algInsCargarDeHoja('577'); await espera();
+    expect(q('#ains-origen').textContent).toContain('traída de la hoja');
+  });
   it('el tablero compara las corridas de la hoja y ⬇ Cargar trae una', async () => {
     hoja = [...hojaCon('577'), ...hojaCon('580', { pbrTn: '90' })];
     await H.algInsTraerHoja(); await espera();
