@@ -166,6 +166,14 @@ describe('expectedStage / stageRank', () => {
 });
 
 describe('cultivoInfo', () => {
+  it('🔴 punto 18 · con los tanques en estadíos distintos, el más avanzado, esté en la fila que esté', () => {
+    const f = (tq, fecha, est) => ({ Fecha: fecha, Tanque: tq, 'Estadío': est });
+    const filas = [f('T1', '01/06/2026', 'N5'), f('T1', '18/06/2026', 'PL9'), f('T2', '18/06/2026', 'PL11'), f('T3', '18/06/2026', '')];
+    // PL11 > PL9 por su número, no por el texto; día 18: se esperaba PL11.
+    expect(cultivoInfo(filas)).toMatchObject({ doc: 18, stage: 'PL11', status: 'en_tiempo' });
+    expect(cultivoInfo([...filas].reverse())).toMatchObject({ stage: 'PL11', status: 'en_tiempo' });
+  });
+
   const row = (fecha, estadio) => ({ Fecha: fecha, Estadío: estadio });
   const day = (n) => { const d = new Date(2026, 5, 1); d.setDate(d.getDate() + n - 1); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
 

@@ -130,7 +130,9 @@ export function cultivoInfo(rows) {
   const doc = Math.round((max - min) / 86400000) + 1; // inclusivo (día 1 = siembra)
   let stage = '';
   const recent = rows.filter((r) => { const d = parseAnyDate(getField(r, F.fecha)); return d && d.getTime() === max.getTime(); });
-  for (const r of recent) { const s = getField(r, F.estadio); if (s) { stage = s; break; } }
+  // Punto 18 (2026-12-25, usuario: «El más avanzado») · con los tanques en estadíos distintos, la regla del Supervisor
+  // (`getLatestStage`); antes salía el de la primera fila de la hoja.
+  recent.forEach((r) => { const s = getField(r, F.estadio); if (s && (!stage || stageRank(s) > stageRank(stage))) stage = s; });
   const esperado = expectedStage(doc);
   const diff = stageRank(stage) - stageRank(esperado);
   const status = (stageRank(stage) < 0) ? 'sin' : diff > 0 ? 'adelantado' : diff < 0 ? 'atrasado' : 'en_tiempo';

@@ -685,7 +685,7 @@ button.sv-marea-cal-d:focus-visible { outline: 2px solid var(--c-brand); outline
 .lv-vcard.lv-neutral .lv-vcard-badge { background: #90a4ae; }
 .lv-vcard-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 0 6px; }
 .lv-vcard-val { font-size: 18px; font-weight: 900; color: var(--c-text); }
-.lv-vcard-dia { font-size: 10px; font-weight: 700; color: var(--c-text-muted); }
+.lv-vcard-dia { white-space: nowrap; font-size: 10px; font-weight: 700; color: var(--c-text-muted); }
 .lv-vcard-obj { font-size: 10px; font-weight: 800; color: var(--c-text-muted); text-transform: uppercase; letter-spacing: .03em; }
 .lv-vcard-chart { position: relative; height: 112px; }
 .lv-vcard-tip { font-size: 10.5px; color: var(--c-text-soft); line-height: 1.35; margin-top: 6px; }
