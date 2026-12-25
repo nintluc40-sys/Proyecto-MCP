@@ -189,6 +189,17 @@ describe('🛢️ Tanques · el mensaje por bloques', () => {
     expect(H.madWspTanques(LIBRO, TQ, '2026-12-05', 15, { sal: true, des: true }, { salas: SAL, desoves: DES }))
       .toBe('Buenas tardes\n\nTemperaturas de módulos: sin registros guardados\n\nDesoves de hoy 5 de diciembre:\nSin desoves registrados');
   });
+  it('🔴 25-12 (punto 57) · «Temperaturas de Salas» lleva también las áreas extras de la hoja de Zonas, como el de 🏠 Salas', () => {
+    const ZON = [
+      { Fecha: F, Zona: 'Torre', Tanque: '', 'Temperatura 14:00': '27,9', 'Oxígeno 04:00': 6.1 },
+      { Fecha: F, Zona: 'Colector 1 (RAS)', Tanque: '', 'Temperatura 14:00': 28.8 },
+      { Fecha: F, Zona: 'RAS', Tanque: '', 'Temperatura 14:00': 11 },                  // la de antes no pisa a la de hoy
+      { Fecha: F, Zona: 'Reservorio 3', Tanque: '', 'Temperatura 14:00': 28.1 },       // la de antes, sola, sale con el nombre de hoy
+      { Fecha: '2026-12-02', Zona: 'Reservorio 1', Tanque: '', 'Temperatura 14:00': 30 },
+    ];
+    expect(H.madWspTanques(LIBRO, TQ, F, 15, { sal: true }, { salas: SAL, zonas: ZON }))
+      .toMatch(/Tanques: 28,4\n\nÁreas extras: \(C; O2\)\nColector 1 \(RAS\): 28,8; —\nColector 3 \(RAS\): 28,1; —\nTorre: 27,9; 6,1$/);
+  });
   it('🔴 varios bloques a la vez, en su orden; ninguno = vacío', () => {
     const t = H.madWspTanques(LIBRO, TQ, F, 9, { obs: true, des: true, cop: true, saldo: true, mort: true, sal: true }, { salas: SAL, desoves: [] });
     const pos = ['Temperaturas de módulos', 'Saldo vivo', 'Mortalidad', 'Pesca', 'Desoves de hoy', 'Observaciones'].map((x) => t.indexOf(x));
@@ -266,6 +277,7 @@ describe('📋 Wsp · la caja de Tanques lee Salas y Desoves sólo si están mar
     expect(t).toContain('Desoves de hoy 3 de diciembre:\nLote Q4 = 2 desoves');
     expect(copiado).toBe(t);
     expect(pedidas).toContain('Maduración Sala');
+    expect(pedidas).toContain('Maduración Zonas');
     expect(pedidas).toContain('Maduración Lotes');
     pedidas = [];
     marca(['mort']);

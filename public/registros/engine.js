@@ -10325,9 +10325,26 @@ function madWspSalasDeHoja(filas, fecha){
   });
 }
 
+/** 🌡️ La hoja de Zonas → las filas que lee _madWspAreas (2026-12-25, diagnóstico, punto 57; usuario: «Sí, que salgan igual»). Sólo las
+ *  áreas sin tanque; una fila con el nombre de antes (MAD_ZONAS_ANTES) vale si ese día no hay otra con el de hoy. */
+function madWspZonasDeHoja(filas, fecha){
+  const por={};
+  const v=function(x){ const t=_madWspT(x); if(t==="") return ""; const n=Number(t.replace(",", ".")); return isFinite(n) ? n : ""; };
+  (filas||[]).forEach(function(r){
+    if(!r || _madWspDia(r.Fecha)!==fecha || _madWspT(r.Tanque)!=="") return;
+    const z=_madWspT(r.Zona), vieja=Object.prototype.hasOwnProperty.call(MAD_ZONAS_ANTES, z), hoy=vieja ? MAD_ZONAS_ANTES[z] : z;
+    if(!z || (vieja && por[hoy])) return;
+    const d={ zona:hoy, tanque:"" };
+    _SALA_TEMP_KEYS.forEach(function(k){ d[k]=v(r["Temperatura "+String(+k.slice(5))+":00"]); });
+    _SALA_OX_KEYS.forEach(function(k){ d[k]=v(r["Oxígeno "+k.slice(3)+":00"]); });
+    por[hoy]=d;
+  });
+  return Object.keys(por).map(function(z){ return por[z]; });
+}
+
 /** 🛢️ TANQUES · los bloques que elige el usuario: { sal, saldo, mort, cop, des, obs }. `libro` = el libro al cierre del día
  *  (madLibroAlDia), para los vivos, los lotes de cada tanque y sus días; `filas` = las de la hoja de Tanques (todas las salas).
- *  `extra` (idea 4, 10-12 noche: la caja es el «mensaje del día completo»): { salas: filas de la hoja de Salas, desoves: las de
+ *  `extra` (idea 4, 10-12 noche: la caja es el «mensaje del día completo»): { salas: filas de la hoja de Salas, zonas: las de Zonas, desoves: las de
  *  Desoves }. La pesca lleva el % sobre las hembras VIVAS del día y, con la mortalidad, «(ayer N ↑)» (ideas 1 y 2). */
 const MAD_WSP_TQ_BLOQUES = [["sal","Temperaturas de Salas"], ["saldo","Saldo vivo y días de producción"], ["mort","Mortalidad y descartes"],
   ["cop","Cópulas (pesca)"], ["des","Desoves"], ["obs","Observaciones sanitarias y operativas"]];
@@ -10347,7 +10364,7 @@ function madWspTanques(libro, filas, fecha, hora, bloques, extra){
   const delDia=(filas||[]).filter(function(f){ return f && _madWspDia(f.Fecha)===fecha; });
   const deAyer=(filas||[]).filter(function(f){ return f && _madWspDia(f.Fecha)===ayer; });
   if(B.sal){
-    const t=madSalasTextoWsp(madWspSalasDeHoja(X.salas, fecha), fecha).texto;
+    const t=madSalasTextoWsp(madWspSalasDeHoja(X.salas, fecha), fecha, madWspZonasDeHoja(X.zonas, fecha)).texto;
     out.push(t || "Temperaturas de módulos: sin registros guardados");
   }
   if(B.saldo){
@@ -10533,11 +10550,11 @@ async function madTqCopiarWsp(){
      sólo si están marcadas, y si no se pueden leer no se copia nada (no se da un mensaje a medias). */
   const extra={};
   const hojas=[[MAD_LIBRO_SHEETS.tanques, "Tanques"]];
-  for(const [b, hoja, nombre] of [["sal", MAD_SHEET.salas, "Salas"], ["des", MAD_DESOVE_SHEET, "Desoves"]]){
+  for(const [b, hoja, nombre, k] of [["sal", MAD_SHEET.salas, "Salas", "salas"], ["sal", MAD_SHEET.zonas, "Zonas", "zonas"], ["des", MAD_DESOVE_SHEET, "Desoves", "desoves"]]){
     if(!sel[b]) continue;
     const f=await _madHojaFresca(hoja);
     if(!f){ toast("No se pudo leer la hoja «"+hoja+"» (¿sin conexión?): el mensaje no se copió. Inténtalo de nuevo.","err",7000); return null; }
-    extra[b==="sal" ? "salas" : "desoves"]=f;
+    extra[k]=f;
     hojas.push([hoja, nombre]);
   }
   const texto=madWspTanques(libro, _reproReadRows(MAD_LIBRO_SHEETS.tanques), fecha, new Date().getHours(), sel, extra);
