@@ -1611,7 +1611,7 @@ function buildDatosPayload(m, includeFichas, opts){
       agua["e_"+i], agua["cm_"+i], agua["tr_"+i], agua["ep_"+i],
       agua["sc_"+i], agua["rc_"+i], agua["ob_"+i], agua["tn_"+i]
     ];
-    // Un Lote arrastrado por la memoria de 30 d (congelado) NO debe, por sí
+    // Un Lote arrastrado por la memoria de 25 d (STDLOTE_TTL, congelado) NO debe, por sí
     // solo, crear una fila en la hoja: un tanque inactivo hoy quedaría con
     // Fecha+Tanque+Lote y nada más. Por eso el chequeo de "tiene datos" ignora
     // los dos campos de Lote (pob.lt_i = índice 2, plg.lt_i = índice 23 del
@@ -2848,7 +2848,7 @@ async function _syncAllCuerpo(){
     /* R2 (2026-09-17) · el portón del sello se pregunta UNA vez para toda la pulsación —Tanques y las fichas de
        formulario (MAD_LOC_FICHAS)—, por la misma lección de PE1.4 que se explica más abajo. Se declara aquí porque Tanques va primero. */
     let _gasLoc;
-    // ── Maduración: sincroniza pendientes ficha por ficha (Salas/Tanques/Lotes) ──
+    // ── Maduración: sincroniza pendientes ficha por ficha (MAD_FICHAS) ──
     for(const f of MAD_FICHAS){
       let pending = loadMad(f).filter(r => !r.synced);
       // Auditoría de la A (2026-11-05) · los partes de días ya quitados que nadie confirmó: se pregunta, ANTES de dar nada por enviado.
@@ -8263,7 +8263,7 @@ async function algInsTraerHoja(){
   _algInsPintarComparar();
   return hoja;
 }
-/** El tablero de corridas guardadas: las más altas, producto × corrida, calculado y (debajo) el Real. */
+/** El tablero de corridas guardadas: las más altas, producto × corrida, con lo calculado. */
 function _algInsPintarComparar(){
   const box = document.getElementById("ains-comp"), e = _algInsEst; if(!box || !e || !e.hoja) return;
   const res = algInsResumenHoja(e.hoja).slice(0, ALG_INS_COMPARA);
@@ -9081,10 +9081,8 @@ function downloadBitacoraPDF(fecha){
 /* ── Reenviar a Google Sheets los registros de la Bitácora de un día ──
    La Bitácora guarda los registros ya sincronizados (TTL 72 h). Este botón
    reconstruye el payload Lab_Algas SÓLO con los registros cuya data.fecha
-   coincide con la fecha pedida y los reenvía. Con la clave de upsert ampliada
-   (Fecha+Corrida+Módulo+Área+Sistema+Lote+Día), cada registro distinto crea o
-   actualiza su propia fila — útil para recuperar registros que se hubieran
-   fusionado con la clave anterior. No altera la Bitácora local. */
+   coincide con la fecha pedida y los reenvía. La llave de la hoja es «Sesión» (el id
+   del registro): cada uno crea o actualiza su propia fila. No altera la Bitácora local. */
 async function resyncBitacoraDay(fecha){
   if(!isLabMod(curMod)){ toast("Solo disponible en Lab. Algas","warn"); return; }
   const list = loadAlgLog().filter(h => h && h.data && (h.data.fecha||"") === fecha);
@@ -21387,7 +21385,7 @@ async function _madReproRegistrarElegidas(seq){
 }
 
 // ── Render Salas — GRILLA tipo Parámetros ─────────────
-// Las 7 salas son filas fijas. Columnas: Estado, RAS, 12 Temperaturas
+// Las salas (MAD_SALA_OPTS) son filas fijas. Columnas: Estado, RAS, 12 Temperaturas
 // (cada 2h), 12 Oxígenos (cada 2h desde el 2026-12-21; antes 4, cada 6h). Un indicador ⏳/✅ por sala.
 // Sin historial visual — la grilla ES la vista del día.
 const _SALA_TEMP_KEYS = ["temp_02","temp_04","temp_06","temp_08","temp_10","temp_12","temp_14","temp_16","temp_18","temp_20","temp_22","temp_00"];
@@ -21776,7 +21774,7 @@ async function madSalasCopiarWsp(){
   return m;
 }
 
-// ── Recolecta las 7 filas de la grilla de Salas ────────
+// ── Recolecta las filas de la grilla de Salas ────────
 function _collectSalasGrid(fechaOverride){
   const fp = document.getElementById("fp-salas");
   if(!fp) return [];
@@ -23072,7 +23070,7 @@ function madGridPaste(ev, ficha){
     + " NO se pegaron." + (filasFuera ? (ficha === 'marea' ? " Mareas admite como mucho " + MAREA_GRID_MAX_ROWS + " filas." : " Agrega filas (➕) si la grilla lo permite y pega el resto.") : ""), "warn", 9000);
   // El pegado escribe value directamente (sin disparar input); emite un 'input' en
   // la celda destino para marcar "cambios sin guardar" (Biomol: _bioDirty; demás
-  // grillas: su propio oninput, p.ej. madDraftTouch). (Si Mareas creció, la celda de origen ya no está en pantalla, pero su oninput
+  // grillas: su propio oninput). (Si Mareas creció, la celda de origen ya no está en pantalla, pero su oninput
   // —mareaDirty, que guarda la grilla NUEVA— salta igual.)
   try{ ev.target.dispatchEvent(new Event('input', {bubbles:true})); }catch(_){}
   /* Biomol · un pegado puede volver POSITIVAS filas enteras sin tocar la celda del
@@ -23091,7 +23089,7 @@ function madGridPaste(ev, ficha){
 }
 
 // ── Navegación tipo Excel entre celdas de las grillas de Maduración ──
-// Listener delegado (una sola vez) para Salas/Tanques/Lotes. Las celdas se
+// Listener delegado (una sola vez) para Salas y Tanques. Las celdas se
 // identifican por data-r (fila) y data-c (columna). Flechas ↑↓←→ y Enter mueven
 // el foco entre celdas; en inputs de texto, ←/→ solo saltan de columna cuando el
 // cursor está en el borde del texto (resto del tiempo mueven el cursor normal).
@@ -25927,7 +25925,7 @@ function renderBiomol(){
    AS TÉCNICO (AsT) — módulo de supervisión técnica
    ──────────────────────────────────────────
    • Almacenamiento: clave única AST_REC_KEY → JSON array de hasta AST_MAX
-     registros con TTL AST_TTL (48 h), purga vía pruneAst().
+     registros; lo enviado se retira a las 48 h (AST_TTL) y lo pendiente no caduca: purga vía pruneAst().
    • Hoja destino: Registro_Supervisión. NO es append-only: el GAS hace UPSERT
      por la columna "ID", que es la ÚLTIMA de la hoja (ver buildAstPayload).
    • Tipo_revisión se DERIVA automáticamente de Estadío_observado.
@@ -30480,7 +30478,7 @@ function trasRevSinGuardar(model, guardado, i){
    Medido antes de decidir: `?p=rows` sobre `Registro_Traslado` funciona hoy sin
    tocar el GAS, pero devuelve las 936 filas del histórico entero y tarda entre
    2 y 52 s — la banda que ya documenta la memoria del proyecto. El store local
-   (`larv4_tras_records`, TTL 48 h) tiene lo mismo que hace falta y abre al
+   (`larv4_tras_records`; lo enviado, 48 h) tiene lo mismo que hace falta y abre al
    instante, también sin señal.
 
    🔑 Y LA MARCA QUE SE ENSEÑA NO ES UNA CREENCIA DE LA APP: `syncedAt` lo sella
@@ -33839,7 +33837,7 @@ if(typeof document!=="undefined" && !window.__calKeyNav){
 /* ══════════════════════════════════════════════════════════════════════════
    SELECCIÓN TIPO EXCEL EN GRILLAS  (#2)
    ──────────────────────────────────────────────────────────────────────────
-   Aplica a las grillas: Maduración (Salas/Tanques/Lotes), Biomol, y
+   Aplica a las grillas: Maduración (Salas/Tanques), Biomol, y
    Microbiología/Calidad de Agua (Nuevo análisis). Permite:
      • Click en una celda = ancla (selección simple, edición normal).
      • Shift+Click en otra = selecciona el RECTÁNGULO ancla→destino.
@@ -38804,11 +38802,11 @@ const STORAGE_NAMESPACES = {
   ficha:    { prefix: PRE,         ttl: TTL,            desc: "Fichas (24h tras sincronizar)" },
   recovery: { prefix: RPRE,        ttl: RTTL,           desc: "Snapshots auto-guardado (1h)" },
   foto:     { prefix: FPRE,        ttl: FTTL,           desc: "Fotos/Videos (24h)" },
-  alghist:  { prefix: ALGHIST_PRE, ttl: TTL,            desc: "Historial Lab. Algas pendiente (24h, máx 10/día)" },
+  alghist:  { prefix: ALGHIST_PRE, ttl: TTL,            desc: "Historial Lab. Algas (lo pendiente, hasta enviarlo)" },
   alglog:   { key:    ALGLOG_KEY,  ttl: ALGLOG_TTL_MS,  desc: "Bitácora Lab. Algas sincronizada (72h)" },
   cs:       { prefix: CS_PRE,                           desc: "Cantidad Sembrada por módulo (sin TTL — sólo local)" },
   ton:      { prefix: TON_PRE,                          desc: "Toneladas por tanque (Despacho — sin TTL — sólo local)" },
-  mad:      { prefix: MAD_PRE,                          desc: "Maduración (Salas/Tanques/Lotes — sin TTL)" },
+  mad:      { prefix: MAD_PRE,                          desc: "Maduración (lo enviado, MAD_RETENCION_MS; lo pendiente, hasta enviarlo)" },
   biomol:   { key:    BIO_REC_KEY, ttl: BIO_TTL,        desc: "Biomol · muestras (enviadas 48 h; pendientes hasta enviarlas)" },
   // Los análisis del día van APARTE de sus filas. Sin esta entrada el backup se
   // llevaba las muestras pero no a qué análisis pertenece cada una: al restaurar,
