@@ -73,6 +73,14 @@ describe('Microchips · el buscador de hembras', () => {
     expect(root.querySelector('#mcSearchRes').textContent).toContain('Ninguna hembra con «ZZ99»');
   });
 
+  it('🔴 «Quitar filtros» también borra lo buscado', () => {
+    const sala = root.querySelector('[data-mc-filter="sala"]');
+    sala.value = sala.options[sala.options.length - 1].value; sala.dispatchEvent(new Event('change', { bubbles: true }));
+    escribe('ZZ99');
+    click(root.querySelector('#mcRankCard [data-mc-limpiar]'));
+    expect([caja().value, ranking().length]).toEqual(['', 3]);
+  });
+
   it('🔴 un chip reciclado abre la hembra que lo lleva ahora, y la anterior queda a mano', () => {
     escribe('44'); enter();
     expect(resultados()).toHaveLength(2);

@@ -1173,9 +1173,9 @@ function bind(root) {
     // T1 · el selector de «Productividad por familia»
     const fam = e.target.closest('[data-mc-familia]');
     if (fam) { vState.familia = fam.dataset.mcFamilia; maduracionView(root); return; }
-    // V9 · «Quitar filtros»: todo el histórico, sin sala/tanque/lote/código (y el ranking con todas).
+    // V9 · «Quitar filtros»: todo el histórico, sin sala/tanque/lote/código (y el ranking con todas y sin buscar).
     if (e.target.closest('[data-mc-limpiar]')) {
-      Object.assign(vState, { month: null, sala: null, tanque: null, lote: null, codigo: null, rankEstado: 'todas', trendGran: null });
+      Object.assign(vState, { month: null, sala: null, tanque: null, lote: null, codigo: null, rankEstado: 'todas', trendGran: null, femSearch: '' });
       maduracionView(root);
       return;
     }
