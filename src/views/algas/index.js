@@ -21,7 +21,7 @@ import { DESCARTE_CLASES, CLASE_POR_CLAVE, esDescartado, claseDescarte, conteoDe
 // Capa de datos de Microbiología (PURA: solo depende de core/, no arrastra su vista al
 // bundle). Se usa para el Control sanitario: los análisis microbiológicos de los cultivos
 // de algas (formatos del departamento Algas: Hisopado / Mensual / Fundas y Masivos).
-import { isMicroRow, rowContext as micCtx, meltRow as micMelt, deptoOfFormato, isAlerta, NIVEL_COLOR, NIVEL_RANK } from '../microbiologia/data.js';
+import { isMicroRow, rowContext as micCtx, meltRow as micMelt, deptoOfFormato, isAlerta, unidadUFC, NIVEL_COLOR, NIVEL_RANK } from '../microbiologia/data.js';
 import { isCalAguaRow, calCtx } from '../microbiologia/calagua.data.js';
 import { climaPastillaHTML, climaModalHTML, cablearClima } from '../clima/clima.js';
 
@@ -208,15 +208,19 @@ export function algSanitData(rows) {
     const pm = patMap.get(p.key); pm.n++; const rk = NIVEL_RANK[p.nivel];
     if (isAlerta(p.nivel)) pm.alerta++; if (rk > pm.peorRank) { pm.peorRank = rk; pm.peor = p.nivel; }
     // Celda de la matriz: peor nivel + promedio de las mediciones UFC de ese patógeno en
-    // ese sistema (para el tooltip). Acumula sum/n; el promedio se calcula al cerrar.
+    // ese sistema (para el tooltip). Acumula sum/n POR UNIDAD (2026-12-25, usuario: UFC/mL y
+    // UFC/placa no se promedian juntos); el promedio se calcula al cerrar.
     const ck = a.sistema + '|' + p.key;
     let cur = cell.get(ck);
-    if (!cur) { cur = { rank: -1, nivel: '', ufcSum: 0, ufcN: 0 }; cell.set(ck, cur); }
+    if (!cur) { cur = { rank: -1, nivel: '', porU: new Map() }; cell.set(ck, cur); }
     if (rk > cur.rank) { cur.rank = rk; cur.nivel = p.nivel; }
-    if (p.ufc !== null && p.ufc !== undefined && !isNaN(p.ufc)) { cur.ufcSum += p.ufc; cur.ufcN++; }
+    if (p.ufc !== null && p.ufc !== undefined && !isNaN(p.ufc)) {
+      const u = unidadUFC(a.ctx.formatoKey, a.ctx.tipoMuestra), t = cur.porU.get(u) || { sum: 0, n: 0 };
+      t.sum += p.ufc; t.n++; cur.porU.set(u, t);
+    }
   }));
-  // Cierra cada celda con el promedio UFC (null si no hubo UFC, solo Nivel de la hoja).
-  cell.forEach((c) => { c.ufcAvg = c.ufcN ? c.ufcSum / c.ufcN : null; });
+  // Cierra cada celda con su promedio por unidad: [{ unidad, prom, n }], vacío si no hubo UFC (solo Nivel de la hoja).
+  cell.forEach((c) => { c.ufc = [...c.porU].map(([unidad, t]) => ({ unidad, prom: t.sum / t.n, n: t.n })).sort((a, b) => a.unidad.localeCompare(b.unidad)); delete c.porU; });
   const pathogens = [...patMap.values()]
     .map((p) => ({ key: p.key, label: p.label, n: p.n, alerta: p.alerta, peor: p.peor, alertPct: p.n ? p.alerta / p.n * 100 : null }))
     .sort((a, b) => (b.alertPct ?? -1) - (a.alertPct ?? -1) || b.n - a.n);
@@ -1409,10 +1413,11 @@ function fillSanitModal(root) {
         if (!c) return '<td class="alg-sanit-cell alg-sanit-na">·</td>';
         // La celda SE VOLTEA al hacer clic: cara frontal = nivel; cara trasera = valor
         // (promedio de UFC de ese patógeno en ese sistema). Accesible por teclado.
-        const val = c.ufcAvg === null ? 's/UFC' : fmtK(c.ufcAvg);
-        const aria = `${esc(sis)} · ${esc(p.label)}: ${esc(c.nivel)}${c.ufcAvg === null ? '' : ` · promedio ${esc(fmtK(c.ufcAvg))} UFC (${c.ufcN})`} · clic para ver el valor`;
+        const val = c.ufc.length ? c.ufc.map((u) => esc(fmtK(u.prom) + u.unidad.replace('UFC', ''))).join('<br>') : 's/UFC';
+        const detalle = c.ufc.map((u) => `${fmtK(u.prom)} ${u.unidad} (${u.n} med.)`).join(' · ');
+        const aria = `${esc(sis)} · ${esc(p.label)}: ${esc(c.nivel)}${detalle ? ` · promedio ${esc(detalle)}` : ''} · clic para ver el valor`;
         return `<td class="alg-sanit-cell alg-sanit-flip" data-sanit-flip role="button" tabindex="0" aria-label="${aria}" title="clic para ver el valor" style="--niv:${NIVEL_COLOR[c.nivel]}">
-          <span class="alg-flip"><span class="alg-flip-f">${esc(c.nivel.slice(0, 3))}</span><span class="alg-flip-b" title="${esc(sis)} · ${esc(p.label)} · ${c.ufcAvg === null ? 'sin UFC' : `${esc(fmtK(c.ufcAvg))} UFC · ${c.ufcN} med.`}">${esc(val)}</span></span></td>`;
+          <span class="alg-flip"><span class="alg-flip-f">${esc(c.nivel.slice(0, 3))}</span><span class="alg-flip-b" title="${esc(sis)} · ${esc(p.label)} · ${esc(detalle || 'sin UFC')}">${val}</span></span></td>`;
       }).join('');
       return `<tr><th class="alg-sanit-mh">${esc(sis)}</th><td style="text-align:right">${nOf(sis)}</td>${cells}</tr>`;
     }).join('');

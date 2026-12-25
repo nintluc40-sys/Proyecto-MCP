@@ -501,8 +501,12 @@ describe('Control sanitario · algSanitData', () => {
       mrow('Masivo 1', 100),   // Totales UFC 100
     ]);
     const c = d.matrix.cell.get('Masivos|totales');
-    expect(c.ufcN).toBe(2);
-    expect(c.ufcAvg).toBeCloseTo(60, 6);   // (20 + 100) / 2
+    expect(c.ufc).toEqual([{ unidad: 'UFC/mL', prom: 60, n: 2 }]);   // (20 + 100) / 2
+  });
+
+  it('🔴 punto 14 · un hisopado (UFC/placa) del mismo sistema no se promedia con el agua (UFC/mL)', () => {
+    const d = algSanitData([mrow('Masivo 1', 20), mrow('Masivo 1', 100), mrow('Masivo 1', 4, { Formato: 'Algas Hisopado' })]);
+    expect(d.matrix.cell.get('Masivos|totales').ufc).toEqual([{ unidad: 'UFC/mL', prom: 60, n: 2 }, { unidad: 'UFC/placa', prom: 4, n: 1 }]);
   });
 
   it('sin análisis, el modelo queda vacío sin reventar', () => {

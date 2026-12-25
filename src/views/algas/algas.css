@@ -139,10 +139,10 @@
    El fondo/color de la celda se toman de --niv (color del nivel). */
 .alg-sanit-flip { cursor: pointer; perspective: 320px; background: color-mix(in srgb, var(--niv) 13%, transparent); color: var(--niv); }
 .alg-sanit-flip:focus-visible { outline: 2px solid var(--niv); outline-offset: -2px; }
-.alg-flip { position: relative; display: inline-block; min-width: 30px; transition: transform .35s; transform-style: preserve-3d; }
+.alg-flip { display: inline-grid; align-items: center; min-width: 30px; transition: transform .35s; transform-style: preserve-3d; }
 .alg-sanit-flip.is-flipped .alg-flip { transform: rotateY(180deg); }
-.alg-flip-f, .alg-flip-b { display: block; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.alg-flip-b { position: absolute; inset: 0; transform: rotateY(180deg); color: var(--c-text); font-variant-numeric: tabular-nums; }
+.alg-flip-f, .alg-flip-b { grid-area: 1 / 1; white-space: nowrap; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.alg-flip-b { transform: rotateY(180deg); color: var(--c-text); font-variant-numeric: tabular-nums; }
 
 /* ── Calendario de cobertura (heatmap) ── */
 .alg-cal-wrap { overflow: auto; }

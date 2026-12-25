@@ -200,7 +200,7 @@ describe('Algas · harness de navegación integral', () => {
     expect(flip).toBeTruthy();
     // La celda tiene las dos caras: nivel (frente) y valor (dorso).
     expect(flip.querySelector('.alg-flip-f')).toBeTruthy();
-    expect(flip.querySelector('.alg-flip-b')).toBeTruthy();
+    expect(flip.querySelector('.alg-flip-b').textContent).toMatch(/^[\d.,]+\S*\/mL$/);   // punto 14 · con su unidad
     // Al hacer clic se voltea; otro clic la devuelve.
     expect(flip.classList.contains('is-flipped')).toBe(false);
     click(flip);
