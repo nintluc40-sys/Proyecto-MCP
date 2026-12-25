@@ -73,13 +73,13 @@ const encolar = (kind, keys) => H._enqueueSync({ sheetName: 'S', headers: ['ID']
 const enCola = () => H._loadSyncQueue().map((it) => it.mark.kind + ':' + it.mark.keys.join(','));
 
 describe('la cola · una versión POSTERIOR del mismo registro cubre a las anteriores (las 4 fichas con versión)', () => {
-  it.each(['score', 'auditoria', 'mntronda', 'mnttrabajo'])('%s: al ENCOLAR la nueva, la vieja sale de la cola', (kind) => {
+  it.each(['score', 'auditoria', 'mntronda', 'mnttrabajo', 'eqa'])('%s: al ENCOLAR la nueva, la vieja sale de la cola', (kind) => {
     encolar(kind, ['R1@100']);
     encolar(kind, ['R1@200']);
     expect(enCola()).toEqual([kind + ':R1@200']);
   });
 
-  it.each(['score', 'auditoria', 'mntronda', 'mnttrabajo'])('🔴 %s: si la nueva sale bien DIRECTA, la vieja sale de la cola', (kind) => {
+  it.each(['score', 'auditoria', 'mntronda', 'mnttrabajo', 'eqa'])('🔴 %s: si la nueva sale bien DIRECTA, la vieja sale de la cola', (kind) => {
     encolar(kind, ['R1@100']);
     H._purgeQueueMark({ kind, keys: ['R1@200'] });
     expect(enCola()).toEqual([]);

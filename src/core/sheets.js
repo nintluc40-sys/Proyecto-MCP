@@ -234,6 +234,7 @@ export function detectSheetName(rows, gid, rawTitle) {
   const equipo = (k) => k === 'equipo' || k === 'unidad';
   if (has(equipo) && has((k) => k.startsWith('parada'))) return 'Mantenimiento Trabajos';
   if (has(equipo) && has((k) => k.startsWith('corriente'))) return 'Mantenimiento Lecturas';
+  if (has((k) => k === 'equipo id') && has((k) => k === 'cambia')) return 'Equipos AsT';   // 🧰 2026-12-25
   if (has((k) => k.startsWith('ajuste hor'))) return 'Mantenimiento Equipos';
   if (has((k) => k === 'actividad') && has((k) => k.startsWith('intervalo'))) return 'Mantenimiento Plan';
   if (has((k) => k.includes('corrida') || k.includes('módulo') || k.includes('modulo') || k.includes('supervivencia'))) return 'Larvicultura';
@@ -785,7 +786,8 @@ async function fetchViaCsv(ids, avisar = null) {
  *  no registros del laboratorio. */
 // 🔧 2026-10-28 · ni las cuatro de Mantenimiento: una ronda de hoy no es producción, y movería la «última fecha» de las demás vistas.
 const FUERA_DEL_RANGO = new Set(['Marea', 'Clima', 'Clima horas',
-  'Mantenimiento Trabajos', 'Mantenimiento Lecturas', 'Mantenimiento Equipos', 'Mantenimiento Plan']);
+  'Mantenimiento Trabajos', 'Mantenimiento Lecturas', 'Mantenimiento Equipos', 'Mantenimiento Plan',
+  'Equipos AsT']);   // 🧰 2026-12-25 · ni la de los equipos del As. Técnico, por lo mismo
 
 /* A10 (2026-11-06, usuario: «Sin tocar el Apps Script») · FILAS ANULADAS. Cuando en Registros se corrige la fecha (o la
    corrida) de un análisis ya enviado, o se vacía un tanque del Score o se cambia su evaluación de día, el Apps Script no

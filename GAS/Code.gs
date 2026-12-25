@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "c4bfab047020";
+const GAS_VERSION = "5ba30586f8b6";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -36,7 +36,8 @@ const GAS_VERSION = "c4bfab047020";
 //    (la cola ya no caduca desde el 2026-11-05: el rechazo de ENTORNO conserva el envío).
 //  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno · Fecha hasta, 10-12).
 //  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
-const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
+//  · "equipos-ast" (2026-12-25): conoce la hoja «Equipos AsT» (As. Técnico) y la upserta por su ID.
+const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera", "equipos-ast"];
 
 const SS_ID = "1Rrpff6bD1pOQFsi2Lsagan3ttjncxJzXoXLPgtHM0Gs";
 
@@ -91,6 +92,8 @@ const ALLOWED = [
   // 🔧 Mantenimiento (2026-10-28): las rondas de lecturas y los trabajos de los blowers, las dos por su columna "ID".
   // «Mantenimiento Equipos» (la ficha técnica de cada equipo) NO entra: se edita a mano y la vista la lee por su exportación.
   "Mantenimiento Trabajos", "Mantenimiento Lecturas",
+  // 🧰 Equipos del As. Técnico (2026-12-25): microscopios, tablets y oxigenómetros, una fila por suceso, por su columna "ID".
+  "Equipos AsT",
   // 🦐 Camaronera (2026-12-08): en la lista para poder LEERLAS (?p=rows); escribirlas, sólo camAccion_. La
   // ruta genérica del doPost las rechaza (ver CAM_HOJAS).
   "Camaronera Reservas", "Camaronera Encuestas"
@@ -171,7 +174,9 @@ const LIMITS = {
   aud:     { maxRows: 500, maxCols: 40 },
   // 🔧 Mantenimiento (2026-10-28): Trabajos son 17 columnas y Lecturas 10, las dos con el ID al final, + margen. Una ronda
   // son 11 filas como mucho (los blowers) y un trabajo, una: 300 cubre de sobra un envío.
-  mnt:     { maxRows: 300, maxCols: 30 }
+  mnt:     { maxRows: 300, maxCols: 30 },
+  // 🧰 Equipos (2026-12-25): 34 columnas con el ID al final, + margen. La app manda un suceso por envío.
+  eqa:     { maxRows: 300, maxCols: 45 }
 };
 
 // Rate limit state: persistido en CacheService (60s TTL) para que sobreviva
@@ -300,6 +305,7 @@ function doPost(e) {
     var isPat    = payload.sheetName === "Patología en Fresco";
     var isMarea  = payload.sheetName === "Marea";
     var isMnt    = payload.sheetName === "Mantenimiento Trabajos" || payload.sheetName === "Mantenimiento Lecturas";
+    var isEqa    = payload.sheetName === "Equipos AsT";
     // Routing Maduración: clave compuesta por columnas (0-indexed)
     var madKeyCols = null;
     if      (payload.sheetName === "Maduración Sala")     madKeyCols = [0,1];   // Fecha, Sala
@@ -381,6 +387,7 @@ function doPost(e) {
                 : isPat    ? LIMITS.pat
                 : isMarea  ? LIMITS.marea
                 : isMnt    ? LIMITS.mnt
+                : isEqa    ? LIMITS.eqa
                 : (isCtrl  ? LIMITS.control : LIMITS.datos);
 
     if (payload.rows.length > limits.maxRows) {
@@ -584,6 +591,16 @@ function doPost(e) {
         if (_cMn >= 0 && ws.getMaxRows() > 1 && ws.getMaxColumns() > _cMn) ws.getRange(2, _cMn + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
       });
     }
+    // 🧰 Equipos (2026-12-25): los códigos («44348», «0813», «26E01»), las áreas («117»), las horas y los textos libres como TEXTO:
+    // Sheets los volvería número, fecha u hora, y el equipo dejaría de reconocerse por su código. Todo menos las fechas y las cifras.
+    if (isEqa) {
+      var _filasEq = lastRow(ws) + rows.length;
+      if (_filasEq > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasEq - ws.getMaxRows());
+      ["Hora", "Marca", "Código", "Departamento", "Ubicación", "Encargado", "Comparado con", "Destino", "Persona de destino", "Detalle", "Equipo ID", "ID"].forEach(function (h) {
+        var _cEq = (payload.headers || []).indexOf(h);
+        if (_cEq >= 0 && ws.getMaxRows() > 1 && ws.getMaxColumns() > _cEq) ws.getRange(2, _cEq + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
+      });
+    }
     var result;
     if (isMad) {
       // Las hojas POSICIONALES del registro operativo usan upsert con su clave compuesta (las del reproductivo, en madKeyCols):
@@ -652,6 +669,8 @@ function doPost(e) {
     else if (isAud)    result = upsertAstRows(ws, rows);
     // 🔧 Mantenimiento (2026-10-28): el MISMO upsert por "ID" (el último), sin merge: reenviar una ronda o un trabajo lo corrige.
     else if (isMnt)    result = upsertAstRows(ws, rows);
+    // 🧰 Equipos (2026-12-25): el MISMO upsert por "ID" (el último), sin merge: corregir un suceso lo sustituye entero.
+    else if (isEqa)    result = upsertAstRows(ws, rows);
     // Las tres de Maduración van con MERGE (3.er argumento), al revés que AsT y
     // Traslado: ver la cabecera de upsertAstRows para el porqué.
     else if (isMadId)  result = upsertAstRows(ws, rows, true, payload.headers);
@@ -1302,7 +1321,7 @@ var MAD_ESQUEMA_VIGILADO = [
   "Maduración Tratamientos", "Maduración Mortalidad Desove", "Maduración Alimentación",
   "Maduración Zonas", "Maduración Broodstock", "Maduración Insumos",
   "Mantenimiento Trabajos", "Mantenimiento Lecturas",
-  "Insumos Algas"
+  "Insumos Algas", "Equipos AsT"
 ];
 function _cabeceraNorm_(v) {
   var s = String(v == null ? "" : v).trim();
@@ -1398,6 +1417,9 @@ var MAD_ESQUEMA_FIRMA = {
      último: cualquier inserción por delante lo mueve. */
   "Mantenimiento Trabajos":    [[2, "Equipo"], [17, "ID"]],
   "Mantenimiento Lecturas":    [[3, "Equipo"], [10, "ID"]],
+  /* 🧰 Equipos AsT (2026-12-25) · nace de pegar a mano la primera lista, así que nace firmada: el Código (si se corre, cada suceso
+     sería de otro equipo) y el ID, el último. */
+  "Equipos AsT":               [[6, "Código"], [34, "ID"]],
   /* Control Broodstock (2026-09-17) · nace HOY, así que su cerrojo existe desde el primer envío y no hay
      que esperar a que lo haga falta. Se firma la 2 —«Piscina», la segunda mitad de la llave: si se corre,
      el upsert casa con la fila que no es— y la 8 —«Pl/g», la columna que separa las postlarvas por gramo

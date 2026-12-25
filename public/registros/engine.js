@@ -1930,7 +1930,7 @@ function _claveCola(it){ return (it && it.reqId || "") + "|" + (it && it.ts || 0
    🔧 Mantenimiento: su clave es «id@ts»— quedan cubiertas también por una versión POSTERIOR del mismo registro, que lleva
    sus filas enteras (el GAS las cambia por ID, sin merge). Con las claves EXACTAS, una versión vieja encolada sin señal
    seguía en la cola cuando la corregida salía directa, y al vaciarse la pisaba en la hoja (el dispositivo decía «enviado»). */
-const _COLA_CON_VERSION = ["score", "auditoria", "mntronda", "mnttrabajo"];
+const _COLA_CON_VERSION = ["score", "auditoria", "mntronda", "mnttrabajo", "eqa"];
 function _colaClaveCubierta(kind, supKeys, k){
   if(supKeys.has(k)) return true;
   if(_COLA_CON_VERSION.indexOf(kind) === -1) return false;
@@ -2282,6 +2282,8 @@ function _marcaFuente(mark){
     else if(mark.kind === "score" && typeof _scoreRaw === "function"){ raw=_scoreRaw; save=_scoreSave; keyOf=(r)=> r.id + "@" + r.ts; }
     // 🧾 Auditoría (2026-10-03): igual que el Score, la marca lleva la VERSIÓN (id@ts).
     else if(mark.kind === "auditoria" && typeof _audRaw === "function"){ raw=_audRaw; save=_audSave; keyOf=(r)=> r.id + "@" + String(r.ts); }
+    // 🧰 Equipos (2026-12-25): igual, con la VERSIÓN (id@ts).
+    else if(mark.kind === "eqa" && typeof _eqaRaw === "function"){ raw=_eqaRaw; save=_eqaSave; keyOf=(r)=> r.id + "@" + r.ts; }
     // 🔧 Mantenimiento (2026-10-28): rondas y trabajos, con la VERSIÓN (id@ts) como el Score.
     else if(mark.kind === "mntronda" && typeof _mntRondaRaw === "function"){ raw=_mntRondaRaw; save=_mntRondaSave; keyOf=(r)=> r.id + "@" + r.ts; }
     else if(mark.kind === "mnttrabajo" && typeof _mntTrabRaw === "function"){ raw=_mntTrabRaw; save=_mntTrabSave; keyOf=(r)=> r.id + "@" + r.ts; }
@@ -2777,7 +2779,8 @@ async function _syncAllCuerpo(){
     // 2026-10-02 · y la tercera ficha con hoja propia, 🎯 Score (Registro_Score).
     const scoreP = (typeof loadScore === "function") && loadScore().some(r => !r.synced);
     const audP = (typeof loadAud === "function") && loadAud().some(r => !r.synced);   // 🧾 Auditoría (2026-10-03)
-    if(!astP && !trasP && !scoreP && !audP){
+    const eqaP = (typeof loadEqa === "function") && loadEqa().some(r => !r.synced);   // 🧰 Equipos (2026-12-25)
+    if(!astP && !trasP && !scoreP && !audP && !eqaP){
       setSyncUI("idle","Todo sincronizado");
       toast("No hay registros pendientes","info",2500);
       return;
@@ -2786,6 +2789,7 @@ async function _syncAllCuerpo(){
     if(trasP) await syncAllPendingTras();
     if(scoreP) await syncAllPendingScore();
     if(audP)   await syncAllPendingAud();
+    if(eqaP)   await syncAllPendingEqa();
     return;
   }
   // 🔧 Mantenimiento (2026-10-28): sus rondas y sus trabajos, cada uno a su hoja.
@@ -3268,15 +3272,16 @@ function buildGrid(){
     <span class="mc-dot"></span>
   </div>`;
   // As Técnico tile — pinta dot pend/sync según historial local.
-  // Cuenta las CUATRO listas del módulo (Supervisión, Traslado, Score y Auditoría): si
+  // Cuenta las CINCO listas del módulo (Supervisión, Traslado, Score, Auditoría y Equipos): si
   // sólo mirara algunas, lo pendiente de las otras no encendería el punto y nadie sabría
   // que falta por enviar hasta entrar en la pestaña.
   const astList = (typeof loadAst === "function") ? loadAst() : [];
   const trasLst = (typeof loadTras === "function") ? loadTras() : [];
   const scoreLst = (typeof loadScore === "function") ? loadScore() : [];   // A14
   const audLst = (typeof loadAud === "function") ? loadAud() : [];         // A14
-  const astPend = [astList, trasLst, scoreLst, audLst].some(l => l.some(r => !r.synced));
-  const astSync = [astList, trasLst, scoreLst, audLst].some(l => l.some(r => r.synced));
+  const eqaLst = (typeof loadEqa === "function") ? loadEqa() : [];         // 🧰 Equipos (2026-12-25)
+  const astPend = [astList, trasLst, scoreLst, audLst, eqaLst].some(l => l.some(r => !r.synced));
+  const astSync = [astList, trasLst, scoreLst, audLst, eqaLst].some(l => l.some(r => r.synced));
   const astCls  = astPend?"pend":astSync?"sync":"";
   h += `<div class="mc mc-ast ${astCls}" id="mc13" onclick="pickMod(13)">
     <div class="mc-num">AsT</div>
@@ -3511,7 +3516,7 @@ const MAD_TABS      = ["ingreso","saldo","movimientos","salas","tanques","desove
 // Tabs del módulo Biomol — form + historial inline + fotos
 const BIO_TABS      = ["biomol","fotos"];
 // Tabs del módulo As Técnico — form de supervisión + registro de mareas + fotos
-const AST_TABS      = ["ast","traslado","score","auditoria","marea","fotos"];
+const AST_TABS      = ["ast","traslado","score","auditoria","equipos","marea","fotos"];
 // Tabs del módulo 🔧 Mantenimiento (2026-10-28) — la ronda de lecturas y los trabajos
 const MNT_TABS      = ["mntronda","mnttrabajo"];
 // Tabs del módulo 🦐 Camaronera (2026-12-08) — la ficha del chequeador
@@ -3547,6 +3552,7 @@ const TAB_META = {
   traslado: ["🚚","Traslado"],
   score:    ["🎯","Score"],
   auditoria:["🧾","Auditoría"],
+  equipos:  ["🧰","Equipos"],
   marea:    ["🌊","Mareas"],
   mntronda: ["📋","Ronda"],
   mnttrabajo: ["🔧","Trabajo"],
@@ -3666,6 +3672,7 @@ function selTab(t){
   if(t==="traslado") _trasPintarAlVolver();
   if(t==="score")  renderScore();
   if(t==="auditoria") renderAud();
+  if(t==="equipos") eqaEntrar();   // 🧰 2026-12-25
   if(t==="marea")  renderMarea();
   if(t==="mntronda")   renderMntRonda();
   if(t==="mnttrabajo") renderMntTrabajo();
@@ -3718,6 +3725,11 @@ function updateDots(){
       const la = (typeof loadAud === "function") ? loadAud() : [];
       const sa = la.some(r => !r.synced) ? "pending" : (la.length > 0 ? "synced" : "empty");
       elA.className = "fdot " + (sa==="synced"?"ok":sa==="pending"?"pend":"mt");
+    }
+    const elE = document.getElementById("dot-equipos");   // 🧰 Equipos (2026-12-25)
+    if(elE){
+      const le = (typeof loadEqa === "function") ? loadEqa() : [];
+      elE.className = "fdot " + (le.some(r => !r.synced) ? "pend" : le.length ? "ok" : "mt");
     }
     const elS = document.getElementById("dot-score");   // 🎯 Score (2026-10-02)
     if(elS){
@@ -3777,7 +3789,8 @@ function _pendientesDelModulo(){
     return [loadAst().filter(r => !r.synced).length
       + ((typeof loadTras === "function") ? loadTras().filter(r => !r.synced).length : 0)     // 🚚 Traslado (A14)
       + ((typeof loadScore === "function") ? loadScore().filter(r => !r.synced).length : 0)   // 🎯 Score (2026-10-02)
-      + ((typeof loadAud === "function") ? loadAud().filter(r => !r.synced).length : 0), "registro(s)"];     // 🧾 Auditoría (2026-10-03)
+      + ((typeof loadAud === "function") ? loadAud().filter(r => !r.synced).length : 0)       // 🧾 Auditoría (2026-10-03)
+      + ((typeof loadEqa === "function") ? loadEqa().filter(r => !r.synced).length : 0), "registro(s)"];     // 🧰 Equipos (2026-12-25)
   }
   if(isMadMod(curMod)){
     let p = 0;
@@ -28160,6 +28173,860 @@ function renderMntTrabajo(){
 }
 
 
+// ── modelo de Equipos del As. Técnico (2026-12-25, usuario: desde «Nueva ficha.xlsx») ──
+// ⚠ Este bloque es IDÉNTICO, letra por letra, en src/views/registros/lib/equipos-ast.model.js (lo exige su prueba de paridad): se
+//   cambia en los dos sitios a la vez. No usa nada del monolito.
+// Microscopios, tablets y oxigenómetros (o multiparámetros): revisión semanal, trabajos, traslados, préstamos y cambios de sus datos.
+// UNA hoja, «Equipos AsT», con UNA FILA POR SUCESO. El inventario NO se guarda aparte: sale de aplicar los sucesos en orden, y cada
+// uno sólo cambia lo que dice su columna «Cambia». Así una tablet sin conexión que revisa un equipo no deshace el cambio de
+// encargado que otra hizo mientras tanto.
+// Decisiones del usuario (25-12): lista fija por tipo, cada punto Bien / Atención / Mal y nota si no está bien; la ficha SUGIERE el
+// estado; en rojo a los más de 7 días sin revisar o sin calibrar; extraviado, en reparación o de baja no cuentan en la semana;
+// traslado (definitivo) y préstamo (con fecha de devolución) por separado, del equipo entero o sólo del adaptador o el cable;
+// comparación de dos oxigenómetros: más de 0,5 mg/L sugiere Atención (punto de partida, no una norma).
+// ⚠ El repo es PÚBLICO: ni encargados ni códigos aquí. La primera lista se pega en la hoja, como sucesos «Alta».
+const EQA_SHEET = "Equipos AsT";
+// ⚠ Este array ES el orden físico de la hoja, y el ID va el ÚLTIMO (ver upsertAstRows en el GAS).
+const EQA_COLS = [
+  ["fecha","Fecha"],["hora","Hora"],["registro","Registro"],["equipo","Equipo"],["marca","Marca"],["codigo","Código"],
+  ["depto","Departamento"],["ubicacion","Ubicación"],["encargado","Encargado"],["estado","Estado"],["adaptador","Adaptador"],["cable","Cable"],
+  ["bien","Puntos bien"],["atencion","Atención"],["mal","Mal"],["noAplica","No aplica"],["notas","Notas de los puntos"],
+  ["compCon","Comparado con"],["lecEquipo","Lectura del equipo (mg/L)"],["lecOtro","Lectura del otro (mg/L)"],
+  ["trabajo","Trabajo"],["alcance","Alcance"],["destino","Destino"],["destinoPersona","Persona de destino"],["devolver","Devolver hasta"],
+  ["detalle","Detalle"],["cambia","Cambia"],["quien","Realizado por"],["firmo","Firmó"],["recibe","Recibió"],["fotos","Fotos"],
+  ["orden","Orden"],["eqId","Equipo ID"],["id","ID"]
+];
+const EQA_HEADERS = EQA_COLS.map(function(c){ return c[1]; });
+const EQA_REGISTROS = ["Alta","Revisión","Trabajo","Traslado","Préstamo","Devolución","Edición"];
+const EQA_ESTADOS = ["Estable","Con observación","En reparación","Dañado","Extraviado","De baja"];
+const EQA_FUERA = ["En reparación","Extraviado","De baja"];   // no cuentan en la semana: van en su grupo aparte
+const EQA_ACC = ["Bien","No funciona","Extraviado","No tiene"];
+const EQA_ALCANCES = ["Equipo completo","Adaptador","Cable","Adaptador y cable"];
+const EQA_DIAS = 7;
+const EQA_DIF_MAX = 0.5;
+// Lo que un suceso puede cambiar de un equipo: [clave, nombre en «Cambia»].
+const EQA_CAMPOS = [["equipo","Equipo"],["marca","Marca"],["codigo","Código"],["depto","Departamento"],["ubicacion","Ubicación"],
+  ["encargado","Encargado"],["estado","Estado"],["adaptador","Adaptador"],["cable","Cable"]];
+const EQA_TIPOS = {
+  mic: { ico:"🔬", nom:"Microscopios", equipos:["Microscopio"], marcas:["BOECO","SnapArt"],
+    trabajos:["Limpieza a fondo","Lubricación","Cambio de foco","Recambio de pieza","Pintura","Reparación","Otro"],
+    puntos:[["optica","Oculares y objetivos limpios, sin hongos ni rayas"],["luz","Luz"],["enfoque","Enfoque y platina se mueven bien"],
+      ["condensador","Condensador y diafragma limpios y se mueven bien"],["revolver","Revólver gira y encaja en cada objetivo"],
+      ["piezas","Piezas completas (oculares, objetivos, tornillos, tapas)"],["oxido","Óxido y pintura"],["aceite","Aceite o lubricación"],
+      ["enchufe","Cable y enchufe"],["limpio","Limpio y con su funda"],["lugar","Lugar: mesa firme, sin humedad ni salpicaduras"]] },
+  tab: { ico:"📱", nom:"Tablets", equipos:["Tablet"], marcas:[],
+    trabajos:["Cambio de mica","Cambio de cable","Cambio de adaptador","Limpieza a fondo","Reparación","Otro"],
+    puntos:[["pantalla","Pantalla y mica"],["golpes","Golpes y carcasa"],["polvo","Limpieza (polvo)"],["cable","Cable sin cortes, marcas ni estirado"],
+      ["adaptador","Adaptador: patas del enchufe sin óxido"],["carga","Prueba de carga"],["bateria","Batería: dura la jornada, no se calienta ni está hinchada"],
+      ["puerto","Puerto de carga limpio, sin óxido ni juego"],["fichas","Las fichas abren y no quedan envíos pendientes"],["wifi","Wifi y conexión"],
+      ["camara","Cámara: fotos nítidas"]] },
+  oxi: { ico:"💧", nom:"Oxigenómetros", equipos:["Oxigenómetro","Multiparámetro"], marcas:["YSI Pro20","YSI Pro20i","YSI ProQuatro","Hanna HI98194"],
+    trabajos:["Cambio de pilas","Cambio de membrana","Cambio de electrolito","Calibración","Recambio de pieza","Reparación","Otro"],
+    puntos:[["lectura","Enciende y da lectura estable"],["pilas","Pilas"],["compPilas","Compartimiento de pilas sin óxido ni pilas sulfatadas"],
+      ["membrana","Membrana sin burbujas ni roturas"],["electrolito","Electrolito sin evaporarse"],["punta","Punta de la sonda limpia y sin manchas"],
+      ["calibracion","Calibración hecha"],["comparacion","Comparación con otro equipo en la misma agua"],["sonda","Cable y sonda"],
+      ["phsal","Sensores de pH y salinidad, y su calibración"],["guardado","Sonda guardada junto a la esponja, dentro del capuchón"],["carcasa","Limpieza y carcasa"]] }
+};
+const EQA_AYUDA = {
+  carga: "Conecta la tablet un minuto y mira si sale el rayo de carga, moviendo un poco el cable. Si no carga, prueba con otro cable: si así carga, falla el cable; si no, el adaptador.",
+  comparacion: "Mete las dos sondas en la misma agua, espera a que se estabilicen y anota las dos lecturas."
+};
+function eqaTxt(v, max){ return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max || 120); }
+function eqaGrupo(equipo){
+  const e = eqaTxt(equipo).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if(e.indexOf("micro") === 0) return "mic";
+  if(e.indexOf("tab") === 0) return "tab";
+  if(e.indexOf("oxi") === 0 || e.indexOf("multi") === 0) return "oxi";
+  return "";
+}
+function eqaEsMulti(equipo){ return /^multi/i.test(eqaTxt(equipo)); }
+function eqaPuntos(equipo){
+  const t = EQA_TIPOS[eqaGrupo(equipo)];
+  return t ? t.puntos.filter(function(p){ return p[0] !== "phsal" || eqaEsMulti(equipo); }) : [];
+}
+function eqaNum(v){
+  const s = String(v == null ? "" : v).trim().replace(",", ".");
+  if(s === "") return "";
+  return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+}
+/** Un día como aaaa-mm-dd, venga así, con hora detrás o como dd/mm/aaaa (la hoja lo enseña de esa forma). "" si no es un día real. */
+function eqaDia(v){
+  const s = eqaTxt(v, 30);
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s), a;
+  if(m) a = [m[1], m[2], m[3]];
+  else { m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s); if(!m) return ""; a = [m[3], ("0" + m[2]).slice(-2), ("0" + m[1]).slice(-2)]; }
+  const d = new Date(Date.UTC(+a[0], a[1] - 1, +a[2]));
+  return d.getUTCMonth() === a[1] - 1 && d.getUTCDate() === +a[2] ? a.join("-") : "";
+}
+function eqaDias(desde, hasta){
+  const a = eqaDia(desde), b = eqaDia(hasta);
+  return a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 86400000) : null;
+}
+function eqaSumar(dia, n){ return new Date(Date.parse(dia) + n * 86400000).toISOString().slice(0, 10); }
+/** La semana (lunes a domingo) de un día: [lunes, domingo]. */
+function eqaSemana(dia){
+  const l = eqaSumar(dia, -((new Date(Date.parse(dia)).getUTCDay() + 6) % 7));
+  return [l, eqaSumar(l, 6)];
+}
+function eqaDmy(d){ const x = eqaDia(d); return x ? x.split("-").reverse().join("/") : ""; }
+/** «Persona A/ Persona B» → sus nombres. */
+function eqaPersonas(txt){ return String(txt == null ? "" : txt).split(/[/;]/).map(function(x){ return eqaTxt(x, 80); }).filter(Boolean); }
+function _eqaLista(txt){ return String(txt == null ? "" : txt).split("·").map(function(x){ return x.trim(); }).filter(Boolean); }
+/** De la hoja (por el nombre de la columna) al suceso; null si no se sabe de qué equipo es o cuándo pasó. */
+function eqaDesdeFila(o){
+  const s = {};
+  EQA_COLS.forEach(function(c){ s[c[0]] = eqaTxt(o && o[c[1]], 900); });
+  s.fecha = eqaDia(s.fecha);
+  s.devolver = eqaDia(s.devolver);
+  s.orden = Number(s.orden) || 0;
+  return s.fecha && s.eqId && s.id && EQA_REGISTROS.indexOf(s.registro) >= 0 ? s : null;
+}
+function eqaOrdenar(sucesos){
+  return (sucesos || []).slice().sort(function(a, b){
+    return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.orden || 0) - (b.orden || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  });
+}
+/** Los sucesos de la hoja con los de este dispositivo encima: el mismo ID lo manda el de aquí (es una corrección sin enviar). */
+function eqaUnir(hoja, propios){
+  const m = {};
+  (hoja || []).concat(propios || []).forEach(function(s){ if(s && s.id) m[s.id] = s; });
+  return eqaOrdenar(Object.keys(m).map(function(k){ return m[k]; }));
+}
+function _eqaAcc(alcance){
+  return alcance === "Adaptador" ? ["adaptador"] : alcance === "Cable" ? ["cable"] : alcance === "Adaptador y cable" ? ["adaptador","cable"] : ["equipo"];
+}
+function _eqaFalta(s){ return _eqaLista(s.atencion).concat(_eqaLista(s.mal), _eqaLista(s.noAplica)); }
+/** ¿Esta revisión dio por hecha la calibración? */
+function _eqaCalibro(s){
+  if(s.registro === "Trabajo") return s.trabajo === "Calibración";
+  return s.registro === "Revisión" && eqaGrupo(s.equipo) === "oxi" && _eqaFalta(s).indexOf("Calibración hecha") < 0;
+}
+/** El inventario: los sucesos, aplicados en orden. Uno sin su Alta (se borró de la hoja) toma la foto del primero que haya. */
+function eqaInventario(sucesos){
+  const inv = {};
+  eqaOrdenar(sucesos).forEach(function(s){
+    let e = inv[s.eqId];
+    const nace = !e;
+    if(nace) e = inv[s.eqId] = { eqId:s.eqId, prestado:{}, desde:s.fecha, rev:null, calib:"", cambios:{} };
+    const cambia = _eqaLista(s.cambia);
+    EQA_CAMPOS.forEach(function(c){
+      if(!(nace || s.registro === "Alta" || cambia.indexOf(c[1]) >= 0)) return;
+      if(c[0] === "estado" && (e.estado !== s.estado || cambia.indexOf("Estado") >= 0)) e.desde = s.fecha;
+      e[c[0]] = s[c[0]] || "";
+    });
+    if(s.registro === "Revisión") e.rev = s;
+    if(s.registro === "Trabajo") e.cambios[s.trabajo] = s.fecha;
+    if(_eqaCalibro(s)) e.calib = s.fecha;
+    if(s.registro === "Préstamo") _eqaAcc(s.alcance).forEach(function(k){ e.prestado[k] = s; });
+    if(s.registro === "Devolución") _eqaAcc(s.alcance).forEach(function(k){ delete e.prestado[k]; });
+    if(s.registro === "Traslado") _eqaAcc(s.alcance).forEach(function(k){ delete e.prestado[k]; });
+  });
+  return Object.keys(inv).map(function(k){ return inv[k]; }).sort(function(a, b){
+    return String(a.depto).localeCompare(String(b.depto), "es", { numeric:true }) || String(a.codigo).localeCompare(String(b.codigo), "es", { numeric:true }) || (a.eqId < b.eqId ? -1 : 1);
+  });
+}
+/** Lo que hay que guardar en la tablet para saber el estado sin conexión: lo de `desde` acá y, de lo anterior, sólo lo que aún decide
+    algo. El inventario sale IGUAL que con la hoja entera (lo exige su prueba). */
+function eqaEsenciales(sucesos, desde){
+  const ult = {}, orden = eqaOrdenar(sucesos), queda = {};
+  orden.forEach(function(s){
+    const pon = function(k){ ult[s.eqId + "|" + k] = s.id; };
+    if(!ult[s.eqId + "|1"]) pon("1");
+    if(s.registro === "Alta") pon("alta");
+    _eqaLista(s.cambia).forEach(function(c){ pon("c" + c); });
+    if(s.registro === "Revisión") pon("rev");
+    if(s.registro === "Trabajo") pon("t" + s.trabajo);
+    if(_eqaCalibro(s)) pon("cal");
+    if(s.registro === "Préstamo" || s.registro === "Devolución" || s.registro === "Traslado") _eqaAcc(s.alcance).forEach(function(k){ pon("p" + k); });
+  });
+  Object.keys(ult).forEach(function(k){ queda[ult[k]] = true; });
+  return orden.filter(function(s){ return s.fecha >= desde || queda[s.id]; });
+}
+/** Cómo va un equipo hoy: ¿cuenta en la semana?, días sin revisar, calibración, préstamos vencidos y si pide atención. */
+function eqaSituacion(e, hoy){
+  const cuenta = EQA_FUERA.indexOf(e.estado) < 0;
+  const dias = e.rev ? eqaDias(e.rev.fecha, hoy) : null;
+  const oxi = eqaGrupo(e.equipo) === "oxi", dCal = e.calib ? eqaDias(e.calib, hoy) : null;
+  const vistos = {}, prest = [];
+  Object.keys(e.prestado || {}).forEach(function(k){
+    const s = e.prestado[k];
+    if(vistos[s.id]) return;
+    vistos[s.id] = true;
+    prest.push({ s:s, vencido: !!(s.devolver && s.devolver < hoy) });
+  });
+  const acc = eqaGrupo(e.equipo) === "tab" ? [["Adaptador", e.adaptador],["Cable", e.cable]].filter(function(a){ return a[1] && a[1] !== "Bien"; }) : [];
+  return { cuenta:cuenta, dias:dias, pendiente: cuenta && (dias === null || dias > EQA_DIAS), diasCal:dCal,
+    calPendiente: cuenta && oxi && (dCal === null || dCal > EQA_DIAS), prestamos:prest, vencidos: prest.filter(function(p){ return p.vencido; }).length,
+    accesorios:acc, diasEstado: eqaDias(e.desde, hoy), problema: e.estado === "Con observación" || e.estado === "Dañado" };
+}
+/** Los puntos que no se pueden mirar: el cable o el adaptador que no está con la tablet, y la carga si falta alguno. */
+function eqaNoAplica(e){
+  if(!e || eqaGrupo(e.equipo) !== "tab") return [];
+  const sin = function(k){ return !!(e.prestado && e.prestado[k]) || e[k] === "Extraviado" || e[k] === "No tiene"; };
+  const c = sin("cable"), a = sin("adaptador");
+  return (c ? ["cable"] : []).concat(a ? ["adaptador"] : [], c || a ? ["carga"] : []);
+}
+/** La diferencia entre las dos lecturas, o null si falta alguna. */
+function eqaDiferencia(d){
+  const a = eqaNum(d && d.lecEquipo), b = eqaNum(d && d.lecOtro);
+  return a === "" || b === "" || isNaN(a) || isNaN(b) ? null : Math.round(Math.abs(a - b) * 100) / 100;
+}
+/** El estado que propone la ficha según los puntos: Mal → Dañado, Atención → Con observación, todo bien → Estable. */
+function eqaEstadoSugerido(puntos, res, noAplica){
+  let m = "Estable";
+  (puntos || []).forEach(function(p){
+    if((noAplica || []).indexOf(p[0]) >= 0) return;
+    const v = res && res[p[0]];
+    if(v === "Mal") m = "Dañado"; else if(v === "Atención" && m !== "Dañado") m = "Con observación";
+  });
+  return m;
+}
+/** Lo que falta o está mal en un formulario, en palabras; [] si se puede guardar. `e` = el equipo del inventario (null en un Alta). */
+function eqaValidar(d, e, hoy, inv){
+  const err = [], f = d || {}, falta = function(k, q){ if(!eqaTxt(f[k])) err.push("falta " + q); };
+  if(EQA_REGISTROS.indexOf(f.registro) < 0) return ["no se sabe qué se registra"];
+  if(!eqaDia(f.fecha)) err.push("falta la fecha"); else if(f.fecha > hoy) err.push("la fecha es posterior a hoy");
+  falta("quien", "quién lo registra");
+  if(f.registro === "Revisión"){
+    const na = eqaNoAplica(e), sin = [], nota = [];
+    eqaPuntos(e.equipo).forEach(function(p){
+      if(na.indexOf(p[0]) >= 0) return;
+      const v = (f.res || {})[p[0]];
+      if(["Bien","Atención","Mal"].indexOf(v) < 0) sin.push(p[1]);
+      else if(v !== "Bien" && !eqaTxt((f.not || {})[p[0]])) nota.push(p[1]);
+    });
+    if(sin.length) err.push(sin.length === 1 ? "falta marcar «" + sin[0] + "»" : "faltan " + sin.length + " puntos por marcar");
+    if(nota.length) err.push("falta la nota de " + nota.map(function(x){ return "«" + x + "»"; }).join(", "));
+    ["lecEquipo","lecOtro"].forEach(function(k){ const n = eqaNum(f[k]); if(n !== "" && !(n >= 0 && n <= 30)) err.push("una lectura no es un oxígeno posible (0 a 30 mg/L)"); });
+    if((eqaNum(f.lecEquipo) === "") !== (eqaNum(f.lecOtro) === "")) err.push("la comparación lleva las dos lecturas");
+    if(eqaNum(f.lecEquipo) !== "" && !eqaTxt(f.compCon)) err.push("falta con qué equipo se comparó");
+  }
+  if(f.registro === "Trabajo"){ falta("trabajo", "qué se hizo"); if(f.trabajo === "Otro" || f.trabajo === "Reparación" || f.trabajo === "Recambio de pieza") falta("detalle", "el detalle"); }
+  if(f.registro === "Traslado" || f.registro === "Préstamo"){
+    if(EQA_ALCANCES.indexOf(f.alcance) < 0) err.push("falta qué se entrega");
+    falta("destino", "el área de destino"); falta("destinoPersona", "la persona de destino");
+  }
+  if(f.registro === "Préstamo"){
+    if(!eqaDia(f.devolver)) err.push("falta la fecha de devolución"); else if(eqaDia(f.fecha) && f.devolver < f.fecha) err.push("la devolución es anterior al préstamo");
+    // El suyo propio (una corrección) no cuenta.
+    if(_eqaAcc(f.alcance).some(function(k){ const p = e && e.prestado && e.prestado[k]; return p && p.id !== f.id; })) err.push("eso ya está prestado: registra antes la devolución");
+  }
+  if(f.registro === "Alta" || f.registro === "Edición"){
+    falta("equipo", "el equipo"); falta("depto", "el departamento");
+    if(EQA_ESTADOS.indexOf(f.estado) < 0) err.push("falta el estado");
+    const c = eqaTxt(f.codigo).toLowerCase();
+    if(c && (inv || []).some(function(x){ return x.eqId !== f.eqId && eqaTxt(x.codigo).toLowerCase() === c; })) err.push("ya hay otro equipo con ese código");
+  }
+  if(f.registro === "Edición"){ falta("detalle", "el motivo"); if(e && !eqaCambios(f, e).length) err.push("no has cambiado nada"); }
+  if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "quién firma");
+  if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "quién recibe");
+  return err;
+}
+/** Qué campos del equipo cambian con lo tecleado, por su nombre. */
+function eqaCambios(f, e){
+  return EQA_CAMPOS.filter(function(c){ return f[c[0]] !== undefined && eqaTxt(f[c[0]]) !== eqaTxt(e[c[0]]); }).map(function(c){ return c[1]; });
+}
+/** El suceso que se guarda: la foto del equipo DESPUÉS y, en «Cambia», sólo lo que este suceso toca. */
+function eqaSuceso(d, e){
+  const f = d || {}, base = e || {}, s = {};
+  EQA_COLS.forEach(function(c){ s[c[0]] = ""; });
+  ["fecha","hora","registro","quien","firmo","recibe","eqId","id"].forEach(function(k){ s[k] = eqaTxt(f[k], 120); });
+  s.orden = Number(f.orden) || 0;
+  s.fotos = Number(f.fotos) || "";
+  EQA_CAMPOS.forEach(function(c){ s[c[0]] = eqaTxt(base[c[0]], 160); });
+  s.detalle = eqaTxt(f.detalle, 500);
+  const pon = function(k, v){ s[k] = eqaTxt(v, 160); };
+  if(f.registro === "Alta" || f.registro === "Edición"){
+    EQA_CAMPOS.forEach(function(c){ if(f[c[0]] !== undefined) pon(c[0], f[c[0]]); });
+    if(eqaGrupo(s.equipo) !== "tab"){ s.adaptador = ""; s.cable = ""; }
+    if(f.registro === "Edición") s.detalle = eqaTxt(f.detalle + " (" + EQA_CAMPOS.filter(function(c){ return s[c[0]] !== eqaTxt(base[c[0]], 160); })
+      .map(function(c){ return c[1] + ": " + (eqaTxt(base[c[0]]) || "—") + " → " + (s[c[0]] || "—"); }).join("; ") + ")", 900);
+  }
+  if(f.registro === "Revisión"){
+    const na = eqaNoAplica(e), at = [], ml = [], no = [], nt = [];
+    let bien = 0;
+    eqaPuntos(base.equipo).forEach(function(p){
+      if(na.indexOf(p[0]) >= 0){ no.push(p[1]); return; }
+      const v = (f.res || {})[p[0]];
+      if(v === "Bien"){ bien++; return; }
+      (v === "Mal" ? ml : at).push(p[1]);
+      nt.push(p[1] + ": " + eqaTxt((f.not || {})[p[0]], 200).replace(/·/g, "-"));
+    });
+    s.bien = bien; s.atencion = at.join(" · "); s.mal = ml.join(" · "); s.noAplica = no.join(" · "); s.notas = nt.join(" · ");
+    if(eqaDiferencia(f) !== null){ s.compCon = eqaTxt(f.compCon); s.lecEquipo = eqaNum(f.lecEquipo); s.lecOtro = eqaNum(f.lecOtro); }
+  }
+  if((f.registro === "Revisión" || f.registro === "Trabajo") && EQA_ESTADOS.indexOf(f.estado) >= 0) s.estado = f.estado;
+  if(f.registro === "Trabajo"){
+    s.trabajo = eqaTxt(f.trabajo);
+    if(f.trabajo === "Cambio de cable") s.cable = "Bien";
+    if(f.trabajo === "Cambio de adaptador") s.adaptador = "Bien";
+  }
+  if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) s.alcance = eqaTxt(f.alcance);
+  if(f.registro === "Traslado" || f.registro === "Préstamo"){ s.destino = eqaTxt(f.destino); s.destinoPersona = eqaTxt(f.destinoPersona, 160); }
+  if(f.registro === "Préstamo") s.devolver = eqaDia(f.devolver);
+  if(f.registro === "Traslado"){
+    if(f.alcance === "Equipo completo"){ s.depto = s.destino; s.encargado = s.destinoPersona; s.ubicacion = eqaTxt(f.ubicacion, 160); }
+    else _eqaAcc(f.alcance).forEach(function(k){ s[k] = "No tiene"; });   // el cargador se fue con otro: este equipo se queda sin él
+  }
+  s.cambia = f.registro === "Alta" ? "" : EQA_CAMPOS.filter(function(c){ return s[c[0]] !== eqaTxt(base[c[0]], 160); }).map(function(c){ return c[1]; }).join(" · ");
+  return s;
+}
+function eqaFila(s){ return EQA_COLS.map(function(c){ const v = s[c[0]]; return v == null ? "" : v; }); }
+function buildEqaPayload(sucesos){ return { sheetName: EQA_SHEET, headers: EQA_HEADERS.slice(), rows: (sucesos || []).map(eqaFila) }; }
+function eqaNombre(e){ return eqaTxt(e.equipo) + " " + (eqaTxt(e.codigo) || "(sin código)"); }
+/** Un suceso en una frase, para el historial y los informes. */
+function eqaFrase(s){
+  if(s.registro === "Revisión"){
+    const n = _eqaLista(s.atencion).length, m = _eqaLista(s.mal).length;
+    return (n || m ? [m ? m + " en Mal" : "", n ? n + " en Atención" : ""].filter(Boolean).join(" y ") : "todo bien") + " · " + s.estado + (s.notas ? " · " + s.notas : "");
+  }
+  if(s.registro === "Trabajo") return s.trabajo + (s.detalle ? ": " + s.detalle : "");
+  if(s.registro === "Traslado" || s.registro === "Préstamo") return s.alcance + " → " + s.destino + (s.destinoPersona ? " (" + s.destinoPersona + ")" : "")
+    + (s.devolver ? ", hasta el " + eqaDmy(s.devolver) : "") + (s.detalle ? ". " + s.detalle : "");
+  if(s.registro === "Devolución") return s.alcance + " de vuelta" + (s.detalle ? ". " + s.detalle : "");
+  return s.detalle || (s.registro === "Alta" ? "Entra en la lista" : "");
+}
+/** El resumen de unos grupos: cuántos cuentan, al día, pendientes, con problemas, préstamos y los que están fuera. */
+function eqaResumen(inv, hoy, grupos){
+  const l = (inv || []).filter(function(e){ return !grupos || grupos.indexOf(eqaGrupo(e.equipo)) >= 0; }).map(function(e){ return { e:e, x:eqaSituacion(e, hoy) }; });
+  const f = function(p){ return l.filter(p); };
+  return { todos:l, cuentan:f(function(o){ return o.x.cuenta; }), pendientes:f(function(o){ return o.x.pendiente; }), problemas:f(function(o){ return o.x.problema; }),
+    calibrar:f(function(o){ return o.x.calPendiente; }), prestados:f(function(o){ return o.x.cuenta && o.x.prestamos.length; }), accesorios:f(function(o){ return o.x.cuenta && o.x.accesorios.length; }),
+    fuera:f(function(o){ return !o.x.cuenta && o.e.estado !== "De baja"; }) };
+}
+function eqaTextoWsp(inv, hoy, grupos){
+  const t = ["🧰 *Equipos · " + eqaDmy(hoy) + "*"];
+  (grupos || Object.keys(EQA_TIPOS)).forEach(function(g){
+    const r = eqaResumen(inv, hoy, [g]);
+    if(!r.todos.length) return;
+    t.push("", EQA_TIPOS[g].ico + " *" + EQA_TIPOS[g].nom + "*: " + (r.cuentan.length - r.pendientes.length) + " de " + r.cuentan.length + " revisados en los últimos " + EQA_DIAS + " días");
+    const bloque = function(tit, l, f){ if(l.length){ t.push(tit); l.forEach(function(o){ t.push("• " + f(o)); }); } };
+    const q = function(o){ return (o.e.depto || "—") + " · " + (o.e.codigo || "sin código"); };
+    bloque("🔴 Con problemas:", r.problemas, function(o){ return q(o) + ": " + o.e.estado + (o.e.rev && o.e.rev.notas ? " (" + o.e.rev.notas + ")" : ""); });
+    bloque("⏳ Falta revisar:", r.pendientes, function(o){ return q(o) + (o.x.dias === null ? "" : " (hace " + o.x.dias + " días)"); });
+    bloque("🧪 Falta calibrar:", r.calibrar, function(o){ return q(o); });
+    bloque("🔌 Cargador:", r.accesorios, function(o){ return q(o) + ": " + o.x.accesorios.map(function(a){ return a[0].toLowerCase() + " " + a[1].toLowerCase(); }).join(", "); });
+    bloque("🔀 Prestado:", r.prestados, function(o){ return q(o) + ": " + o.x.prestamos.map(function(p){ return p.s.alcance.toLowerCase() + " en " + p.s.destino + (p.s.devolver ? (p.vencido ? ", VENCIDO el " : ", hasta el ") + eqaDmy(p.s.devolver) : ""); }).join("; "); });
+    bloque("🚫 Fuera de uso:", r.fuera, function(o){ return q(o) + ": " + o.e.estado + " desde el " + eqaDmy(o.e.desde); });
+  });
+  return t.join("\n");
+}
+/** Las dos hojas del Excel: el inventario de hoy y los sucesos del periodo. */
+function eqaExcel(inv, sucesos, hoy, desde, hasta){
+  const a = [["Tipo","Equipo","Marca","Código","Departamento","Ubicación","Encargado","Estado","Desde","Última revisión","Días sin revisar","Última calibración","Adaptador","Cable","Prestado","Lo último anotado","Equipo ID"]];
+  (inv || []).forEach(function(e){
+    const x = eqaSituacion(e, hoy), g = EQA_TIPOS[eqaGrupo(e.equipo)];
+    a.push([g ? g.nom : "", e.equipo, e.marca, e.codigo, e.depto, e.ubicacion, e.encargado, e.estado, eqaDmy(e.desde), e.rev ? eqaDmy(e.rev.fecha) : "", x.dias === null ? "" : x.dias, eqaDmy(e.calib),
+      e.adaptador, e.cable, x.prestamos.map(function(p){ return p.s.alcance + " → " + p.s.destino + (p.vencido ? " (VENCIDO)" : ""); }).join("; "), e.rev ? eqaFrase(e.rev) : "", e.eqId]);
+  });
+  const b = [EQA_HEADERS.slice()].concat(eqaOrdenar(sucesos).filter(function(s){ return s.fecha >= desde && s.fecha <= hasta; }).map(function(s){
+    const f = eqaFila(s); f[0] = eqaDmy(s.fecha); f[24] = eqaDmy(s.devolver); return f;
+  }));
+  return { Inventario:a, Historial:b };
+}
+// ── fin del modelo de Equipos del As. Técnico ──
+
+/* ══════════════════════════════════════════
+   🧰 EQUIPOS · microscopios, tablets y oxigenómetros (AsT, 2026-12-25, usuario)
+   ──────────────────────────────────────────
+   La pantalla del modelo de arriba. Una tarjeta por equipo con lo que le toca; cada botón abre su formulario y cada guardado es UN
+   suceso de la hoja «Equipos AsT». La hoja se lee al entrar (y con 🔄) y se guarda aquí lo esencial para trabajar sin conexión.
+   Las FIRMAS y las FOTOS no salen del dispositivo (decisión del usuario): van al PDF que se saque desde esta misma tablet; la hoja
+   sólo dice quién firmó y cuántas fotos hubo. Se borran solas a los EQA_IMG_DIAS días, sólo las de lo ya enviado.
+══════════════════════════════════════════ */
+const EQA_REC_KEY   = "larv4_eqa_records";
+const EQA_HOJA_KEY  = "larv4_eqa_hoja";
+const EQA_DRAFT_KEY = "larv4_eqa_borrador";
+const EQA_QUIEN_KEY = "larv4_eqa_quien";
+const EQA_IMG_PRE   = "larv4_eqa_img_";
+const EQA_TTL       = 7 * 24 * 60 * 60 * 1000;   // sólo para lo YA enviado
+const EQA_IMG_DIAS  = 21;
+const EQA_FOTOS_MAX = 3;
+const EQA_OTRO      = "Otro…";
+let _eqaGrupoSel = "mic", _eqaForm = null, _eqaImg = null, _eqaHojaMem = null, _eqaLeyendo = false, _eqaVista = "", _eqaSolo = false, _eqaLeida = 0;
+
+/* ── Persistencia local ─────────────────────────────────── */
+function _eqaRaw(){
+  try{
+    const l = JSON.parse(localStorage.getItem(EQA_REC_KEY) || "[]");
+    return Array.isArray(l) ? l.filter(function(r){ return r && r.id && r.data; }) : [];
+  }catch(x){ _silent("_eqaRaw", x); return []; }
+}
+function _eqaSave(list){
+  const ok = _lsSet(EQA_REC_KEY, JSON.stringify(list || []));
+  if(!ok && !_reclaiming) toast(SIN_ESPACIO_NO_ENVIA, "err", 9000);
+  return ok;
+}
+// Lo pendiente NO caduca; lo enviado, a los 7 días (ya está en la hoja).
+function loadEqa(){
+  const now = Date.now(), raw = _eqaRaw();
+  const l = raw.filter(function(r){ return !(r.synced && r.syncedAt && (now - r.syncedAt) > EQA_TTL); });
+  if(l.length !== raw.length) _eqaSave(l);
+  return l;
+}
+/** Los sucesos leídos de la hoja: los de esta sesión o, sin conexión, los esenciales de la última lectura. */
+function _eqaDeHoja(){
+  if(_eqaHojaMem) return _eqaHojaMem;
+  try{
+    const o = JSON.parse(localStorage.getItem(EQA_HOJA_KEY) || "null");
+    if(o && Array.isArray(o.filas)){
+      _eqaLeida = o.ts || 0;
+      _eqaHojaMem = o.filas.map(function(f){ const s = {}; EQA_COLS.forEach(function(c, i){ s[c[0]] = f[i] == null ? "" : f[i]; }); return s; });
+      return _eqaHojaMem;
+    }
+  }catch(x){ _silent("_eqaDeHoja", x); }
+  return [];
+}
+function _eqaSucesos(){ return eqaUnir(_eqaDeHoja(), loadEqa().map(function(r){ return r.data; })); }
+function _eqaInv(){ return eqaInventario(_eqaSucesos()); }
+async function eqaTraer(avisar){
+  if(_eqaLeyendo) return;
+  _eqaLeyendo = true;
+  const b = document.getElementById("eqa-leida"); if(b) b.textContent = "Leyendo la hoja…";
+  let filas = null;
+  try{ filas = await _madHojaFresca(EQA_SHEET); }catch(_){}
+  _eqaLeyendo = false;
+  if(filas){
+    const s = filas.map(eqaDesdeFila).filter(Boolean);
+    _eqaHojaMem = s; _eqaLeida = Date.now();
+    const g = eqaEsenciales(s, eqaSumar(today(), -35)).map(eqaFila);
+    if(!_lsSet(EQA_HOJA_KEY, JSON.stringify({ ts:_eqaLeida, filas:g }))) _avisoSinSitio("la lista de Equipos para trabajar sin conexión");
+    if(avisar) toast("🧰 " + eqaInventario(s).length + " equipo(s) leídos de la hoja", "ok", 2500);
+  } else if(avisar) toast("No se pudo leer la hoja «" + EQA_SHEET + "» (¿sin conexión, o aún no existe?). Se sigue con lo guardado en esta tablet.", "warn", 7000);
+  // Con un formulario abierto no se repinta: se perdería el foco (y la firma a medias).
+  if(curTab === "equipos" && !_eqaForm) renderEqa();
+}
+
+/* ── Firmas y fotos (sólo en este dispositivo) ─────────── */
+function _eqaImgLeer(id){ try{ return JSON.parse(localStorage.getItem(EQA_IMG_PRE + id) || "null") || {}; }catch(_){ return {}; } }
+function _eqaImgLimpiar(){
+  const viejas = [], tope = Date.now() - EQA_IMG_DIAS * 86400000, pend = {};
+  _eqaRaw().forEach(function(r){ if(!r.synced) pend[r.id] = true; });
+  for(let i = 0; i < localStorage.length; i++){
+    const k = localStorage.key(i);
+    if(!k || k.indexOf(EQA_IMG_PRE) !== 0 || pend[k.slice(EQA_IMG_PRE.length)]) continue;
+    if((_eqaImgLeer(k.slice(EQA_IMG_PRE.length)).ts || 0) < tope) viejas.push(k);
+  }
+  viejas.forEach(function(k){ localStorage.removeItem(k); });
+}
+/* La firma: el trazo se dibuja en un canvas y, al levantar el dedo, se guarda como PNG. */
+function _eqaFirmaMontar(){
+  document.querySelectorAll("#fp-equipos canvas[data-eqa-firma]").forEach(function(cv){
+    const k = cv.getAttribute("data-eqa-firma"), cx = cv.getContext && cv.getContext("2d");
+    if(!cx) return;
+    cx.lineWidth = 2.4; cx.lineCap = "round"; cx.lineJoin = "round"; cx.strokeStyle = "#0f172a";
+    if(_eqaImg && _eqaImg[k]){ const im = new Image(); im.onload = function(){ cx.drawImage(im, 0, 0, cv.width, cv.height); }; im.src = _eqaImg[k]; }
+    let traza = false;
+    const p = function(ev){ const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / (r.width || 1), (ev.clientY - r.top) * cv.height / (r.height || 1)]; };
+    cv.addEventListener("pointerdown", function(ev){ ev.preventDefault(); traza = true; const a = p(ev); cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(a[0] + .1, a[1]); cx.stroke(); try{ cv.setPointerCapture(ev.pointerId); }catch(_){} });
+    cv.addEventListener("pointermove", function(ev){ if(!traza) return; ev.preventDefault(); const a = p(ev); cx.lineTo(a[0], a[1]); cx.stroke(); });
+    const fin = function(){ if(!traza) return; traza = false; if(_eqaImg) _eqaImg[k] = cv.toDataURL("image/png"); };
+    cv.addEventListener("pointerup", fin); cv.addEventListener("pointercancel", fin);
+  });
+}
+function eqaFirmaBorrar(el){
+  const k = el.getAttribute("data-k"), cv = document.querySelector('#fp-equipos canvas[data-eqa-firma="' + k + '"]');
+  if(_eqaImg) delete _eqaImg[k];
+  const cx = cv && cv.getContext && cv.getContext("2d");
+  if(cx) cx.clearRect(0, 0, cv.width, cv.height);
+}
+function eqaFotoPick(input){
+  const f = input && input.files && input.files[0];
+  if(!f || !_eqaImg) return;
+  const im = new Image(), u = URL.createObjectURL(f), destino = _eqaImg;
+  im.onload = function(){
+    try{ URL.revokeObjectURL(u); }catch(_){}
+    const e = Math.min(1, 800 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+    cv.width = Math.round(im.width * e); cv.height = Math.round(im.height * e);
+    cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+    (destino.fotos = destino.fotos || []).push(cv.toDataURL("image/jpeg", 0.6));
+    if(destino === _eqaImg) _eqaPintarFotos();
+  };
+  im.onerror = function(){ try{ URL.revokeObjectURL(u); }catch(_){} toast("No se pudo leer la imagen", "err", 4000); };
+  im.src = u;
+  input.value = "";
+}
+function eqaFotoQuitar(el){ if(_eqaImg && _eqaImg.fotos){ _eqaImg.fotos.splice(Number(el.getAttribute("data-i")), 1); _eqaPintarFotos(); } }
+function _eqaPintarFotos(){ const c = document.getElementById("eqa-fotos"); if(c) c.innerHTML = _eqaFotosHTML(); }
+function _eqaFotosHTML(){
+  const l = (_eqaImg && _eqaImg.fotos) || [];
+  return l.map(function(x, i){ return '<span style="position:relative;display:inline-block;margin-right:8px"><img src="' + escapeHtml(x) + '" alt="Foto ' + (i + 1) + '" style="height:76px;border-radius:6px;border:1px solid var(--bdr)">'
+      + '<button type="button" class="btn" data-i="' + i + '" onclick="eqaFotoQuitar(this)" title="Quitar la foto" style="position:absolute;top:2px;right:2px;padding:0 6px;font-size:11px">✕</button></span>'; }).join("")
+    + (l.length < EQA_FOTOS_MAX ? '<label class="btn" style="display:inline-block;cursor:pointer">📷 Agregar foto<input type="file" accept="image/*" onchange="eqaFotoPick(this)" style="display:none"></label>' : "");
+}
+
+/* ── El formulario abierto ──────────────────────────────── */
+function _eqaNuevoId(p){ return p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function _eqaHora(){ const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function _eqaQuien(){ try{ return localStorage.getItem(EQA_QUIEN_KEY) || ""; }catch(_){ return ""; } }
+// El equipo tal como estaba ANTES del suceso del formulario: al corregir uno guardado, sin contar ese ni los posteriores.
+function _eqaBase(f){
+  if(!f || f.registro === "Alta") return null;
+  let l = _eqaSucesos().filter(function(s){ return s.eqId === f.eqId; });
+  const i = l.findIndex(function(s){ return s.id === f.id; });
+  if(i >= 0) l = l.slice(0, i);
+  return eqaInventario(l)[0] || null;
+}
+function _eqaGuardarBorrador(){ if(_eqaForm && !_lsSet(EQA_DRAFT_KEY, JSON.stringify(_eqaForm))) _avisoSinSitio("el borrador de Equipos"); }
+function _eqaSoltar(){ _eqaForm = null; _eqaImg = null; try{ localStorage.removeItem(EQA_DRAFT_KEY); }catch(_){} }
+function _eqaAbrir(registro, eqId){
+  const f = { registro:registro, eqId: eqId || _eqaNuevoId("EQ"), id:_eqaNuevoId("EV"), orden:Date.now(), fecha:today(), hora:_eqaHora(), quien:_eqaQuien(), firmo:"", recibe:"", detalle:"" };
+  const e = _eqaBase(f);
+  if(registro === "Alta"){ const t = EQA_TIPOS[_eqaGrupoSel]; Object.assign(f, { equipo:t.equipos[0], marca:"", codigo:"", depto:"", ubicacion:"", encargado:"", estado:"Estable", adaptador:"Bien", cable:"Bien" }); }
+  else if(!e) return;
+  else if(registro === "Edición") EQA_CAMPOS.forEach(function(c){ f[c[0]] = e[c[0]]; });
+  else if(registro === "Revisión"){ f.res = {}; f.not = {}; f.estado = ""; f.compCon = ""; f.lecEquipo = ""; f.lecOtro = ""; }
+  else if(registro === "Trabajo"){ f.trabajo = ""; f.estado = e.estado; }
+  else {
+    f.alcance = eqaGrupo(e.equipo) === "tab" ? "" : "Equipo completo";
+    if(registro === "Devolución"){ const p = eqaSituacion(e, today()).prestamos[0]; if(!p) return; f.alcance = p.s.alcance; f.firmo = eqaPersonas(p.s.destinoPersona)[0] || ""; }
+    else { f.destino = ""; f.destinoPersona = ""; f.ubicacion = ""; f.devolver = registro === "Préstamo" ? eqaSumar(today(), 7) : ""; }
+  }
+  _eqaForm = f; _eqaImg = {};
+  _eqaGuardarBorrador();
+  renderEqa();
+  try{ document.getElementById("fp-equipos").scrollIntoView({ block:"start" }); }catch(_){}
+}
+function eqaAccion(el){ _eqaAbrir(el.getAttribute("data-r"), el.getAttribute("data-eq")); }
+function _eqaSugerido(f, e){ return eqaEstadoSugerido(eqaPuntos(e.equipo), f.res, eqaNoAplica(e)); }
+function eqaPunto(el){
+  const f = _eqaForm, k = el.getAttribute("data-p"), v = el.getAttribute("data-v");
+  if(!f || !f.res) return;
+  f.res[k] = v;
+  const fila = el.closest("[data-eqa-punto]");
+  fila.querySelectorAll("button[data-v]").forEach(function(b){ _eqaPintarBoton(b, b === el); });
+  const n = fila.querySelector("input[data-nota]"); if(n) n.style.display = v === "Bien" ? "none" : "";
+  _eqaPintarEstado();
+  _eqaGuardarBorrador();
+}
+const _EQA_COLOR = { "Bien":"#16a34a", "Atención":"#d97706", "Mal":"#dc2626" };
+function _eqaEstiloBoton(v, si){ return "padding:5px 10px;font-size:12px;border:1.5px solid " + _EQA_COLOR[v] + ";border-radius:8px;cursor:pointer;" + (si ? "background:" + _EQA_COLOR[v] + ";color:#fff;font-weight:700" : "background:transparent;color:" + _EQA_COLOR[v]); }
+function _eqaPintarBoton(b, si){ b.setAttribute("style", _eqaEstiloBoton(b.getAttribute("data-v"), si)); b.setAttribute("aria-pressed", si ? "true" : "false"); }
+function _eqaPintarEstado(){
+  const f = _eqaForm, s = document.getElementById("eqa-estado"), p = document.getElementById("eqa-sugerido");
+  if(!f || f.registro !== "Revisión" || !s) return;
+  const g = _eqaSugerido(f, _eqaBase(f));
+  if(!f.estadoMano) s.value = g;
+  if(p) p.textContent = s.value === g ? "Sugerido por los puntos; puedes cambiarlo." : "Los puntos sugieren «" + g + "».";
+}
+/* Los campos no repintan (perderían el foco): guardan y actualizan sólo lo que depende de ellos. */
+function eqaCampo(el){
+  const f = _eqaForm, k = el.getAttribute("data-k");
+  if(!f || !k) return;
+  const nota = el.getAttribute("data-nota");
+  if(nota) f.not[nota] = el.value; else f[k] = el.value;
+  if(k === "estado" && f.registro === "Revisión"){ f.estadoMano = true; _eqaPintarEstado(); }
+  if(el.tagName === "SELECT" && el.hasAttribute("data-otro")){
+    const o = el.parentNode.querySelector("input[data-k]");
+    if(o){ const si = el.value === EQA_OTRO; o.style.display = si ? "" : "none"; if(si){ f[k] = o.value; o.focus(); } }
+  }
+  if(k === "lecEquipo" || k === "lecOtro") _eqaComparar();
+  if(k === "alcance"){ const u = document.getElementById("eqa-ubic"); if(u) u.style.display = el.value === "Equipo completo" ? "" : "none"; }
+  if(k === "equipo"){ const a = document.getElementById("eqa-acc"); if(a) a.style.display = eqaGrupo(el.value) === "tab" ? "" : "none"; }
+  _eqaGuardarBorrador();
+}
+function _eqaCompTxt(f){
+  const d = eqaDiferencia(f);
+  return d === null ? "" : "Diferencia: " + String(d).replace(".", ",") + " mg/L" + (d > EQA_DIF_MAX ? " · ⚠ más de 0,5: revisa la membrana y la calibración" : " · dentro de lo esperado");
+}
+function _eqaComparar(){
+  const f = _eqaForm, t = document.getElementById("eqa-dif"), d = eqaDiferencia(f);
+  if(t){ t.textContent = _eqaCompTxt(f); t.style.color = d !== null && d > EQA_DIF_MAX ? "#b45309" : "#15803d"; }
+  // Sólo SUGIERE: si el punto aún no está marcado, lo marca según la diferencia; lo ya marcado a mano no se toca.
+  if(d === null || (f.res.comparacion && !f.compAuto)) return;
+  const v = d > EQA_DIF_MAX ? "Atención" : "Bien", b = document.querySelector('#fp-equipos [data-eqa-punto="comparacion"] button[data-v="' + v + '"]');
+  if(!b) return;
+  eqaPunto(b); f.compAuto = true;
+  if(v === "Atención" && !eqaTxt(f.not.comparacion)){ f.not.comparacion = "Difiere más de 0,5 mg/L"; const n = document.querySelector('#fp-equipos input[data-nota="comparacion"]'); if(n) n.value = f.not.comparacion; }
+  _eqaGuardarBorrador();
+}
+function eqaPuntoMano(el){ if(_eqaForm && el.getAttribute("data-p") === "comparacion") _eqaForm.compAuto = false; eqaPunto(el); }
+function eqaTodoBien(){
+  const f = _eqaForm; if(!f || !f.res) return;
+  // Sólo los que faltan: lo ya marcado en Atención o Mal se queda.
+  document.querySelectorAll("#fp-equipos [data-eqa-punto]").forEach(function(x){ if(!f.res[x.getAttribute("data-eqa-punto")]) eqaPunto(x.querySelector('button[data-v="Bien"]')); });
+}
+function eqaCancelar(){
+  const f = _eqaForm;
+  if(f && !confirm("¿Salir sin guardar?\nLo anotado en este formulario se pierde.")) return;
+  _eqaSoltar(); renderEqa();
+}
+const _EQA_FIRMAN = { "Revisión":["firmo"], "Trabajo":["firmo"], "Traslado":["firmo","recibe"], "Préstamo":["firmo","recibe"], "Devolución":["firmo","recibe"] };
+function _eqaRegistrar(){
+  const f = _eqaForm; if(!f) return null;
+  if(_fechaNoExiste('#fp-equipos [data-k="fecha"]')){ toast("⚠ " + FECHA_NO_EXISTE, "warn", 8000); return null; }
+  const e = _eqaBase(f), est = document.getElementById("eqa-estado");
+  if(f.registro === "Revisión" && est) f.estado = est.value;
+  const err = eqaValidar(f, e, today(), _eqaInv());
+  (_EQA_FIRMAN[f.registro] || []).forEach(function(k){ if(!_eqaImg[k]) err.push(k === "firmo" ? "falta la firma" : "falta la firma de quien recibe"); });
+  if(err.length){ toast("⚠ " + err.slice(0, 4).join(" · ") + (err.length > 4 ? " · y " + (err.length - 4) + " más" : ""), "warn", 9000); return null; }
+  f.fotos = (_eqaImg.fotos || []).length;
+  const hayImg = Object.keys(_eqaImg).some(function(k){ return k !== "ts" && _eqaImg[k] && _eqaImg[k].length; });
+  if(hayImg && !_lsSet(EQA_IMG_PRE + f.id, JSON.stringify(Object.assign({}, _eqaImg, { ts:Date.now() })))
+    && !confirm("No hay sitio en la tablet para la firma y las fotos.\n\n¿Guardar el registro sin ellas? En el PDF no saldrán.")) return null;
+  const s = eqaSuceso(f, e), rec = { id:s.id, ts:Date.now(), synced:false, data:s, form:JSON.parse(JSON.stringify(f)) };
+  if(!_eqaSave(_eqaRaw().filter(function(r){ return r.id !== rec.id; }).concat([rec]))) return null;
+  _lsSet(EQA_QUIEN_KEY, s.quien);
+  if(s.registro === "Alta") _eqaGrupoSel = eqaGrupo(s.equipo) || _eqaGrupoSel;
+  _eqaSoltar();
+  return rec;
+}
+function eqaGuardar(){
+  const r = _eqaRegistrar(); if(!r) return;
+  toast("💾 " + r.data.registro + " guardada en esta tablet: pendiente de enviar", "ok");
+  renderEqa(); updateDots(); updateSyncUI();
+}
+async function eqaEnviar(){
+  if(!_eqaRegistrar()) return;
+  renderEqa(); updateDots();
+  await syncAllPendingEqa();
+}
+function eqaCorregirEl(el){
+  const r = _eqaRaw().find(function(x){ return x.id === el.getAttribute("data-id"); });
+  if(!r || !r.form) return;
+  _eqaForm = JSON.parse(JSON.stringify(r.form)); _eqaImg = _eqaImgLeer(r.id);
+  _eqaGuardarBorrador(); renderEqa();
+}
+function eqaQuitarEl(el){
+  const r = _eqaRaw().find(function(x){ return x.id === el.getAttribute("data-id"); });
+  if(!r) return;
+  if(r.synced ? !confirm("¿Quitar este registro de la tablet? (Lo enviado sigue en la hoja.)") : !_quitarNoEnviado(_colaVersionEnCola("eqa", r), "este registro", false)) return;
+  if(!r.synced) try{ localStorage.removeItem(EQA_IMG_PRE + r.id); }catch(_){}
+  _eqaSave(_eqaRaw().filter(function(x){ return x.id !== r.id; }));
+  renderEqa(); updateDots(); updateSyncUI();
+}
+
+/* ── Envío: uno por uno y marcado en el acto, con la versión (id@ts), como el Score y Mantenimiento ── */
+async function syncAllPendingEqa(){
+  const url = gasUrl();
+  if(!url){ toast("Configura la URL de Google Apps Script primero", "warn"); openCfg(); return; }
+  if(!isValidGasUrl(url)){ toast("URL de script inválida", "err"); return; }
+  if(!syncRateOk()) return;
+  const pend = loadEqa().filter(function(r){ return !r.synced; }).sort(function(a, b){ return a.ts - b.ts; });
+  if(!pend.length){ setSyncUI("idle", "Todo sincronizado"); toast("No hay registros de Equipos pendientes", "info", 2500); return; }
+  setSyncUI("pend", "Enviando " + pend.length + " registro(s) de Equipos…");
+  let enviados = 0, fallo = null;
+  for(let i = 0; i < pend.length; i++){
+    const rec = pend[i], llave = rec.id + "@" + rec.ts, opts = { dedupeSalt:llave, mark:{ kind:"eqa", keys:[llave] } };
+    if(!await postPayload(buildEqaPayload([rec.data]), url, opts)){ fallo = opts; break; }
+    const l = _eqaRaw(), j = l.findIndex(function(x){ return x.id === rec.id && x.ts === rec.ts; });
+    if(j >= 0){ l[j].synced = true; l[j].syncedAt = Date.now(); _eqaSave(l); }
+    enviados++;
+  }
+  if(!fallo){
+    setSyncUI("ok", enviados + " registro(s) de Equipos enviado(s) ✔");
+    toast(enviados + " registro(s) de Equipos sincronizado(s)", "ok", 3000);
+    setTimeout(function(){ setSyncUI("idle", "Todo sincronizado"); }, 3000);
+  } else if(enviados > 0){
+    setSyncUI("err", enviados + " de " + pend.length + " enviados");
+    toast("⚠️ " + enviados + " de " + pend.length + " registro(s) de Equipos sincronizados; el resto sigue pendiente" + _gasMotivo(fallo.gasMessage), "warn", 7000);
+  } else _syncNotOkUI(fallo.outcome, "No fue posible sincronizar Equipos", null, fallo.gasMessage);
+  if(curTab === "equipos" && !_eqaForm) renderEqa();
+  updateDots(); updateSyncUI();
+}
+
+/* ── La pantalla ────────────────────────────────────────── */
+function eqaGrupoVer(el){ _eqaGrupoSel = el.getAttribute("data-g"); _eqaVista = ""; renderEqa(); }
+function eqaSoloPend(){ _eqaSolo = !_eqaSolo; renderEqa(); }
+function eqaHistorial(el){ const id = el.getAttribute("data-eq"); _eqaVista = _eqaVista === id ? "" : id; renderEqa(); }
+function _eqaPill(txt, c){ return '<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;border:1px solid ' + c + ';color:' + c + '">' + escapeHtml(txt) + '</span>'; }
+function _eqaHistHTML(id){
+  const l = _eqaSucesos().filter(function(s){ return s.eqId === id; }).reverse(), v = l.slice(0, 40);
+  return '<div style="margin-top:8px;border-top:1px dashed var(--bdr);padding-top:6px;font-size:11.5px">' + v.map(function(s){
+    return '<div style="padding:3px 0"><b>' + escapeHtml(eqaDmy(s.fecha)) + ' · ' + escapeHtml(s.registro) + '</b> ' + escapeHtml(eqaFrase(s)) + ' <span style="color:#64748b">— ' + escapeHtml(s.quien || "") + (s.firmo ? ' · firmó ' + escapeHtml(s.firmo) : "") + (s.recibe ? ' · recibió ' + escapeHtml(s.recibe) : "") + '</span></div>';
+  }).join("") + (l.length > v.length ? '<div style="color:#64748b">… y ' + (l.length - v.length) + ' más: salen en el Excel.</div>' : "") + '</div>';
+}
+function _eqaTarjeta(o){
+  const e = o.e, x = o.x, b = function(r, t){ return '<button class="btn" type="button" data-r="' + r + '" data-eq="' + escapeHtml(e.eqId) + '" onclick="eqaAccion(this)" style="font-size:12px">' + t + '</button>'; };
+  const c = !e.estado ? "#94a3b8" : e.estado === "Estable" ? "#15803d" : e.estado === "Con observación" ? "#b45309" : "#b91c1c";
+  const p = [_eqaPill(e.estado || "Sin estado", e.estado ? c : "#475569")];
+  if(x.cuenta) p.push(x.pendiente ? _eqaPill(x.dias === null ? "Sin revisar" : "Revisado hace " + x.dias + " días", "#b91c1c") : _eqaPill(x.dias <= 0 ? "Revisado hoy" : "Revisado hace " + x.dias + (x.dias === 1 ? " día" : " días"), "#15803d"));
+  else p.push(_eqaPill("Lleva " + (x.diasEstado || 0) + " días así", "#475569"));
+  if(x.calPendiente) p.push(_eqaPill(x.diasCal === null ? "Sin calibración anotada" : "Calibrado hace " + x.diasCal + " días", "#b91c1c"));
+  x.accesorios.forEach(function(a){ p.push(_eqaPill(a[0] + ": " + a[1], "#b45309")); });
+  x.prestamos.forEach(function(q){ p.push(_eqaPill(q.s.alcance + " en " + q.s.destino + (q.s.devolver ? (q.vencido ? " · venció el " : " · hasta el ") + eqaDmy(q.s.devolver) : ""), q.vencido ? "#b91c1c" : "#1d4ed8")); });
+  const baja = e.estado === "De baja";
+  return '<div data-eqa-eq="' + escapeHtml(e.eqId) + '" style="border:1px solid var(--bdr);border-left:5px solid ' + (x.pendiente || x.vencidos ? "#dc2626" : c) + ';border-radius:10px;padding:10px 12px;margin:8px 0">'
+    + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>' + escapeHtml(e.depto || "—") + '</b>' + (e.ubicacion ? ' <span style="color:#64748b">· ' + escapeHtml(e.ubicacion) + '</span>' : "")
+    + '<div style="font-size:12px;color:#475569">' + escapeHtml([e.equipo, e.marca, e.codigo || "sin código"].filter(Boolean).join(" · ")) + '</div><div style="font-size:12px">👤 ' + escapeHtml(e.encargado || "sin encargado") + '</div></div>'
+    + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:flex-start">' + p.join("") + '</div></div>'
+    + (e.rev && e.rev.notas ? '<div style="font-size:12px;color:#92400e;margin-top:5px">' + escapeHtml(e.rev.notas) + '</div>' : "")
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' + (baja ? "" : b("Revisión", "✅ Revisar") + b("Trabajo", "🔧 Trabajo") + b("Traslado", "🔀 Traslado") + b("Préstamo", "🤝 Préstamo") + (x.prestamos.length ? b("Devolución", "↩ Devolución") : ""))
+    + b("Edición", "✏️ Editar") + '<button class="btn" type="button" data-eq="' + escapeHtml(e.eqId) + '" onclick="eqaHistorial(this)" style="font-size:12px">📜 Historial</button></div>'
+    + (_eqaVista === e.eqId ? _eqaHistHTML(e.eqId) : "") + '</div>';
+}
+function _eqaPropiosHTML(){
+  const l = loadEqa().slice().sort(function(a, b){ return b.ts - a.ts; });
+  if(!l.length) return '<div style="font-size:11px;color:#94a3b8">Nada en esta tablet.</div>';
+  return l.map(function(r){
+    const d = r.data, id = escapeHtml(r.id);
+    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:11.5px"><span>' + (r.synced ? "✅" : "📶") + ' ' + escapeHtml(eqaDmy(d.fecha) + " · " + d.registro + " · " + eqaNombre(d) + " · " + d.depto)
+      + (r.synced ? "" : ' <b style="color:#b45309">pendiente</b>') + '</span><span style="display:flex;gap:6px"><button class="btn" type="button" data-id="' + id + '" onclick="eqaCorregirEl(this)" style="font-size:11px">✏️ Corregir</button>'
+      + '<button class="btn" type="button" data-id="' + id + '" onclick="eqaQuitarEl(this)" title="Quitar de esta tablet" style="font-size:11px">🗑</button></span></div>';
+  }).join("");
+}
+function _eqaOpciones(l, sel, vacio){
+  return (vacio ? '<option value="">' + vacio + '</option>' : "") + l.map(function(x){ return '<option' + (x === sel ? " selected" : "") + '>' + escapeHtml(x) + '</option>'; }).join("");
+}
+function _eqaUnicos(l){ return l.filter(function(x, i){ return x && l.indexOf(x) === i; }).sort(function(a, b){ return a.localeCompare(b, "es", { numeric:true }); }); }
+/* Una lista con «Otro…»: el nombre sale siempre escrito igual y aún se puede teclear uno nuevo. */
+function _eqaSelOtro(k, etq, lista){
+  const v = _eqaForm[k] || "", l = _eqaUnicos(lista), otro = !!v && l.indexOf(v) < 0;
+  return '<div class="mf"><label>' + etq + '</label><select data-k="' + k + '" data-otro onchange="eqaCampo(this)">' + _eqaOpciones(l, v, "— Selecciona —") + '<option' + (otro ? " selected" : "") + '>' + EQA_OTRO + '</option></select>'
+    + '<input data-k="' + k + '" maxlength="120" autocomplete="off" placeholder="Escríbelo" value="' + (otro ? escapeHtml(v) : "") + '" oninput="eqaCampo(this)" style="margin-top:4px' + (otro ? "" : ";display:none") + '"></div>';
+}
+function _eqaInp(k, etq, extra){ return '<div class="mf"><label>' + etq + '</label><input data-k="' + k + '" maxlength="160" autocomplete="off" value="' + escapeHtml(_eqaForm[k] == null ? "" : _eqaForm[k]) + '" oninput="eqaCampo(this)"' + (extra || "") + '></div>'; }
+function _eqaSel(k, etq, l, vacio, extra){ return '<div class="mf"><label>' + etq + '</label><select data-k="' + k + '"' + (extra || "") + ' onchange="eqaCampo(this)">' + _eqaOpciones(l, _eqaForm[k], vacio) + '</select></div>'; }
+function _eqaFirmaHTML(k, etq, nombres){
+  return '<div style="flex:1 1 280px;min-width:240px">' + _eqaSelOtro(k, etq, nombres)
+    + '<canvas data-eqa-firma="' + k + '" width="480" height="150" style="display:block;width:100%;max-width:480px;aspect-ratio:480/150;border:1.5px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none;margin-top:6px"></canvas>'
+    + '<button class="btn" type="button" data-k="' + k + '" onclick="eqaFirmaBorrar(this)" style="font-size:11px;margin-top:4px">Borrar la firma</button></div>';
+}
+const _EQA_TIT = { "Alta":"➕ Equipo nuevo", "Revisión":"✅ Revisión semanal", "Trabajo":"🔧 Trabajo", "Traslado":"🔀 Traslado definitivo", "Préstamo":"🤝 Préstamo", "Devolución":"↩ Devolución", "Edición":"✏️ Editar datos" };
+function _eqaFormHTML(){
+  const f = _eqaForm, e = _eqaBase(f), inv = _eqaInv(), r = f.registro, uno = function(k){ return inv.map(function(x){ return x[k]; }); };
+  const gente = [].concat.apply([], inv.map(function(x){ return eqaPersonas(x.encargado); }));
+  const ast = [].concat.apply([], inv.filter(function(x){ return /asistente/i.test(x.depto || ""); }).map(function(x){ return eqaPersonas(x.encargado); }))
+    .concat(_eqaSucesos().map(function(s){ return s.quien; })).concat([_eqaQuien()]);
+  const suyos = e ? eqaPersonas(e.encargado) : [];
+  let h = (e ? '<div style="font-size:13px;margin-bottom:8px"><b>' + escapeHtml(eqaNombre(e)) + '</b> · ' + escapeHtml([e.marca, e.depto, e.encargado].filter(Boolean).join(" · ")) + '</div>' : "")
+    + '<div class="meta"><div class="mf"><label>Fecha *</label><input type="date" data-k="fecha" max="' + today() + '" value="' + escapeHtml(f.fecha) + '" oninput="eqaCampo(this)"></div>' + _eqaSelOtro("quien", "Quién lo registra *", ast);
+  if(r === "Alta" || r === "Edición"){
+    const g = e ? eqaGrupo(e.equipo) : _eqaGrupoSel, t = EQA_TIPOS[g] || EQA_TIPOS.mic, tab = eqaGrupo(f.equipo) === "tab";
+    h += _eqaSel("equipo", "Equipo *", t.equipos) + _eqaSelOtro("marca", "Marca", t.marcas.concat(inv.filter(function(x){ return eqaGrupo(x.equipo) === g; }).map(function(x){ return x.marca; })))
+      + _eqaInp("codigo", "Código", ' placeholder="Vacío si no se conoce"') + _eqaSelOtro("depto", "Departamento *", uno("depto")) + _eqaInp("ubicacion", "Ubicación") + _eqaInp("encargado", "Encargado(s)", ' placeholder="Separa dos con /"')
+      + _eqaSel("estado", "Estado *", EQA_ESTADOS, f.estado ? "" : "— Selecciona —") + '</div><div class="meta" id="eqa-acc" style="' + (tab ? "" : "display:none") + '">' + _eqaSel("adaptador", "Adaptador", EQA_ACC, "—") + _eqaSel("cable", "Cable", EQA_ACC, "—");
+  }
+  if(r === "Trabajo") h += _eqaSel("trabajo", "Qué se hizo *", EQA_TIPOS[eqaGrupo(e.equipo)].trabajos, "— Selecciona —") + _eqaSel("estado", "Estado después", EQA_ESTADOS, e.estado ? "" : "— Sin estado —");
+  if(r === "Traslado" || r === "Préstamo" || r === "Devolución"){
+    const tab = eqaGrupo(e.equipo) === "tab";
+    h += r === "Devolución" ? _eqaSel("alcance", "Qué vuelve *", eqaSituacion(e, today()).prestamos.map(function(p){ return p.s.alcance; })) : _eqaSel("alcance", "Qué se entrega *", tab ? EQA_ALCANCES : EQA_ALCANCES.slice(0, 1), tab ? "— Selecciona —" : "");
+    if(r !== "Devolución") h += _eqaSelOtro("destino", "Área de destino *", uno("depto")) + _eqaInp("destinoPersona", r === "Traslado" ? "Nuevo(s) encargado(s) *" : "Persona de destino *", ' list="eqa-gente"');
+    if(r === "Traslado") h += '<div class="mf" id="eqa-ubic" style="' + (f.alcance === "Equipo completo" ? "" : "display:none") + '"><label>Nueva ubicación</label><input data-k="ubicacion" maxlength="160" value="' + escapeHtml(f.ubicacion || "") + '" oninput="eqaCampo(this)"></div>';
+    if(r === "Préstamo") h += '<div class="mf"><label>Devolver hasta *</label><input type="date" data-k="devolver" value="' + escapeHtml(f.devolver) + '" oninput="eqaCampo(this)"></div>';
+  }
+  h += '</div><datalist id="eqa-gente">' + _eqaUnicos(gente).map(function(x){ return '<option value="' + escapeHtml(x) + '">'; }).join("") + '</datalist>';
+  if(r === "Revisión"){
+    const na = eqaNoAplica(e);
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0"><b>Puntos de la revisión</b><button class="btn" type="button" onclick="eqaTodoBien()" style="font-size:12px">Marcar Bien los que faltan</button></div>'
+      + eqaPuntos(e.equipo).map(function(p){
+        const v = f.res[p[0]], cab = '<div style="border-bottom:1px solid var(--bdr);padding:7px 0"';
+        if(na.indexOf(p[0]) >= 0) return cab + '><span>' + escapeHtml(p[1]) + '</span> <span style="color:#64748b;font-size:12px">— no aplica: el cargador no está con la tablet</span></div>';
+        return cab + ' data-eqa-punto="' + p[0] + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1 1 220px">' + escapeHtml(p[1]) + '</span><span style="display:flex;gap:6px">'
+          + ["Bien","Atención","Mal"].map(function(x){ return '<button type="button" data-p="' + p[0] + '" data-v="' + x + '" aria-pressed="' + (v === x) + '" onclick="eqaPuntoMano(this)" style="' + _eqaEstiloBoton(x, v === x) + '">' + x + '</button>'; }).join("") + '</span></div>'
+          + (EQA_AYUDA[p[0]] ? '<div style="font-size:11.5px;color:#64748b;margin-top:3px">' + escapeHtml(EQA_AYUDA[p[0]]) + '</div>' : "")
+          + (p[0] === "comparacion" ? '<div class="meta" style="margin-top:6px">' + _eqaSelOtro("compCon", "Comparado con", inv.filter(function(x){ return x.eqId !== e.eqId && eqaGrupo(x.equipo) === "oxi" && x.estado !== "De baja"; }).map(function(x){ return x.depto + " - " + (x.codigo || "sin código"); }))
+            + _eqaInp("lecEquipo", "Lectura de éste (mg/L)", ' inputmode="decimal"') + _eqaInp("lecOtro", "Lectura del otro (mg/L)", ' inputmode="decimal"') + '</div><div id="eqa-dif" style="font-size:12px;font-weight:700">' + _eqaCompTxt(f) + '</div>' : "")
+          + '<input data-k="nota" data-nota="' + p[0] + '" maxlength="200" placeholder="¿Qué le pasa? *" value="' + escapeHtml(f.not[p[0]] || "") + '" oninput="eqaCampo(this)" style="width:100%;margin-top:5px;padding:6px 8px;border:1.5px solid #f59e0b;border-radius:8px' + (v && v !== "Bien" ? "" : ";display:none") + '"></div>';
+      }).join("")
+      + '<div class="meta" style="margin-top:10px"><div class="mf"><label>Estado del equipo</label><select id="eqa-estado" data-k="estado" onchange="eqaCampo(this)">' + _eqaOpciones(EQA_ESTADOS, f.estadoMano ? f.estado : _eqaSugerido(f, e)) + '</select><span id="eqa-sugerido" style="font-size:11px;color:#64748b">Sugerido por los puntos; puedes cambiarlo.</span></div></div>';
+  }
+  h += '<div class="mf" style="margin-top:8px"><label>' + (r === "Edición" ? "Motivo del cambio *" : "Observaciones") + '</label><textarea data-k="detalle" rows="2" maxlength="500" oninput="eqaCampo(this)" style="width:100%;border:1.5px solid var(--bdr);border-radius:8px;padding:6px 8px">' + escapeHtml(f.detalle || "") + '</textarea></div>';
+  if(r !== "Alta" && r !== "Edición") h += '<div style="margin:10px 0"><b style="font-size:12px">Fotos (opcional; sólo salen en el PDF de esta tablet)</b><div id="eqa-fotos" style="margin-top:5px">' + _eqaFotosHTML() + '</div></div>';
+  if(_EQA_FIRMAN[r]){
+    const dos = _EQA_FIRMAN[r].length > 1, vuelta = r === "Devolución";
+    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px">' + _eqaFirmaHTML("firmo", dos ? "Entrega *" : "Firma el encargado *", vuelta ? gente : suyos.length ? suyos : gente)
+      + (dos ? _eqaFirmaHTML("recibe", "Recibe *", vuelta ? suyos : gente) : "") + '</div>';
+  }
+  return h + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" type="button" onclick="eqaGuardar()">💾 Guardar en la tablet</button><button class="btn bp" type="button" onclick="eqaEnviar()">☁️ Guardar y enviar</button><button class="btn" type="button" onclick="eqaCancelar()">✕ Salir sin guardar</button></div>';
+}
+function _eqaInformeHTML(){
+  const s = eqaSemana(today());
+  return '<div style="' + _MNT_SUBT + '">Informes</div><div class="meta"><div class="mf"><label>Equipos</label><select id="eqa-inf-g"><option value="' + _eqaGrupoSel + '">Sólo ' + escapeHtml(EQA_TIPOS[_eqaGrupoSel].nom.toLowerCase()) + '</option><option value="">Los tres juntos</option></select></div>'
+    + '<div class="mf"><label>Semana del PDF</label><input type="date" id="eqa-inf-s" max="' + today() + '" value="' + today() + '" title="Cualquier día de la semana (lunes a domingo)"></div>'
+    + '<div class="mf"><label>Historial del Excel, desde</label><input type="date" id="eqa-inf-d" value="' + eqaSumar(s[0], -28) + '"></div><div class="mf"><label>hasta</label><input type="date" id="eqa-inf-h" value="' + today() + '"></div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn bpdf" type="button" onclick="eqaPdf()">📄 PDF de la semana</button><button class="btn" type="button" onclick="eqaExcelBajar()">📊 Excel</button><button class="btn" type="button" onclick="eqaWsp()">📋 Copiar para WhatsApp</button></div>';
+}
+function renderEqa(){
+  const fp = document.getElementById("fp-equipos");
+  if(!fp) return;
+  if(!_eqaForm){   // un formulario a medias de antes de recargar la página: vuelve, sin sus firmas
+    try{ const d = JSON.parse(localStorage.getItem(EQA_DRAFT_KEY) || "null"); if(d && d.id && EQA_REGISTROS.indexOf(d.registro) >= 0){ _eqaForm = d; _eqaImg = _eqaImgLeer(d.id); if(d.registro !== "Alta" && !_eqaBase(d)) _eqaSoltar(); } }catch(_){}
+  }
+  if(_eqaForm){ fp.innerHTML = _mntCaja("🧰 Equipos · " + _EQA_TIT[_eqaForm.registro], EQA_SHEET, _eqaFormHTML()); _eqaFirmaMontar(); return; }
+  const inv = _eqaInv(), hoy = today(), r = eqaResumen(inv, hoy, [_eqaGrupoSel]);
+  const pest = Object.keys(EQA_TIPOS).map(function(g){
+    const n = eqaResumen(inv, hoy, [g]).pendientes.length;
+    return '<button class="btn' + (g === _eqaGrupoSel ? " bp" : "") + '" type="button" data-g="' + g + '" onclick="eqaGrupoVer(this)">' + EQA_TIPOS[g].ico + ' ' + EQA_TIPOS[g].nom + (n ? ' · ' + n + ' por revisar' : "") + '</button>';
+  }).join("");
+  const orden = r.todos.filter(function(o){ return o.x.cuenta && (!_eqaSolo || o.x.pendiente || o.x.problema || o.x.vencidos || o.x.calPendiente); }).sort(function(a, b){ return (b.x.pendiente ? 1 : 0) - (a.x.pendiente ? 1 : 0); });
+  const fuera = r.todos.filter(function(o){ return !o.x.cuenta; });
+  fp.innerHTML = _mntCaja("🧰 Equipos", EQA_SHEET, '<div style="display:flex;gap:8px;flex-wrap:wrap">' + pest + '</div>'
+    + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><div style="font-size:13px"><b>' + (r.cuentan.length - r.pendientes.length) + ' de ' + r.cuentan.length + '</b> revisados en los últimos ' + EQA_DIAS + ' días'
+    + '<div id="eqa-leida" style="font-size:11px;color:#64748b">' + (_eqaLeida ? "Hoja leída: " + escapeHtml(new Date(_eqaLeida).toLocaleString("es-EC", { dateStyle:"short", timeStyle:"short" })) : "La hoja aún no se ha leído en esta tablet") + '</div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" type="button" onclick="eqaTraer(true)">🔄 Leer la hoja</button><button class="btn" type="button" onclick="eqaSoloPend()">' + (_eqaSolo ? "Ver todos" : "Ver sólo lo pendiente") + '</button><button class="btn" type="button" data-r="Alta" onclick="eqaAccion(this)">➕ Equipo nuevo</button></div></div>'
+    + (orden.length ? orden.map(_eqaTarjeta).join("") : '<div style="font-size:12.5px;color:#64748b;padding:12px 0">' + (r.todos.length ? "Nada pendiente en este grupo." : "Todavía no hay equipos de este tipo. Lee la hoja con 🔄 o agrega uno con ➕.") + '</div>')
+    + (fuera.length ? '<div style="' + _MNT_SUBT + '">Fuera de uso (no cuentan en la semana)</div>' + fuera.map(_eqaTarjeta).join("") : "")
+    + _eqaInformeHTML() + '<div style="' + _MNT_SUBT + '">Registros en esta tablet</div>' + _eqaPropiosHTML());
+}
+// Al entrar en la pestaña: se pinta lo que hay y se lee la hoja si la última lectura tiene más de 10 minutos.
+function eqaEntrar(){
+  try{ _eqaImgLimpiar(); }catch(x){ _silent("_eqaImgLimpiar", x); }
+  renderEqa();
+  if(Date.now() - _eqaLeida > 600000) eqaTraer(false);
+}
+
+/* ── Informes ───────────────────────────────────────────── */
+function _eqaGruposInf(){ const s = document.getElementById("eqa-inf-g"); return s && s.value ? [s.value] : Object.keys(EQA_TIPOS); }
+async function eqaWsp(){
+  const t = eqaTextoWsp(_eqaInv(), today(), _eqaGruposInf());
+  if(await _madCopiarTexto(t)) toast("📋 Resumen copiado: pégalo en WhatsApp", "ok", 3500); else window.prompt("Copia el mensaje:", t);
+}
+function eqaExcelBajar(){
+  const X = window.XLSX, d = eqaDia((document.getElementById("eqa-inf-d") || {}).value), h = eqaDia((document.getElementById("eqa-inf-h") || {}).value);
+  if(!X || !X.utils || typeof X.writeFile !== "function"){ toast("No se puede crear el Excel: falta la librería SheetJS en esta página.", "err", 7000); return; }
+  if(!d || !h || d > h){ toast("Revisa las fechas del historial del Excel.", "warn", 4000); return; }
+  const g = _eqaGruposInf(), del = function(x){ return g.indexOf(eqaGrupo(x.equipo)) >= 0; }, hojas = eqaExcel(_eqaInv().filter(del), _eqaSucesos().filter(del), today(), d, h), wb = X.utils.book_new();
+  Object.keys(hojas).forEach(function(n){
+    const ws = X.utils.aoa_to_sheet(hojas[n]);
+    ws["!cols"] = hojas[n][0].map(function(c, i){ return { wch: Math.min(40, Math.max.apply(null, hojas[n].slice(0, 200).map(function(f){ return String(f[i] == null ? "" : f[i]).length; })) + 2) }; });
+    X.utils.book_append_sheet(wb, ws, n);
+  });
+  X.writeFile(wb, "Equipos_" + today() + ".xlsx");
+  toast("📊 Excel de Equipos" + (navigator.onLine === false ? " (sin conexión: sólo lo guardado en esta tablet)" : ""), "ok", 4000);
+}
+function eqaPdf(){
+  const dia = eqaDia((document.getElementById("eqa-inf-s") || {}).value) || today(), sem = eqaSemana(dia), hoy = today(), corte = sem[1] < hoy ? sem[1] : hoy;
+  // Tal como estaba al cerrar esa semana, no como está hoy.
+  const todos = _eqaSucesos().filter(function(s){ return s.fecha <= corte; }), inv = eqaInventario(todos), g = _eqaGruposInf();
+  if(!inv.some(function(e){ return g.indexOf(eqaGrupo(e.equipo)) >= 0; })){ toast("No hay equipos de ese tipo en esa semana.", "warn", 4000); return; }
+  const v = function(x){ return escapeHtml(String(x == null || x === "" ? "—" : x)); }, de = function(e, r){ return todos.filter(function(s){ return s.eqId === e.eqId && s.fecha >= sem[0] && (!r || s.registro === r); }); };
+  const tabla = function(cab, filas){ return '<table class="eq-t"><thead><tr>' + cab.map(function(c){ return '<th>' + c + '</th>'; }).join("") + '</tr></thead><tbody>' + filas.map(function(f){ return '<tr>' + f.map(function(c){ return '<td>' + c + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>'; };
+  const tit = function(t){ return '<div class="eq-s">' + t + '</div>'; };
+  let sinImg = 0;
+  const cuerpo = g.map(function(k){
+    const t = EQA_TIPOS[k], l = inv.filter(function(e){ return eqaGrupo(e.equipo) === k && e.estado !== "De baja"; });
+    if(!l.length) return "";
+    const cuenta = l.filter(function(e){ return EQA_FUERA.indexOf(e.estado) < 0; }), rev = cuenta.filter(function(e){ return de(e, "Revisión").length; }), falta = cuenta.filter(function(e){ return !de(e, "Revisión").length; });
+    const mal = l.filter(function(e){ return e.estado && e.estado !== "Estable"; }), sit = l.map(function(e){ return { e:e, x:eqaSituacion(e, corte) }; }), prest = sit.filter(function(o){ return o.x.prestamos.length; });
+    const suc = [].concat.apply([], l.map(function(e){ return de(e); })), pruebas = [];
+    suc.forEach(function(s){
+      const im = _eqaImgLeer(s.id), q = [];
+      if(im.firmo) q.push('<div class="eq-f"><img src="' + escapeHtml(im.firmo) + '" alt=""><div>' + v(s.firmo) + '</div></div>');
+      if(im.recibe) q.push('<div class="eq-f"><img src="' + escapeHtml(im.recibe) + '" alt=""><div>Recibe: ' + v(s.recibe) + '</div></div>');
+      (im.fotos || []).forEach(function(x){ q.push('<div class="eq-f"><img class="ft" src="' + escapeHtml(x) + '" alt=""><div>Foto</div></div>'); });
+      if(s.firmo && !im.firmo) sinImg++;
+      if(q.length) pruebas.push('<div class="eq-p"><b>' + v(eqaDmy(s.fecha)) + ' · ' + v(s.registro) + ' · ' + v(eqaNombre(s)) + '</b><div>' + q.join("") + '</div></div>');
+    });
+    return '<div class="ftitle">' + t.ico + ' ' + t.nom + ' · ' + rev.length + ' de ' + cuenta.length + ' revisados en la semana</div>'
+      + (mal.length ? tit("Con problemas o fuera de uso") + tabla(["Departamento","Equipo","Encargado","Estado","Lo anotado"], mal.map(function(e){ return [v(e.depto), v(eqaNombre(e)), v(e.encargado), '<b>' + v(e.estado) + '</b> desde el ' + v(eqaDmy(e.desde)), v(e.rev && e.rev.notas)]; })) : "")
+      + (falta.length ? tit("Falta revisar") + tabla(["Departamento","Equipo","Encargado","Última revisión"], falta.map(function(e){ return [v(e.depto), v(eqaNombre(e)), v(e.encargado), e.rev ? v(eqaDmy(e.rev.fecha)) : "Ninguna"]; })) : "")
+      + (prest.length ? tit("Prestado") + tabla(["Departamento","Equipo","Qué","Destino","Devolver hasta"], prest.map(function(o){ return [v(o.e.depto), v(eqaNombre(o.e)), o.x.prestamos.map(function(p){ return v(p.s.alcance); }).join("<br>"), o.x.prestamos.map(function(p){ return v(p.s.destino + " · " + p.s.destinoPersona); }).join("<br>"), o.x.prestamos.map(function(p){ return v(eqaDmy(p.s.devolver)) + (p.vencido ? " <b>VENCIDO</b>" : ""); }).join("<br>")]; })) : "")
+      + (suc.length ? tit("Detalle de la semana") + tabla(["Fecha","Registro","Departamento","Equipo","Qué","Registró","Firmó","Recibió"], eqaOrdenar(suc).map(function(s){ return [v(eqaDmy(s.fecha)), v(s.registro), v(s.depto), v(eqaNombre(s)), v(eqaFrase(s)), v(s.quien), v(s.firmo), v(s.recibe)]; })) : "")
+      + (pruebas.length ? tit("Firmas y fotos") + pruebas.join("") : "");
+  }).join("");
+  const nom = "Equipos_semana_" + sem[0], w = window.open("", "_blank", "width=1100,height=720");
+  if(!w){ toast("El navegador bloqueó la ventana emergente.", "warn", 6000); return; }
+  w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>' + nom + '</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>' + pdfCss("params")
+    + '.eq-t{margin-bottom:5px}.eq-t th,.eq-t td{white-space:normal;line-height:1.25;text-align:left}.eq-s{font-size:8pt;font-weight:800;color:#0f766e;text-transform:uppercase;margin:7px 0 2px}.eq-p{font-size:7pt;margin:4px 0;break-inside:avoid}.eq-f{display:inline-block;text-align:center;margin:3px 10px 3px 0;vertical-align:bottom}.eq-f img{height:44px;border-bottom:1px solid #0f172a;display:block;margin:0 auto}.eq-f img.ft{height:120px;border:0}.ppage{height:auto;overflow:visible}</style></head><body><div class="ppage">'
+    + '<div class="ph"><div class="ph-brand"><div class="co">OMARSA · As Técnico</div><div class="su">Sistema de Fichas — Equipos</div></div><div class="ph-center"><span class="doc-code">OMR-AST-EQUIPOS</span></div><div class="ph-right"><div class="mod">AsT</div><div class="mods">As Técnico</div></div></div>'
+    + '<div class="mgrid"><div class="mf"><label>Semana</label><span>' + eqaDmy(sem[0]) + ' al ' + eqaDmy(sem[1]) + '</span></div><div class="mf"><label>Generado</label><span>' + escapeHtml(new Date().toLocaleString("es-EC")) + '</span></div></div>' + cuerpo
+    + (sinImg ? '<div style="font-size:7pt;margin-top:6px">' + sinImg + ' firma(s) se hicieron en otra tablet o hace más de ' + EQA_IMG_DIAS + ' días: aquí consta el nombre; el dibujo sale en el PDF de esa tablet.</div>' : "")
+    + '</div><script>window.addEventListener("load",function(){setTimeout(function(){window.print();},350);});<\/script></body></html>');
+  w.document.close();
+  toast("📄 PDF: " + nom, "ok", 4000);
+}
+
 /* ══════════════════════════════════════════
    🧾 AUDITORÍA · siembra, transferencia y cosecha de una corrida (AsT, 2026-10-03, usuario)
    ──────────────────────────────────────────
@@ -35363,7 +36230,7 @@ function GAS(){
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "c4bfab047020";
+const GAS_VERSION = "5ba30586f8b6";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -35377,7 +36244,8 @@ const GAS_VERSION = "c4bfab047020";
 //    (la cola ya no caduca desde el 2026-11-05: el rechazo de ENTORNO conserva el envío).
 //  · "mad-insumos" (2026-12-04): conoce la hoja «Maduración Insumos» y la REEMPLAZA por (Fecha · Turno · Fecha hasta, 10-12).
 //  · "alg-insumos" (2026-12-04): conoce la hoja «Insumos Algas» (Lab. Algas) y la REEMPLAZA por Corrida.
-const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera"];
+//  · "equipos-ast" (2026-12-25): conoce la hoja «Equipos AsT» (As. Técnico) y la upserta por su ID.
+const GAS_CAPACIDADES = ["matriz-cuaterna", "mad-alimentacion", "mad-insumos", "alg-insumos", "camaronera", "equipos-ast"];
 
 const SS_ID = "1Rrpff6bD1pOQFsi2Lsagan3ttjncxJzXoXLPgtHM0Gs";
 
@@ -35432,6 +36300,8 @@ const ALLOWED = [
   // 🔧 Mantenimiento (2026-10-28): las rondas de lecturas y los trabajos de los blowers, las dos por su columna "ID".
   // «Mantenimiento Equipos» (la ficha técnica de cada equipo) NO entra: se edita a mano y la vista la lee por su exportación.
   "Mantenimiento Trabajos", "Mantenimiento Lecturas",
+  // 🧰 Equipos del As. Técnico (2026-12-25): microscopios, tablets y oxigenómetros, una fila por suceso, por su columna "ID".
+  "Equipos AsT",
   // 🦐 Camaronera (2026-12-08): en la lista para poder LEERLAS (?p=rows); escribirlas, sólo camAccion_. La
   // ruta genérica del doPost las rechaza (ver CAM_HOJAS).
   "Camaronera Reservas", "Camaronera Encuestas"
@@ -35512,7 +36382,9 @@ const LIMITS = {
   aud:     { maxRows: 500, maxCols: 40 },
   // 🔧 Mantenimiento (2026-10-28): Trabajos son 17 columnas y Lecturas 10, las dos con el ID al final, + margen. Una ronda
   // son 11 filas como mucho (los blowers) y un trabajo, una: 300 cubre de sobra un envío.
-  mnt:     { maxRows: 300, maxCols: 30 }
+  mnt:     { maxRows: 300, maxCols: 30 },
+  // 🧰 Equipos (2026-12-25): 34 columnas con el ID al final, + margen. La app manda un suceso por envío.
+  eqa:     { maxRows: 300, maxCols: 45 }
 };
 
 // Rate limit state: persistido en CacheService (60s TTL) para que sobreviva
@@ -35641,6 +36513,7 @@ function doPost(e) {
     var isPat    = payload.sheetName === "Patología en Fresco";
     var isMarea  = payload.sheetName === "Marea";
     var isMnt    = payload.sheetName === "Mantenimiento Trabajos" || payload.sheetName === "Mantenimiento Lecturas";
+    var isEqa    = payload.sheetName === "Equipos AsT";
     // Routing Maduración: clave compuesta por columnas (0-indexed)
     var madKeyCols = null;
     if      (payload.sheetName === "Maduración Sala")     madKeyCols = [0,1];   // Fecha, Sala
@@ -35722,6 +36595,7 @@ function doPost(e) {
                 : isPat    ? LIMITS.pat
                 : isMarea  ? LIMITS.marea
                 : isMnt    ? LIMITS.mnt
+                : isEqa    ? LIMITS.eqa
                 : (isCtrl  ? LIMITS.control : LIMITS.datos);
 
     if (payload.rows.length > limits.maxRows) {
@@ -35925,6 +36799,16 @@ function doPost(e) {
         if (_cMn >= 0 && ws.getMaxRows() > 1 && ws.getMaxColumns() > _cMn) ws.getRange(2, _cMn + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
       });
     }
+    // 🧰 Equipos (2026-12-25): los códigos («44348», «0813», «26E01»), las áreas («117»), las horas y los textos libres como TEXTO:
+    // Sheets los volvería número, fecha u hora, y el equipo dejaría de reconocerse por su código. Todo menos las fechas y las cifras.
+    if (isEqa) {
+      var _filasEq = lastRow(ws) + rows.length;
+      if (_filasEq > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasEq - ws.getMaxRows());
+      ["Hora", "Marca", "Código", "Departamento", "Ubicación", "Encargado", "Comparado con", "Destino", "Persona de destino", "Detalle", "Equipo ID", "ID"].forEach(function (h) {
+        var _cEq = (payload.headers || []).indexOf(h);
+        if (_cEq >= 0 && ws.getMaxRows() > 1 && ws.getMaxColumns() > _cEq) ws.getRange(2, _cEq + 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
+      });
+    }
     var result;
     if (isMad) {
       // Las hojas POSICIONALES del registro operativo usan upsert con su clave compuesta (las del reproductivo, en madKeyCols):
@@ -35993,6 +36877,8 @@ function doPost(e) {
     else if (isAud)    result = upsertAstRows(ws, rows);
     // 🔧 Mantenimiento (2026-10-28): el MISMO upsert por "ID" (el último), sin merge: reenviar una ronda o un trabajo lo corrige.
     else if (isMnt)    result = upsertAstRows(ws, rows);
+    // 🧰 Equipos (2026-12-25): el MISMO upsert por "ID" (el último), sin merge: corregir un suceso lo sustituye entero.
+    else if (isEqa)    result = upsertAstRows(ws, rows);
     // Las tres de Maduración van con MERGE (3.er argumento), al revés que AsT y
     // Traslado: ver la cabecera de upsertAstRows para el porqué.
     else if (isMadId)  result = upsertAstRows(ws, rows, true, payload.headers);
@@ -36643,7 +37529,7 @@ var MAD_ESQUEMA_VIGILADO = [
   "Maduración Tratamientos", "Maduración Mortalidad Desove", "Maduración Alimentación",
   "Maduración Zonas", "Maduración Broodstock", "Maduración Insumos",
   "Mantenimiento Trabajos", "Mantenimiento Lecturas",
-  "Insumos Algas"
+  "Insumos Algas", "Equipos AsT"
 ];
 function _cabeceraNorm_(v) {
   var s = String(v == null ? "" : v).trim();
@@ -36739,6 +37625,9 @@ var MAD_ESQUEMA_FIRMA = {
      último: cualquier inserción por delante lo mueve. */
   "Mantenimiento Trabajos":    [[2, "Equipo"], [17, "ID"]],
   "Mantenimiento Lecturas":    [[3, "Equipo"], [10, "ID"]],
+  /* 🧰 Equipos AsT (2026-12-25) · nace de pegar a mano la primera lista, así que nace firmada: el Código (si se corre, cada suceso
+     sería de otro equipo) y el ID, el último. */
+  "Equipos AsT":               [[6, "Código"], [34, "ID"]],
   /* Control Broodstock (2026-09-17) · nace HOY, así que su cerrojo existe desde el primer envío y no hay
      que esperar a que lo haga falta. Se firma la 2 —«Piscina», la segunda mitad de la llave: si se corre,
      el upsert casa con la fila que no es— y la 8 —«Pl/g», la columna que separa las postlarvas por gramo

@@ -477,6 +477,15 @@ volver a abrir esto, esto es lo que ya se midió:
   Calidad de Agua y Patología (el borrador de «Nuevo análisis» lleva la huella de lo último guardado o abierto, así que vale
   también tras recargar), en el historial y la Bitácora de Lab. Algas (cuenta lo que no está en el historial; no la fecha, la
   corrida, el módulo ni el técnico, que se quedan tras «📋 Agregar») y en la supervisión del AsT.
+  Y **🧰 Equipos** (2026-12-25): microscopios, tablets y oxigenómetros del laboratorio, una tarjeta por equipo. **Revisión**
+  semanal con lista fija por tipo (Bien / Atención / Mal, nota si no está bien; la ficha sugiere el estado), **Trabajo**
+  (pilas, membrana, mica, calibración…), **Traslado** definitivo, **Préstamo** con fecha de devolución (del equipo o sólo de su
+  cargador), **Devolución** y **Edición** con motivo. En rojo, lo que pasa de 7 días sin revisar o sin calibrar; extraviado, en
+  reparación y de baja van aparte. Escribe en **`Equipos AsT`**, UNA FILA POR SUCESO (34 columnas, ID el último, upsert sin
+  merge), y **el inventario sale de aplicar los sucesos en orden**: cada uno cambia sólo lo que dice su columna «Cambia», así
+  dos tablets no se pisan. La primera lista se pega en la hoja (el repo es público: ni encargados ni códigos aquí). Firmas y
+  fotos se quedan en la tablet, para el PDF de la semana; también Excel y Copiar Wsp. El modelo está idéntico en
+  `src/views/registros/lib/equipos-ast.model.js` (`equipos-ast.paridad.test.js`).
   Y **🧾 Auditoría** (2026-10-03): las planillas «AUDITORIAS (MES) Cxxx» de una corrida y su módulo como ficha —la
   **siembra** (origen, guía, cantidad, toneladas del tanque, lote, código genético y el ingreso de reproductores: su
   fecha y sus guías, tecleados), la **transferencia** origen → destino (cantidad, estadío, PL/g y % de larvas pequeñas)
@@ -1242,6 +1251,7 @@ vacía o no exista**, que es justo cuando el daño se hace.
 | Maduración Broodstock | 2 `Piscina` · 8 `Pl/g` |
 | Mantenimiento Trabajos | 2 `Equipo` · 17 `ID` |
 | Mantenimiento Lecturas | 3 `Equipo` · 10 `ID` |
+| Equipos AsT | 6 `Código` · 34 `ID` |
 
 > 🔑 **Movimientos no ha cambiado nunca de columnas**: su firma no arregla ningún desfase, es el
 > cerrojo puesto ANTES de necesitarlo — una firma añadida después del desfase llega tarde por

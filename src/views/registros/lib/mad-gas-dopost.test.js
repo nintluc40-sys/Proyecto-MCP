@@ -46,6 +46,7 @@ import { MAD_MORT_HEADERS } from './ficha-maduracion-mortdesove.schema.js';
 import { MAD_ALIM_HEADERS } from './ficha-maduracion-alimentacion.schema.js';
 import { MAD_INS_HEADERS, buildInsRows } from './ficha-maduracion-insumos.schema.js';
 import { ALG_INS_HEADERS, algInsNuevo, algInsBuildRows } from './algas-insumos.model.js';   // 🧪 2026-12-04
+import { EQA_HEADERS, eqaSuceso, eqaDesdeFila, buildEqaPayload } from './equipos-ast.model.js';   // 🧰 2026-12-25
 import { MAD_BS_HEADERS as BS_HEADERS, buildBroodstockRows } from './ficha-maduracion-broodstock.schema.js';
 import { TRASLADO_HEADERS } from './ficha-traslado.schema.js';
 import { REPRO_MATRIZ_HEADERS, REPRO_EVENTO, REPRO_TRANSFER_TIPO, buildAltaBatch, buildEventBatch, buildTransferBatch, matrixIndexFromRows } from './reproductivo.data.js';
@@ -314,7 +315,7 @@ describe('GAS · un cliente con el ESQUEMA VIEJO no puede escribir en Maduració
   it('🔴 las hojas vigiladas están firmadas: ninguna se queda sin saber quién es el viejo', () => {
     const lista = (re) => [...(re.exec(gasSrc)[1].matchAll(/"([^"]+)"/g))].map((m) => m[1]);
     const vigiladas = lista(/var MAD_ESQUEMA_VIGILADO = \[([\s\S]*?)\];/);
-    const firmadas = new Set(lista(/var MAD_ESQUEMA_FIRMA = \{([\s\S]*?)\n\};/).filter((s) => /^(Maduración|Mantenimiento|Insumos) /.test(s)));   // 2026-12-04 · + «Insumos Algas»
+    const firmadas = new Set(lista(/var MAD_ESQUEMA_FIRMA = \{([\s\S]*?)\n\};/).filter((s) => /^(Maduración|Mantenimiento|Insumos|Equipos) /.test(s)));   // 2026-12-04 · + «Insumos Algas»; 2026-12-25 · + «Equipos AsT»
     expect(vigiladas.length).toBeGreaterThanOrEqual(9);
     expect(vigiladas.filter((h) => !firmadas.has(h)), 'vigiladas sin firma').toEqual([]);
   });
@@ -2197,6 +2198,40 @@ describe('GAS · 🔧 Mantenimiento · Trabajos y Lecturas (2026-10-28)', () => 
     const r = g.leer({ p: 'rows', sheet: 'Mantenimiento Trabajos' });
     expect(r.rows).toHaveLength(1);
     expect(r.rows[0].Equipo).toBe('BLW-03');
+  });
+});
+
+/* 2026-12-25 (usuario: «Nueva ficha.xlsx») · 🧰 EQUIPOS del As. Técnico: «Equipos AsT», una fila por suceso, por su ID y sin merge. */
+describe('GAS · 🧰 Equipos AsT (2026-12-25)', () => {
+  const iC = EQA_HEADERS.indexOf('Código'), iD = EQA_HEADERS.indexOf('Departamento');
+  const alta = (d) => eqaSuceso({ registro: 'Alta', fecha: '2026-01-05', hora: '08:05', id: 'EV1', eqId: 'EQ1', orden: 1, quien: 'Q', equipo: 'Microscopio', codigo: '44348', depto: '117', estado: 'Estable', ...d }, null);
+  it('🔴 nace con su cabecera; corregir un suceso lo sustituye y otro se añade', () => {
+    const hojas = {}, g = gas(hojas);
+    expect(g.post(buildEqaPayload([alta({ detalle: 'a' })])).status).toBe('ok');
+    expect(g.post(buildEqaPayload([alta({ id: 'EV2', eqId: 'EQ2', codigo: 'B' })])).status).toBe('ok');
+    expect(g.post(buildEqaPayload([alta({ codigo: '9' })])).status).toBe('ok');
+    const h = hojas['Equipos AsT'];
+    expect(h.filas[0]).toEqual(EQA_HEADERS);
+    expect(h.filas).toHaveLength(3);
+    expect(String(h.filas[1][iC])).toBe('9');
+    expect(h.filas[1][EQA_HEADERS.indexOf('Detalle')], 'sin merge').toBe('');
+  });
+  it('🔴 códigos, áreas y horas quedan como TEXTO, tal cual', () => {
+    const h = hojaFalsa([EQA_HEADERS], { comoSheets: true });
+    expect(gas({ 'Equipos AsT': h }).post(buildEqaPayload([alta({ codigo: '0813' })])).status).toBe('ok');
+    expect([h.filas[1][iC], h.filas[1][iD], h.filas[1][1]]).toEqual(['0813', '117', '08:05']);
+  });
+  it('🔴 firmada y vigilada: con la cabecera de la hoja corrida no escribe nada', () => {
+    const cab = EQA_HEADERS.filter((x) => x !== 'Marca'), h = hojaFalsa([cab]);
+    const r = gas({ 'Equipos AsT': h }).post(buildEqaPayload([alta()]));
+    expect(r.status).toBe('error');
+    expect(r.message).toContain('la cabecera vieja es la de la HOJA');
+    expect(h.escrituras).toEqual([]);
+  });
+  it('se puede leer con ?p=rows, y vuelve al mismo suceso', () => {
+    const s = alta();
+    const r = gas({ 'Equipos AsT': hojaFalsa([EQA_HEADERS, buildEqaPayload([s]).rows[0]]) }).leer({ p: 'rows', sheet: 'Equipos AsT' });
+    expect(eqaDesdeFila(r.rows[0])).toEqual(s);
   });
 });
 
