@@ -194,6 +194,32 @@ describe('registros · AsT · captura del formulario', () => {
     expect(d.necrosis).toBe(8);
     expect(d.disparidad).toBe('');   // vacío se conserva vacío, no 0
   });
+
+  /* 2026-12-24 (diagnóstico, punto 2) · el envío ya llevaba 500, pero al GUARDAR se recortaba a 200 sin aviso: a la hoja no
+     llegó nunca un comentario más largo. Se recorre el camino entero, con la casilla del formulario REAL. */
+  it('🔴 un comentario de 500 llega entero del formulario al envío; un campo sin tope propio sigue en 200', () => {
+    const win = new Window();
+    const doc = win.document;
+    const casillas = leer(ENGINE).match(/<textarea name="comentario(?:_vesp)?" maxlength="500"/g);
+    expect(casillas).toHaveLength(2);
+    doc.body.innerHTML = '<div id="fp-ast"><div class="mad-form">' + casillas.map((c) => c + '></textarea>').join('')
+      + '<input type="text" name="corrida"></div></div>';
+    const largo = 'á'.repeat(499) + 'z';
+    doc.querySelectorAll('textarea').forEach((t) => { t.value = largo; });
+    doc.querySelector('input').value = 'c'.repeat(300);
+    const code = bloque(leer(ENGINE), 'function collectAst(){', '  return d;\n}');
+    const ctx = { document: doc, String, Number, Object, Array, Math, parseFloat, isFinite, sanitizeStr: sanitizeStrReal,
+      sanitizeNum: Number, isValidDate: () => true, astRevisionType: () => 'Completa' };
+    ctx.globalThis = ctx;
+    createContext(ctx);
+    new Script(code + '\n;globalThis.__c = collectAst;').runInContext(ctx);
+    const d = ctx.__c();
+    expect([d.comentario, d.comentario_vesp]).toEqual([largo, largo]);
+    expect(d.corrida).toHaveLength(200);
+    const p = buildPayload(registro(d), sanitizeStrReal);
+    const col = (n) => p.rows[0][p.headers.indexOf(n)];
+    expect([col('Comentario (matutino)'), col('Comentario (vespertino)')]).toEqual([largo, largo]);
+  });
 });
 
 describe('registros · AsT · PDF del historial', () => {

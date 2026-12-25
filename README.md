@@ -456,7 +456,7 @@ volver a abrir esto, esto es lo que ya se midió:
   Incluye el **registro operativo de Maduración**, que tiene su propia sección aquí abajo
   por ser lo único del sistema que además CALCULA.
   Los comentarios matutino y vespertino de la supervisión del AsT viajan hasta **500 caracteres** —el tope del GAS— y su
-  casilla no deja escribir más; la observación por tanque de Calidad de Agua (col. 47 de Datos Larvicultura) sigue en
+  casilla no deja escribir más (hasta el 2026-12-24 se cortaban a 200 al GUARDAR); la observación por tanque de Calidad de Agua (col. 47 de Datos Larvicultura) sigue en
   **200**, también con la casilla topada: antes lo que pasaba de 200 se cortaba al enviar sin aviso (2026-10-15, pauta 3.1).
   En el módulo **AsT** (As Técnico), junto a la supervisión, Traslado y Mareas, está **🎯 Score** (2026-10-02): la
   planilla «CONTROL DE CALIDAD POST - LARVAS - 12C» por tanque (1–12) —cada uno de sus 13 criterios, un toque entre

@@ -25948,7 +25948,8 @@ function collectAst(){
     } else if(el.type === "date"){
       d[el.name] = isValidDate(el.value) ? el.value : "";
     } else {
-      d[el.name] = sanitizeStr(el.value);
+      // 2026-12-24 (diagnóstico, punto 2) · hasta donde deja escribir la casilla: los comentarios admiten 500 y se guardaban cortados a 200.
+      d[el.name] = sanitizeStr(el.value, Math.max(200, el.maxLength || 0));
     }
   });
   // Multiselecciones → CSV "valor1, valor2, ..."
