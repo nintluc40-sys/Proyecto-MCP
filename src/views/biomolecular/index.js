@@ -76,6 +76,7 @@ const loteOf = (d) => d.cod || 'Sin lote';
 // vaciaba el donut y los KPIs mientras el Sankey seguía rotulando "IHHNV Positivo" (medido).
 const effDiag = (d) => (activeDiags.has(d) ? d : (DIAGS.find((x) => activeDiags.has(x)) || DIAGS[0]));
 let datePreset    = 'all';
+let rangoFechas   = { desde: '', hasta: '' };   // lo que se escribió en «Custom»: puede no tener ninguna muestra (2026-12-25)
 // Modo AUD (entrenamiento): persiste entre re-render. La semilla fija la simulación
 // para que un mismo registro conserve su resultado al refrescar los datos.
 let audMode       = false;
@@ -533,10 +534,12 @@ function applyDateRange() {
   const customBtn = document.querySelector('.biomol [data-preset="custom"]'); if (customBtn) customBtn.classList.add('on');
   $('fb-date-inputs').style.display = 'flex';
   const from = $('date-from').value, to = $('date-to').value;
+  rangoFechas = { desde: from, hasta: to };
   const allFechas = [...new Set(RAW.map((d) => d.f))].sort();
   activeFechas.clear();
   allFechas.filter((f) => (!from || f >= from) && (!to || f <= to)).forEach((f) => activeFechas.add(f));
-  if (!activeFechas.size) allFechas.forEach((f) => activeFechas.add(f));
+  // Un rango sin muestras se queda VACÍO, con su chip (2026-12-25, usuario): antes se activaban todas las fechas y el total
+  // salía como si fuera de ese rango.
   updateChips(); render();
 }
 
@@ -557,7 +560,7 @@ function updateChips() {
     else addChip(container, `${activeLotes.size} lotes`, () => selectAllLotes());
   }
   if (activeFechas.size < allFechas.length) {
-    const label = datePreset === 'custom' ? `${$('date-from').value || '?'} → ${$('date-to').value || '?'}` : `Últimos ${datePreset}d`;
+    const label = datePreset === 'custom' ? `${rangoFechas.desde || '?'} → ${rangoFechas.hasta || '?'}` : `Últimos ${datePreset}d`;
     addChip(container, label, () => applyPreset('all', document.querySelector('.biomol [data-preset="all"]')));
   }
 }
@@ -2493,7 +2496,7 @@ function initFilters(reset) {
     activeLotes = new Set([...activeLotes].filter((l) => lotes.includes(l)));
     if (!activeLotes.size) lotes.forEach((l) => activeLotes.add(l));
     activeFechas = new Set([...activeFechas].filter((f) => fechas.includes(f)));
-    if (!activeFechas.size) fechas.forEach((f) => activeFechas.add(f));
+    if (!activeFechas.size && datePreset !== 'custom') fechas.forEach((f) => activeFechas.add(f));   // en «Custom», vacío es una respuesta
   }
   buildLugarList(lugares);
   updateLugarSummary();
@@ -2510,11 +2513,11 @@ function initFilters(reset) {
   if (fechas.length) {
     const df = $('date-from'), dt = $('date-to');
     // Con preset "custom", el DOM se reconstruye vacío en cada render: restaura los
-    // inputs al rango REAL activo (min/max de activeFechas), no al rango completo, o el
-    // display (inputs + chip) mentiría respecto a lo filtrado. Otros presets → rango pleno.
-    const act = datePreset === 'custom' ? [...activeFechas].sort() : [];
-    const lo = act.length ? act[0] : fechas[0];
-    const hi = act.length ? act[act.length - 1] : fechas[fechas.length - 1];
+    // inputs al rango que se ESCRIBIÓ, no al completo, o el display (inputs + chip) mentiría
+    // respecto a lo filtrado. Otros presets → rango pleno.
+    const custom = datePreset === 'custom';
+    const lo = custom ? rangoFechas.desde : fechas[0];
+    const hi = custom ? rangoFechas.hasta : fechas[fechas.length - 1];
     df.min = fechas[0]; df.max = fechas[fechas.length - 1]; df.value = lo;
     dt.min = fechas[0]; dt.max = fechas[fechas.length - 1]; dt.value = hi;
   }

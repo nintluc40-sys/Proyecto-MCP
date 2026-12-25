@@ -234,6 +234,29 @@ describe('Biología Molecular · harness de navegación (D3 stubeado)', () => {
     expect(errSpy).not.toHaveBeenCalled();
   });
 
+  it('🔴 un rango Custom SIN muestras enseña cero, con su chip, y así sigue tras un re-render; quitarlo lo devuelve todo', () => {
+    biomolecularView(root);
+    const filas = () => document.querySelectorAll('#table-body tr').length;
+    const chips = () => [...document.querySelectorAll('#filter-chips .fb-chip')].map((c) => c.textContent);
+    click(document.querySelector('.biomol [data-preset="all"]'));   // el estado de la vista sobrevive entre pruebas
+    const todas = filas();
+    expect(todas).toBeGreaterThan(0);
+    document.getElementById('date-from').value = '2020-01-01';
+    document.getElementById('date-to').value = '2020-01-31';
+    click(document.getElementById('apply-date-range'));
+    const vacio = () => {
+      expect(filas()).toBe(0);   // antes: todas
+      expect(chips().some((t) => t.includes('2020-01-01 → 2020-01-31'))).toBe(true);
+    };
+    vacio();
+    biomolecularView(root);
+    vacio();
+    expect(document.getElementById('date-from').value).toBe('2020-01-01');
+    click(document.querySelector('#filter-chips .fb-chip-x'));
+    expect(filas()).toBe(todas);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
   it('modal Reporte comparativo: abre, agrega serie, cambia toggles y cierra', () => {
     biomolecularView(root);
     click(document.getElementById('report-btn'));
