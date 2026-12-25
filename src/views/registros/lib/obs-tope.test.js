@@ -24,7 +24,7 @@ beforeAll(async () => {
     clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } };
   globalThis.__ENG = H;
   new Function('window', 'document', 'localStorage', 'globalThis', src + '\n;(function(){ var H = globalThis.__ENG;\n'
-    + EXPORTAR.map((n) => `H[${JSON.stringify(n)}] = ${n};`).join('\n') + '\nvar _le = loadE; H.conFichas = function(f){ loadE = f || _le; };\n})();')(window, document, almacen, globalThis);
+    + EXPORTAR.map((n) => `H[${JSON.stringify(n)}] = ${n};`).join('\n') + '\n})();')(window, document, almacen, globalThis);
 });
 
 const LARGA = 'ñ'.repeat(600);
@@ -70,27 +70,14 @@ describe('ninguna casilla de observaciones deja escribir más de lo que se guard
   });
 });
 
-/* 2026-12-25 (diagnóstico, punto 54; usuario: «Enviar el Estadío y rotular») */
+/* 2026-12-25 (diagnóstico, punto 54; usuario: «No enviarlo y rotularlo», tras probar a enviarlo) */
 describe('lo que se llena y no llegaba a la hoja', () => {
   const envio = (dataByFicha) => H.buildDatosPayload(1, Object.keys(dataByFicha), { dataByFicha, fecha: F });
   const peso = { fecha: F, corrida: '601', pg_0: '210', e_0: 'PL9' };
-  it('🔴 el Estadío de Peso viaja si ninguna otra ficha lo trae, y no pisa al de las demás', () => {
-    expect(col(envio({ plg: peso }), 'Estadío')).toBe('PL9');
+  it('🔴 el Estadío de Peso no viaja: enviada sola, la hoja conserva el que ya tenía', () => {
+    const p = envio({ plg: peso });
+    expect([col(p, 'Estadío'), col(p, 'Plg')]).toEqual(['', '210']);
     expect(col(envio({ plg: peso, poblacion: { fecha: F, corrida: '601', po_0: '4300', e_0: 'PL8' } }), 'Estadío')).toBe('PL8');
-  });
-  it('🔴 enviando Peso SOLA, no pisa el Estadío que otra ficha de ese día ya tiene aquí; sí en 📝 Blanco', () => {
-    const otra = (d) => H.conFichas((m, f) => (f === 'plg' ? { data: peso } : f === 'calidad' ? { data: d } : null));
-    const sola = (o) => H.buildDatosPayload(1, ['plg'], o);
-    try {
-      otra({ fecha: F, e_0: 'PL10' });
-      expect(col(sola(), 'Estadío')).toBe('');              // vacío: la hoja conserva el de Calidad
-      expect(col(sola(), 'Plg')).toBe('210');
-      expect(col(sola({ dataByFicha: { plg: peso }, blanco: true }), 'Estadío')).toBe('PL9');
-      otra({ fecha: '2026-12-19', e_0: 'PL8' });            // de otro día: no cuenta
-      expect(col(sola(), 'Estadío')).toBe('PL9');
-      otra({ fecha: F, e_0: '' });
-      expect(col(sola(), 'Estadío')).toBe('PL9');
-    } finally { H.conFichas(null); }
   });
   it('el Estadío solo, sin ningún peso, no crea una fila', () => {
     expect(envio({ plg: { fecha: F, corrida: '601', e_0: 'PL9' } }).rows).toEqual([]);
@@ -100,6 +87,8 @@ describe('lo que se llena y no llegaba a la hoja', () => {
     const no = ' · no va a la hoja';
     ['calidad', 'despacho', 'poblacion'].forEach((f) => expect(leer('lib/ficha-' + f + '.schema.js')).toContain("'Hora" + no + "'"));
     ['plg', 'poblacion', 'calagua'].forEach((f) => expect(leer('lib/ficha-' + f + '.schema.js')).toContain("'N° Siembra" + no + "'"));
+    expect(leer('lib/ficha-plg.schema.js')).toContain("'Estadio" + no + "'");
+    expect(src).toContain('<th>Estadio' + no + '</th>');   // 📝 Blanco de Peso
     expect(leer('fichas/poblacion.render.js')).toContain('Observaciones' + no);
     expect(src.split(no + '</label>').length - 1).toBe(10);   // 📝 Blanco (9) y las de Calidad de Agua del laboratorio
   });

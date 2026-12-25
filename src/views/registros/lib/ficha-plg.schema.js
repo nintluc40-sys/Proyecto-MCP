@@ -19,7 +19,7 @@ export const PLG_HEADER = [
 /** Columnas por tanque (orden visual de la tabla). */
 export const PLG_COLUMNS = [
   { code: 'lt', label: 'Lote', type: 'text', upper: true, placeholder: 'Lote' },
-  { code: 'e', label: 'Estadio', type: 'text', upper: true, placeholder: 'PL12…' },
+  { code: 'e', label: 'Estadio · no va a la hoja', type: 'text', upper: true, placeholder: 'PL12…' },
   { code: 'pg', label: 'PL / Gramo', type: 'number', step: 0.001, placeholder: '0.000' },
   { code: 'pgm', label: 'Plg (manual)', type: 'number', step: 0.001, placeholder: '0.000' },
 ];

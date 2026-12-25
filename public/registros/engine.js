@@ -1521,13 +1521,6 @@ function buildDatosPayload(m, includeFichas, opts){
   const desp = _ld("despacho");
   const agua = _ld("calagua");
   const _tqn = loadTqNames(m);
-  /* 2026-12-25 (auditoría del punto 54) · el Estadío de Peso sólo rellena. Al enviar Peso SOLA, las demás fichas no están en el envío, y
-     el suyo pisaba en la hoja el que ya había mandado Calidad o Población: se mira también lo que tienen aquí, de la misma fecha. En
-     📝 Blanco (opts.blanco) viaja: ahí se corrige a propósito. */
-  const _estadioDeOtra = (i) => !opts.blanco && ["despacho","calidad","poblacion","calagua"].some(f => {
-    const d = (loadE(m,f) || {}).data;
-    return !!d && d.fecha === fecha && String(d["e_"+i] || "").trim() !== "";
-  });
 
   // Resuelve la fecha del lote priorizando Población > Calidad > PLG > Despacho > Agua.
   // Si ninguna ficha tiene fecha válida, cae a today() — y registra una
@@ -1640,8 +1633,8 @@ function buildDatosPayload(m, includeFichas, opts){
       // este cliente solo aporta "% Mortalidad" (mo_i, más abajo).
       decCo(firstVal(pob["sv_"+i], desp["sv_"+i])), "", pobReal,        // 4-6 Supervivencia (coma decimal es-EC) / Mortalidad / Población
       pob["lt_"+i] || plg["lt_"+i] || "",                                // 7 Lote
-      // 2026-12-25 (diagnóstico, punto 54; usuario: «Enviar el Estadío») · el de Peso no viajaba: va el último, si ninguna otra lo trae
-      desp["e_"+i] || cal["e_"+i] || pob["e_"+i] || agua["e_"+i] || (_estadioDeOtra(i) ? "" : plg["e_"+i]) || "", // 8 Estadío
+      // 2026-12-25 (punto 54; usuario: «No enviarlo y rotularlo») · el de Peso NO viaja: enviada sola pisaría el de Calidad o Población de otra tablet
+      desp["e_"+i] || cal["e_"+i] || pob["e_"+i] || agua["e_"+i] || "",                     // 8 Estadío
       pv(cal,"ll_"+i), pv(cal,"sl_"+i), pv(cal,"va_"+i),                 // 9-11 Intestino
       pv(cal,"df_"+i), pv(cal,"rt_"+i), pv(cal,"mo_"+i),                 // 12-14 Deformidad/Retraso/% Mort
       pv(cal,"hg_"+i), pv(cal,"nv_"+i), pv(cal,"op_"+i),                 // 15-17 Hongos/% NoViab/% Opac
@@ -38430,7 +38423,7 @@ function _renderBlancoPlg(fp, d, _tqn, tec, _corrida, fecha, lbl){
           <tr>
             <th class="tqh">Tanque</th>
             <th>Lote</th>
-            <th>Estadio</th>
+            <th>Estadio · no va a la hoja</th>
             <th>PL / Gramo</th>
             <th>Plg (manual)</th>
           </tr>
@@ -38766,7 +38759,7 @@ async function syncBlanco(){
   let payload, sent = false;
   const _armar = (d) => ficha === "params"
     ? buildControlPayload(curMod, d)
-    : buildDatosPayload(curMod, [ficha], { dataByFicha: { [ficha]: d }, blanco: true });
+    : buildDatosPayload(curMod, [ficha], { dataByFicha: { [ficha]: d } });
   payload = _armar(data);
   let _dif = null;   // T8.2 + T8.3 · sólo lo cambiado, y lo borrado en `vaciar`
   if(payload && _blancoState.orig){
