@@ -72,6 +72,9 @@ describe('Insumos de Algas · G.T. y G.A.', () => {
   it('🔴 en el resumen de la hoja, el nitrato sin grado va por bloque y su Total se rehace por grado', () => {
     const r = algInsResumenHoja([fila('Resultado', 'Total', 'Nitrato', 60), fila('Resultado', 'Cepas', 'Nitrato', 10), fila('Resultado', 'Fundas', 'Nitrato', 20.1), fila('Resultado', 'Masivos', 'Nitrato', 29.9)])[0];
     expect(r.total).toEqual({ nitrato: 50, nitratoGA: 10 });
+    // y el de un producto que ya venía con su grado se queda como se guardó (la suma de sus bloques, redondeados, podría diferir)
+    const c = 'Cloruro férrico (G.T.)', t = algInsResumenHoja([fila('Resultado', 'Fundas', c, 6.999), fila('Resultado', 'Total', c, 7), fila('Resultado', 'Total', 'Nitrato', 60)])[0].total;
+    expect(t).toEqual({ cloruroFeGT: 7 });
   });
   it('el adicional es un porcentaje: 200 no se guarda', () => {
     const m = corrida(); m.params['fun.extraPct'] = '200';
