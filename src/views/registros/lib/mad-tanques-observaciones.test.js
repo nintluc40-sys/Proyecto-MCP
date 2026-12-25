@@ -313,6 +313,7 @@ describe('Tanques · las observaciones NO bajan a los tanques sin animales (2026
     expect(filaTq(9).classList.contains('tq-sin-animales'), 'el 9 debería estar bloqueado hoy').toBe(true);
     expect(filaTq(9).querySelector('input.pinp').disabled).toBe(true);
     expect(casilla(9, 'obs_sanitarias', 'Animales en muda').disabled).toBe(false);
+    expect(filaTq(9).title, 'el rótulo decía «no admite partes»').toContain('una observación sí, a mano');
   });
 
   it('sin referencia de vivos vuelven a bajar a todas, como el peso', () => {

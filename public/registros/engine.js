@@ -22785,7 +22785,7 @@ function _madTqAplicarBloqueo(fiable){
     }
     fila.classList.add("tq-sin-animales");
     fila.style.background = "#fee2e2";
-    fila.title = "🔒 Sin animales según la referencia de vivos: no admite partes. Tras un ingreso o una transferencia, 🔄 Ver vivos lo habilita.";
+    fila.title = "🔒 Sin animales según la referencia de vivos: no admite cifras; una observación sí, a mano y sólo en este tanque. Tras un ingreso o una transferencia, 🔄 Ver vivos lo habilita.";
     ins.forEach(function(i){ i.disabled = true; });
     bloqueados++;
   });
