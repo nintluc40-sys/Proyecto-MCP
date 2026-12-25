@@ -1,0 +1,71 @@
+// @vitest-environment happy-dom
+/* OBSERVACIONES HASTA 500 (2026-12-25, diagnóstico, punto 9; usuario: «Hasta 500 letras»). Se cortaban a 200 al enviar, sin
+   aviso: la casilla dejaba escribir más. Aquí, el envío REAL de cada ficha y que ninguna casilla de observaciones quede sin
+   tope. La observación por tanque de Calidad de Agua sigue en 200 (decisión del 15-10). Motor real; datos ficticios. */
+import { describe, it, expect, beforeAll } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ENGINE = join(process.cwd(), 'public/registros/engine.js');
+const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
+const EXPORTAR = ['buildControlPayload', 'buildDesinfeccionPayload', 'buildDatosPayload', 'buildMicPayload', 'buildPatPayload', '_dxCatTable',
+  'patRowHtml', 'DESINF_TYPES', 'PTIMES'];
+const H = {};
+const src = readFileSync(ENGINE, 'utf8');
+
+beforeAll(async () => {
+  window.__rgLib = { ...(await import('./security.js')), ...(await import('./modules.js')), ...(await import('./reproductivo.data.js')) };
+  const host = document.createElement('div');
+  host.className = 'registros-app';
+  host.innerHTML = readFileSync(SHELL, 'utf8');
+  document.body.appendChild(host);
+  const m = new Map();
+  const almacen = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); },
+    clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } };
+  globalThis.__ENG = H;
+  new Function('window', 'document', 'localStorage', 'globalThis', src + '\n;(function(){ var H = globalThis.__ENG;\n'
+    + EXPORTAR.map((n) => `H[${JSON.stringify(n)}] = ${n};`).join('\n') + '\n})();')(window, document, almacen, globalThis);
+});
+
+const LARGA = 'ñ'.repeat(600);
+const F = '2026-12-20';
+const col = (p, n) => p.rows[0][p.headers.indexOf(n)];
+
+describe('el envío lleva 500 letras, no 200', () => {
+  it('🔴 Parámetros y Desinfección (por elemento y generales)', () => {
+    const c = H.buildControlPayload(1, { fecha: F, corrida: '601', ['od_0_' + H.PTIMES[0]]: '5', obs: LARGA });
+    expect(String(c.rows[0].at(-1))).toHaveLength(500);
+    const d = H.buildDesinfeccionPayload(1, { fecha: F, corrida: '601', dx_1_materiales_0_obs: LARGA,
+      ['dx_' + H.DESINF_TYPES.find((t) => t.obsGen).n + '_obsgen']: LARGA });
+    expect(d.rows.map((r) => r[7].length)).toEqual([500, 500]);
+  });
+
+  it('🔴 Microbiología y Patología', () => {
+    const mic = H.buildMicPayload([{ id: 'x', data: { fechaMuestreo: F, corrida: '601', formato: 'larvas', obs: LARGA } }]);
+    expect(mic.rows[0].filter((v) => String(v).startsWith('ñ')).map((v) => v.length)).toEqual([500]);
+    const pat = H.buildPatPayload([{ id: 'x', data: { fechaMuestreo: F, corrida: '601', muestra: 'A', obs: LARGA } }]);
+    expect(pat.rows[0].filter((v) => String(v).startsWith('ñ')).map((v) => v.length)).toEqual([500]);
+  });
+
+  it('la de por tanque de Calidad de Agua sigue en 200', () => {
+    const p = H.buildDatosPayload(1, ['calagua'], { dataByFicha: { calagua: { fecha: F, corrida: '601', cm_0: '3', ob_0: LARGA } }, fecha: F });
+    expect(col(p, 'Observaciones')).toHaveLength(200);
+  });
+});
+
+describe('ninguna casilla de observaciones deja escribir más de lo que se guarda', () => {
+  it('🔴 las del motor llevan su tope', () => {
+    const casillas = src.match(/<(?:textarea|input)\b[^>]*(?:-obs\b|_obs"|name="obs"|mt-dosis|data-k="obs")[^>]*>?/g)
+      .filter((t) => !/type="(?:date|checkbox)"/.test(t) && !/Notas adicionales/.test(t));   // Población: esa nota no viaja (punto 54)
+    expect(casillas.length).toBeGreaterThan(9);
+    expect(casillas.filter((t) => !/maxlength/.test(t))).toEqual([]);
+    const pat = H.patRowHtml(0, {});
+    expect(pat).toMatch(/name="pat_0_obs" maxlength="500"/);
+    expect(pat).toMatch(/name="pat_0_lote" maxlength="200"/);
+  });
+
+  it('🔴 y las de los módulos de pintado', () => {
+    [readFileSync('src/views/registros/fichas/params.render.js', 'utf8'), readFileSync('src/views/registros/fichas/desinfeccion.render.js', 'utf8')]
+      .forEach((s) => expect(s).toMatch(/<textarea name="[^"]*obs[^"]*" maxlength="500"/));
+  });
+});

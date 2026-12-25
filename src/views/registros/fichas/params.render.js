@@ -88,7 +88,7 @@ export function renderParamsFicha(o = {}) {
       </table></div>
       <div class="ffoot">
         <div class="ff" style="min-width:260px"><label>Observaciones del turno</label>
-          <textarea name="obs" placeholder="Notas generales…">${escapeHtml(data.obs || '')}</textarea></div>
+          <textarea name="obs" maxlength="500" placeholder="Notas generales…">${escapeHtml(data.obs || '')}</textarea></div>
         <div class="ff"><label>Técnico Responsable</label>
           <input name="tec" value="${vl(data, 'tec')}" placeholder="Nombre del técnico"></div>
       </div>

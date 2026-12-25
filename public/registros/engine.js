@@ -221,6 +221,7 @@ const AST_COMPLETA_STAGES = ["N5","Z1","Z2","Z3","M1","M2","M3"];
 const AST_INTESTINO_OPTS  = ["Bueno","Regular","Malo"];
 const AST_ACTIVIDAD_OPTS  = ["Alta","Media","Baja"];
 const AST_CONDICION_OPTS  = ["Óptima","Alerta","Crítica"];
+const OBS_MAX = 500;   // letras de una observación: lo que guarda el GAS de cada celda
 const AST_OBS_OPTS = [
   "Larvas de estadío previo","Intestino vacío elevado","Mudas abundantes",
   "No viables elevados","Deformidades relevantes","Baja actividad","Canibalismo",
@@ -1666,7 +1667,9 @@ function buildControlPayload(m, dato){
   // SECURITY: validate and sanitize fields before payload
   const fechaStr = isValidDate(par.fecha||"") ? par.fecha : today();
   const corrida  = sanitizeStr(par.corrida || "");
-  const obs      = sanitizeStr(par.obs || "");
+  /* 2026-12-25 (diagnóstico, punto 9; usuario: «Hasta 500 letras») · las observaciones se cortaban a 200 sin aviso. Ahora viajan hasta
+     OBS_MAX (el tope del GAS, cleanCell) y su casilla no deja escribir más. La de por tanque de Calidad de Agua sigue en 200 (15-10). */
+  const obs      = sanitizeStr(par.obs || "", OBS_MAX);
   const _tqLbl = (i) => _tqn[i] || ("TQ " + (i+1));
 
   const headers = ["Fecha","Hora","Corrida","Módulo","Tanque","OD","Temperatura","Observacion"];
@@ -5386,7 +5389,7 @@ function _dxCatTable(t, cat, d){
         <option value="No"${est==="No"?" selected":""}>No</option>
       </select>`;
     const fecCell = hasFec ? `<td><input type="date" name="${base}_fec" value="${escapeHtml(d[base+'_fec'] || d.fecha || today())}"></td>` : "";
-    const obsCell = hasObs ? `<td><input type="text" name="${base}_obs" value="${escapeHtml(obsVal)}" placeholder="Observación" style="width:100%;min-width:180px;text-align:left"></td>` : "";
+    const obsCell = hasObs ? `<td><input type="text" name="${base}_obs" maxlength="${OBS_MAX}" value="${escapeHtml(obsVal)}" placeholder="Observación" style="width:100%;min-width:180px;text-align:left"></td>` : "";
     return `<tr>
       <td style="text-align:left">${elemCell}</td>
       <td>${estSel}</td>
@@ -5512,7 +5515,7 @@ function buildDesinfeccionPayload(m, dato){
         if(isOtro && !elemName) return;                 // "Otro" sin nombre → omitir
         const estado = sanitizeStr(d[base+"_estado"]||"");
         const defObs = (el && el.obs) ? el.obs : "";
-        const obs    = sanitizeStr(d[base+"_obs"]||"");
+        const obs    = sanitizeStr(d[base+"_obs"]||"", OBS_MAX);
         const obsEdited = obs!=="" && obs!==defObs;      // ignora la obs pre-cargada del Tipo 2
         if(estado==="" && !obsEdited) return;            // fila sin marcar y sin obs propia → omitir
         const fecEl = (hasFec && isValidDate(d[base+"_fec"]||"")) ? d[base+"_fec"] : "";
@@ -5520,7 +5523,7 @@ function buildDesinfeccionPayload(m, dato){
       });
     });
     if(t.obsGen){
-      const og = sanitizeStr(d["dx_"+t.n+"_obsgen"]||"");
+      const og = sanitizeStr(d["dx_"+t.n+"_obsgen"]||"", OBS_MAX);
       if(og) rows.push([fecha, mLabel(m), corrida, t.label, "Observaciones generales", "—", "", og, ""]);
     }
   });
@@ -15486,7 +15489,7 @@ function renderMadMovimientos(){
     +     '<button class="btn" type="button" id="mv-saldo-btn" onclick="madMovVerSaldo()" style="font-size:11px">🔄 Ver saldo de los orígenes</button>'
     +     '<span id="mv-saldo-nota" style="font-size:11px"></span>'
     +   '</div>'
-    +   '<label style="'+_MAD_ING_LBL+';margin-top:12px">Observaciones<textarea id="mv-obs" rows="2" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box;resize:vertical"></textarea></label>'
+    +   '<label style="'+_MAD_ING_LBL+';margin-top:12px">Observaciones<textarea id="mv-obs" rows="2" maxlength="300" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box;resize:vertical"></textarea></label>'
     +   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
     +     '<button class="btn" type="button" onclick="madMovRevisar()" title="'+MAD_REVISAR_TITLE+'">🔍 Revisar</button>'
     +     '<button class="btn" type="button" onclick="madMovGuardarLocal()" title="Guarda en este dispositivo, sin enviarlo a Google Sheets">💾 Guardar local</button>'
@@ -15919,7 +15922,7 @@ function _madDesCardHTML(d, bloq, fecha){
     +   fechaN("md-fn5","Fecha N5","fechaN5",defN5,"Sale la del día siguiente al N2; si la cambias, se queda la tuya")
     + '</div>'
     + _madDesDespachoHTML(x.despacho)
-    + '<label style="'+_MAD_ING_LBL+'">Observaciones<input class="md-obs"'+val("observaciones")+' style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
+    + '<label style="'+_MAD_ING_LBL+'">Observaciones<input class="md-obs" maxlength="300"'+val("observaciones")+' style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
     + '</div>';
 }
 // Despacho: desplegable de selección múltiple. ⚠ Va en un <div> y no en un <label>: dentro de un label,
@@ -16988,7 +16991,7 @@ function _madFinCardHTML(fecha){
     + '</div>'
     + '<div class="mf-pnota" style="font-size:11px;color:#64748b;margin:-4px 0 8px"></div>'
     + '<div class="mf-nota" style="font-size:11px;color:#64748b;margin-bottom:8px"></div>'
-    + '<label style="'+_MAD_ING_LBL+'">Observaciones<input class="mf-obs" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
+    + '<label style="'+_MAD_ING_LBL+'">Observaciones<input class="mf-obs" maxlength="300" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
     + '</div>';
 }
 // Un cierre TOTAL y uno PARCIAL no significan lo mismo, y la diferencia no es evidente al
@@ -17484,7 +17487,7 @@ function _madTratPrevHTML(){
     + '</div>'
     + '<div style="'+_MAD_ING_LBL+'">Productos</div>' + _madTratChecks("mt-prod", MAD_TRAT_PREVENTIVOS)
     + '<div style="'+_MAD_ING_LBL+'">RAS</div>' + _madTratChecks("mt-ras", MAD_TRAT_RAS)
-    + '<label style="'+_MAD_ING_LBL+'">Dosis y observaciones<input class="mt-dosis" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
+    + '<label style="'+_MAD_ING_LBL+'">Dosis y observaciones<input class="mt-dosis" maxlength="300" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
     + '</div>';
 }
 function _madTratDesHTML(){
@@ -17495,7 +17498,7 @@ function _madTratDesHTML(){
     +   '<button class="btn" type="button" onclick="madTratDelCard(this)" style="font-size:11px">✕ Quitar</button>'
     + '</div>'
     + '<div style="'+_MAD_ING_LBL+'">Productos</div>' + _madTratChecks("mt-prod", MAD_TRAT_DESINFECTANTES)
-    + '<label style="'+_MAD_ING_LBL+'">Dosis y observaciones<input class="mt-dosis" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
+    + '<label style="'+_MAD_ING_LBL+'">Dosis y observaciones<input class="mt-dosis" maxlength="300" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
     + '</div>';
 }
 function _madTratMarca(card, sel, lista){ card.querySelectorAll(sel).forEach(function(c){ c.checked = lista.indexOf(c.value)!==-1; }); }
@@ -18530,7 +18533,7 @@ function _madMortCardHTML(){
     + _madMortTipoHTML("Desove") + _madMortTipoHTML("Recuperación")
     + '<div style="font-size:12px;font-weight:700;margin:8px 0 6px;color:#334155">🔬 Revisión de nauplios <span class="mm-naup-ayuda" style="font-weight:400;color:#64748b">· lo que elijas en Entrada se copia a las demás; cambiar otra revisión sólo cambia ésa. Vacía la que no se haya hecho.</span></div>'
     + _madNaupTablaHTML()
-    + '<label style="'+_MAD_ING_LBL+';margin-top:8px">Observaciones<input class="mm-obs" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
+    + '<label style="'+_MAD_ING_LBL+';margin-top:8px">Observaciones<input class="mm-obs" maxlength="300" style="'+_MAD_ING_INP+';width:100%;box-sizing:border-box"></label>'
     + '</div>';
 }
 function madMortPctVivo(el){
@@ -32402,7 +32405,7 @@ function collectMicDraft(){
       rows.push(d);
     });
     const obsEl = document.getElementById("mic-obs-"+fmtKey);
-    sections[fmtKey] = { rows, obs: obsEl ? sanitizeStr(obsEl.value) : "" };
+    sections[fmtKey] = { rows, obs: obsEl ? sanitizeStr(obsEl.value, OBS_MAX) : "" };
   });
   const selEl = document.getElementById("mic-fmt-sel");
   const activeFmt = (selEl && selEl.value) ? selEl.value : (prev.activeFmt || "larv-muestra");
@@ -32657,7 +32660,7 @@ function micSectionHtml(fmtKey, draft){
       <div style="margin-bottom:8px">${chips}</div>${datalists}
       <div class="tw"><table class="ft" style="font-size:10.5px"><thead><tr><th class="tqh" style="min-width:30px">#</th>${ths}</tr></thead><tbody id="mic-tb-${fmtKey}">${rowsHtml}</tbody></table></div>
       <div class="ff" style="margin-top:8px"><label>Observaciones — ${escapeHtml(fmt.label)}</label>
-        <textarea id="mic-obs-${fmtKey}" placeholder="Observaciones (opcional)…" oninput="micDraftTouch()" style="width:100%;min-height:44px">${escapeHtml(sec.obs||"")}</textarea></div>
+        <textarea id="mic-obs-${fmtKey}" maxlength="${OBS_MAX}" placeholder="Observaciones (opcional)…" oninput="micDraftTouch()" style="width:100%;min-height:44px">${escapeHtml(sec.obs||"")}</textarea></div>
     </div>
   </div>`;
 }
@@ -32987,7 +32990,7 @@ function buildMicPayload(records){
     const en = comp.entero||{}, le = comp.levad||{};
     row.push(_n(en.crudo), _n(en.ufc));
     row.push(_n(le.crudo), _n(le.ufc));
-    row.push(sanitizeStr(d.obs||""));
+    row.push(sanitizeStr(d.obs||"", OBS_MAX));
     // Fase 2 — contexto nuevo
     row.push(sanitizeStr(d.origen||""), sanitizeStr(d.etapa||""), sanitizeStr(d.componente||""),
              sanitizeStr(d.laboratorio||""), sanitizeStr(d.raceways||""), sanitizeStr(d.tanques||""),
@@ -33576,7 +33579,7 @@ function collectCalDraft(){
       rows.push(d);
     });
     const obsEl = document.getElementById("cal-obs-"+fmtKey);
-    sections[fmtKey] = { rows, obs: obsEl ? sanitizeStr(obsEl.value) : "" };
+    sections[fmtKey] = { rows, obs: obsEl ? sanitizeStr(obsEl.value, OBS_MAX) : "" };
   });
   const selEl = document.getElementById("cal-fmt-sel");
   const activeFmt = (selEl && selEl.value) ? selEl.value : (prev.activeFmt || "larv");
@@ -34196,7 +34199,7 @@ function calSectionHtml(fmtKey, draft){
       <div style="margin-bottom:8px">${chips}</div>
       <div class="tw"><table class="ft" style="font-size:10.5px"><thead><tr><th class="tqh" style="min-width:30px">#</th>${ths}</tr></thead><tbody id="cal-tb-${fmtKey}">${rowsHtml}</tbody></table></div>
       <div class="ff" style="margin-top:8px"><label>Observaciones — ${escapeHtml(fmt.label)}</label>
-        <textarea id="cal-obs-${fmtKey}" placeholder="Observaciones (opcional)…" oninput="calDraftTouch()" style="width:100%;min-height:44px">${escapeHtml(sec.obs||"")}</textarea></div>
+        <textarea id="cal-obs-${fmtKey}" maxlength="${OBS_MAX}" placeholder="Observaciones (opcional)…" oninput="calDraftTouch()" style="width:100%;min-height:44px">${escapeHtml(sec.obs||"")}</textarea></div>
     </div>
   </div>`;
 }
@@ -34784,7 +34787,7 @@ function collectPatDraft(){
       const get=(k)=>{ const el=tr.querySelector(`[name="pat_${fila}_${k}"]`); return el?el.value:""; };
       d.muestra=sanitizeStr(get("muestra")); d.lote=sanitizeStr(get("lote")); d.sexo=sanitizeStr(get("sexo"));
       PAT_GROUP_KEYS.forEach(k=> d[k]=sanitizeStr(get(k)));
-      d.peso=sanitizeStr(get("peso")); d.obs=sanitizeStr(get("obs"));
+      d.peso=sanitizeStr(get("peso")); d.obs=sanitizeStr(get("obs"), OBS_MAX);
       rows.push(d);
     });
   }
@@ -34824,7 +34827,7 @@ function patGradoRecalc(){
 
 // ── Render: grilla ─────────────────────────────────────
 function patRowHtml(fila, d){
-  const txt=(k,w,ph)=>`<td><input class="mic-in" type="text" name="pat_${fila}_${k}" oninput="patDraftTouch()" onpaste="patGridPaste(event)" value="${escapeHtml(d[k]||"")}" placeholder="${ph||""}" style="min-width:${w}px"></td>`;
+  const txt=(k,w,ph)=>`<td><input class="mic-in" type="text" name="pat_${fila}_${k}" maxlength="${k==="obs"?OBS_MAX:200}" oninput="patDraftTouch()" onpaste="patGridPaste(event)" value="${escapeHtml(d[k]||"")}" placeholder="${ph||""}" style="min-width:${w}px"></td>`;
   const num=(k)=>`<td><input class="mic-in" type="text" inputmode="decimal" name="pat_${fila}_${k}" oninput="patGradoRecalc();patDraftTouch()" onpaste="patGridPaste(event)" value="${escapeHtml(d[k]||"")}" style="min-width:54px;text-align:center"></td>`;
   const sexo=`<td><select class="mic-in" name="pat_${fila}_sexo" oninput="patDraftTouch()" onpaste="patGridPaste(event)" style="min-width:80px">`
     + ["","Macho","Hembra"].map(o=>`<option value="${o}"${(d.sexo||"")===o?" selected":""}>${o||"—"}</option>`).join("") + `</select></td>`;
@@ -35035,7 +35038,7 @@ function buildPatPayload(records){
       sanitizeStr(d.muestra||""), sanitizeStr(d.sexo||"")
     ];
     PAT_GROUP_KEYS.forEach(k=> row.push(_n(d[k])));
-    row.push(_n(d.peso), sanitizeStr(d.obs||""));
+    row.push(_n(d.peso), sanitizeStr(d.obs||"", OBS_MAX));
     row.push(sanitizeStr(d.sid||""));   // Sesión
     row.push(sanitizeStr(d.lote||""));  // Lote (última columna)
     return row;
@@ -38408,7 +38411,7 @@ function _renderBlancoParams(fp, d, _tqn, tec, _corrida, fecha, lbl){
       </table></div>
       <div class="ffoot">
         <div class="ff" style="min-width:260px"><label>Observaciones del turno</label>
-          <textarea name="obs" placeholder="Notas generales…">${escapeHtml(d.obs||"")}</textarea></div>
+          <textarea name="obs" maxlength="500" placeholder="Notas generales…">${escapeHtml(d.obs||"")}</textarea></div>
         <div class="ff"><label>Técnico Responsable</label>
           <input name="tec" value="${tec}" placeholder="Nombre del técnico"></div>
       </div>

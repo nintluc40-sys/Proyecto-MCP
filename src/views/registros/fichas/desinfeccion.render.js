@@ -55,7 +55,7 @@ export function renderDesinfeccionFicha(o = {}) {
       const cats = t.cats.map((cat) => catTable(t, cat, data)).join('');
       const obsGen = t.obsGen
         ? `<div class="ffoot"><div class="ff" style="min-width:260px"><label>Observaciones generales</label>
-            <textarea name="dx_${t.n}_obsgen" placeholder="Notas generales del registro…">${escapeHtml(data['dx_' + t.n + '_obsgen'] || '')}</textarea></div></div>`
+            <textarea name="dx_${t.n}_obsgen" maxlength="500" placeholder="Notas generales del registro…">${escapeHtml(data['dx_' + t.n + '_obsgen'] || '')}</textarea></div></div>`
         : '';
       return `<div class="dx-type" data-tipo="${t.n}" style="display:${shown ? 'block' : 'none'}">${cats}${obsGen}</div>`;
     })
