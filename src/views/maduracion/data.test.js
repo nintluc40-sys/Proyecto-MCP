@@ -154,7 +154,7 @@ describe('maduracion.data · intervalos de recuperación', () => {
     const rec = recoveryDistribution(model, all);
     expect(rec.intervals.sort((a, b) => a - b)).toEqual([5, 10]);
     expect(rec.hembrasConIntervalo).toBe(1);              // solo A1 tiene ≥2 desoves
-    expect(rec.bins.reduce((s, b) => s + b.n, 0)).toBe(2);
+    expect(rec.porDia.reduce((s, b) => s + b.n, 0)).toBe(2);
   });
 });
 
