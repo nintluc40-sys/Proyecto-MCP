@@ -12,7 +12,7 @@ import {
   MAD_MATRIZ_ORIGIN, MAD_BITACORA_ORIGIN, MAD_TRANSFER_ORIGIN,
   FEMALE_STATES, FEMALE_STATE_META, ACTIVITY_WINDOW_DAYS, TASA_DESOVE_REF, ESTADO_MUERTO, BANDAS_TASA, mapaDeSalas, hembrasPorUltimoDesove, TRAMOS_ULTIMO_DESOVE, lineaDeVida, productividadPorFamilia, bandaTasa, supervivenciaPorFamilia, alertaReemplazo, ventanaDeDesove, mortalidadPostDesove, mareaPorDia, desovesYMarea, calidadDelRegistro,
   buildReproModel, makeFilter, monthLabel, kpis, locationStats, femaleRanking,
-  femaleHistory, neverSpawned, recoveryDistribution, stateDistribution,
+  femaleHistory, buscarHembras, neverSpawned, recoveryDistribution, stateDistribution,
   mortalityBreakdown, trends, salasOf, tanquesOf, lotesOf, codigosOf, locKey,
 } from './data.js';
 
@@ -645,6 +645,37 @@ function barOpts(unit) {
 /* ============================================================
    TAB · HEMBRAS (individual)
    ============================================================ */
+/* Punto 17 (2026-12-25, usuario: «Filtrar y buscar por parte») · lo que coincide con el buscador en TODA la MATRIZ, también lo
+   que el ranking no enseña (sin desoves o fuera de los filtros). Un chip reciclado sale con cada una de sus hembras. */
+const MAX_RESULTADOS = 30;
+function resultadosBusquedaHTML(model) {
+  const q = vState.femSearch.trim();
+  const r = buscarHembras(model, q);
+  const cuerpo = !q ? ''
+    : !r.length ? `<p class="mc-note">Ninguna hembra con «${esc(q)}» en su Trovan ID. Revisa el código.</p>`
+      : r.length > MAX_RESULTADOS ? `<p class="mc-note">${n0(r.length)} hembras coinciden: escribe más caracteres.</p>`
+        : `<div class="mc-chips">${r.map((h) => `<button class="mc-chip" data-mc-female="${esc(h.trovan)}" title="${esc(h.rec ? locKey(h.rec.sala, h.rec.tanque) : 'Sólo en la Bitácora')}">${h.rec ? chipAnillo(h.rec.color) : ''}${esc(h.trovan)}${h.rec && h.rec.estado === ESTADO_MUERTO ? ' ✝' : ''}</button>`).join('')}</div>`;
+  return `<div class="mc-search-res" id="mcSearchRes" aria-live="polite">${cuerpo}</div>`;
+}
+/** Al escribir: cambia sólo los resultados, la cuenta y el ranking; la caja no se toca, para no perder el foco ni el cursor. */
+function refreshBusqueda(root) {
+  if (!_model || !root.querySelector('#mcSearchRes')) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = renderHembras(_model, makeFilter({ sala: vState.sala, tanque: vState.tanque, lote: vState.lote, codigo: vState.codigo, month: vState.month }));
+  ['#mcSearchRes', '#mcRankCard', '.mc-search-hint'].forEach((s) => {
+    const viejo = root.querySelector(s), nuevo = tmp.querySelector(s);
+    if (viejo && nuevo) viejo.replaceWith(nuevo);
+  });
+}
+/** Enter o «Ver historial»: abre la ficha sólo si lo escrito es de UN chip (la hembra que lo lleva ahora); si no, quedan los resultados. */
+function abrirBusqueda(root) {
+  if (!_model) return;
+  refreshBusqueda(root);
+  const r = buscarHembras(_model, vState.femSearch);
+  if (new Set(r.map((h) => h.chip)).size !== 1) return;
+  openFemale(root, (r.length > 1 && r.find((h) => h.trovan === h.chip) || r[0]).trovan);
+}
+
 function renderHembras(model, f) {
   const ranking = femaleRanking(model, f);
   const vent = ventanaDeDesove(model, f);   // T6 · su estado para la próxima noche
@@ -660,12 +691,12 @@ function renderHembras(model, f) {
   const rec = recoveryDistribution(model, f);
 
   const searchBar = `<div class="mc-searchbar">
-    <input type="search" class="mc-search" id="mcSearch" placeholder="🔎 Buscar Trovan ID…" value="${esc(vState.femSearch)}" autocomplete="off">
+    <input type="search" class="mc-search" id="mcSearch" placeholder="🔎 Trovan ID, entero o una parte…" value="${esc(vState.femSearch)}" autocomplete="off">
     <button class="mc-search-go" data-mc-open-search>Ver historial</button>
     <span class="muted mc-search-hint">${n0(shown.length)} hembra(s)</span>
-  </div>`;
+  </div>${resultadosBusquedaHTML(model)}`;
 
-  const rankTable = `<div class="mc-card mc-card-wide">
+  const rankTable = `<div class="mc-card mc-card-wide" id="mcRankCard">
     <h4 class="mc-card-h">Ranking de hembras por desoves ${rankNote()} ${segEstado}</h4>
     ${shown.length ? `<div class="mc-tablewrap"><table class="mc-table">
       <thead><tr><th>#</th><th>Trovan ID</th><th>Ubicación actual</th><th class="r">Desoves</th><th class="r">Últ. desove</th><th class="r">Interv. prom.</th><th class="r" title="según la ventana de desove de la granja">Próxima noche</th><th></th></tr></thead>
@@ -1110,14 +1141,13 @@ function bind(root) {
   });
 
   root.addEventListener('input', (e) => {
-    if (e.target.id === 'mcSearch') { vState.femSearch = e.target.value; }
+    if (e.target.id === 'mcSearch') { vState.femSearch = e.target.value; refreshBusqueda(root); }
   });
 
   root.addEventListener('keydown', (e) => {
     if (e.target.id === 'mcSearch' && e.key === 'Enter') {
       e.preventDefault();
-      const q = vState.femSearch.trim().replace(/\s+/g, '');
-      if (q) openFemale(root, q);
+      abrirBusqueda(root);
       return;
     }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('mc-trovan')) {
@@ -1183,8 +1213,7 @@ function bind(root) {
 
     // Buscar → abrir historial del Trovan tecleado
     if (e.target.closest('[data-mc-open-search]')) {
-      const q = vState.femSearch.trim().replace(/\s+/g, '');
-      if (q) openFemale(root, q);
+      abrirBusqueda(root);
       return;
     }
 

@@ -724,6 +724,16 @@ export function femaleHistory(model, trovan) {
   };
 }
 
+/** Las hembras cuyo microchip CONTIENE lo escrito (2026-12-25, usuario: «Filtrar y buscar por parte»), estén o no en el
+ *  ranking y sin mirar los filtros: las de la MATRIZ y las que sólo tienen eventos. [] con la búsqueda vacía. */
+export function buscarHembras(model, texto) {
+  const q = normTrovan(texto);
+  if (!q) return [];
+  const todas = new Map(model.females.map((r) => [r.trovan, { trovan: r.trovan, chip: r.chip, rec: r }]));
+  model.desoves.concat(model.mortalidades).forEach((e) => { if (!todas.has(e.trovan)) todas.set(e.trovan, { trovan: e.trovan, chip: e.trovan, rec: null }); });
+  return [...todas.values()].filter((h) => h.trovan.includes(q)).sort((a, b) => a.trovan.localeCompare(b.trovan));
+}
+
 /* ── V5 · La línea de vida de una hembra (2026-09-27, usuario) ── */
 /** Del ingreso a la muerte (o al último dato de la granja si vive), en TRAMOS por ubicación: antes del primer traslado,
  *  su origen; después de cada uno, su destino; sin traslados, su ubicación de la MATRIZ (la regla de
