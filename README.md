@@ -780,7 +780,7 @@ resultados), llave = Corrida —volver a guardarla la **reemplaza** entera—. L
 hasta empezar otra corrida.
 **Corregir una corrida ya guardada** (2026-12-21): la 📑 Bitácora lista, debajo de los registros de Lab_Algas, las corridas
 de la hoja del **último mes** (`algInsDelUltimoMes`: su «Fecha hasta», o su Fecha, a 30 días o menos), de cualquier equipo
-—se leen de la hoja, así que necesita señal—. **✏️ Editar** la abre en 🧪 Insumos con sus dosis guardadas (la que no trae, la
+—se leen de la hoja, así que necesita señal—. **✏️ Editar** vuelve a leer la hoja (2026-12-24: sin señal no abre) y la abre en 🧪 Insumos con sus dosis guardadas (la que no trae, la
 del Excel de sus módulos) y Guardar la reemplaza entera; si esa corrida tiene un envío en la cola del equipo, se abre ése.
 El modelo vive en `public/registros/engine.js` y, idéntico, en `src/views/registros/lib/algas-insumos.model.js`
 (`algas-insumos.paridad.test.js` exige que sean el mismo texto). Las reglas que se apartan del Excel las decidió el

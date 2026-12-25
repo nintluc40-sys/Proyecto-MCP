@@ -86,7 +86,7 @@ beforeAll(async () => {
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.olvidar=function(){ _algInsEst=null; _bitAins={ hoja:null, ts:0, leyendo:false, error:false }; }; }catch(_){}'
     + '\ntry{ H.alLab=function(){ curMod=LAB_MOD; }; }catch(_){}'
-    + '\ntry{ H.tab=function(){ return curTab; }; H.aBitacora=function(){ curTab="bitacora"; }; }catch(_){}'
+    + '\ntry{ H.tab=function(){ return curTab; }; H.aBitacora=function(){ curTab="bitacora"; }; H.aOtra=function(){ curTab="algas"; }; }catch(_){}'
     + '\ntry{ H.ensucia=function(){ _algInsEst.sucio=true; }; }catch(_){}'
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     + '\ntry{ H.setGasUrl=function(f){gasUrl=f;}; }catch(_){}\n})();';
@@ -182,6 +182,39 @@ describe('📑 Bitácora · 🧪 Insumos, corridas del último mes', () => {
     hoja = filasDe('941', dia(-3));
     await H.bitAinsLeer();
     expect(caja().querySelectorAll('button[data-c]').length).toBe(1);
+  });
+
+  /* 2026-12-24 (diagnóstico, punto 3) · la lista se leyó hace un momento, y otro equipo (o éste) corrigió la corrida después. */
+  it('🔴 ✏️ abre lo que hay AHORA en la hoja, no la lectura de hace un rato', async () => {
+    await abrirBitacora();
+    hoja = filasDe('941', dia(-3), { params: { 'pbr.cloro': '888' } });
+    H.bitAinsEditar('941');
+    H.bitAinsEditar('941');   // dos toques seguidos: una sola lectura
+    await espera();
+    expect(document.querySelector('#fp-insalgas [data-ains-par="pbr.cloro"]').value).toBe('888');
+    expect(lecturas).toBe(2);
+  });
+
+  it('🔴 sin señal al pulsar ✏️: lo dice y no abre la versión que puede ser vieja; al volver la señal, sí', async () => {
+    await abrirBitacora();
+    const antes = hoja;
+    hoja = null;
+    H.bitAinsEditar('941');
+    await espera();
+    expect(H.tab()).toBe('bitacora');
+    expect(avisos.some((a) => a.tipo === 'warn' && /no se abre/.test(a.msg))).toBe(true);
+    hoja = antes;
+    H.bitAinsEditar('941');
+    await espera();
+    expect(H.tab()).toBe('insalgas');
+  });
+
+  it('si mientras se lee se va a otra pestaña, no se le saca de ella', async () => {
+    await abrirBitacora();
+    H.bitAinsEditar('941');
+    H.aOtra();
+    await espera();
+    expect(H.tab()).toBe('algas');
   });
 
   it('volver a la Bitácora enseguida no relee la hoja; una corrida que ya no está, avisa', async () => {

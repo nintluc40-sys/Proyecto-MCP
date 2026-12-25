@@ -8840,9 +8840,12 @@ function renderBitacora(){
    equipo («Las de la hoja»): se leen de la hoja, así que necesitan señal; sin ella se ve la última lectura de esta sesión.
    ✏️ abre la corrida en la pestaña 🧪 Insumos con sus dosis guardadas («Las guardadas»), y «☁️ Guardar y sincronizar» la
    REEMPLAZA entera en la hoja, como siempre. Si la corrida tiene un envío en la cola de este equipo, se abre ése: es lo más
-   nuevo. La hoja se relee al abrir la Bitácora si la última lectura tiene más de BIT_AINS_RELEER_MS, o con 🔄. */
+   nuevo. La hoja se relee al abrir la Bitácora si la última lectura tiene más de BIT_AINS_RELEER_MS, o con 🔄.
+   2026-12-24 (diagnóstico, punto 3; usuario: «Leer la hoja al pulsar ✏️») · y SIEMPRE al pulsar ✏️: con la lectura de hace
+   un rato se abría la versión anterior a la última corrección, y al guardar la deshacía. Sin señal no se abre, y se dice. */
 const BIT_AINS_RELEER_MS = 2 * 60 * 1000;
 let _bitAins = { hoja: null, ts: 0, leyendo: false, error: false };
+let _bitAinsAbriendo = false;   // una lectura de ✏️ a la vez: dos toques seguidos no abren dos corridas
 function _bitAinsMontar(fp){
   if(!fp) return;
   let box = document.getElementById("bit-ains");
@@ -8879,14 +8882,25 @@ function _bitAinsHTML(){
   return cab + aviso + '<div class="tw"><table class="ft" style="font-size:12px"><thead><tr><th>Corrida</th><th>Periodo</th><th>Módulos</th><th>Técnico</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' + pie;
 }
 function _bitAinsPintar(){ const b = document.getElementById("bit-ains"); if(b) b.innerHTML = _bitAinsHTML(); }
-function bitAinsEditar(c){
-  const cc = algInsTxt(c, 20); if(!cc) return;
+async function bitAinsEditar(c){
+  const cc = algInsTxt(c, 20); if(!cc || _bitAinsAbriendo) return;
   // Lo que haya sin guardar en la ficha (abierta en esta sesión o en su borrador) se pierde: se pregunta antes.
   const antes = _algInsEst || _algInsBorrLeer();
   if(antes && antes.sucio && !confirm("La ficha 🧪 Insumos tiene cambios sin guardar" + (antes.cargadaDe ? " (corrida " + antes.cargadaDe + ")" : "") + ".\nSe reemplazarán por la corrida " + cc + ". ¿Seguir?")) return;
-  const cola = _algInsDeCola(cc);
-  const m = cola || (_bitAins.hoja ? algInsDesdeHoja(_bitAins.hoja, cc) : null);
-  if(!m){ toast("La corrida " + cc + " ya no está en lo leído de la hoja. Pulsa 🔄 Actualizar.", "warn", 5000); return; }
+  let cola = _algInsDeCola(cc);
+  if(!cola){
+    toast("Leyendo la corrida " + cc + " de la hoja…", "info", 3000);
+    _bitAinsAbriendo = true;
+    let hoja = null;
+    try{ hoja = await _madHojaFresca(ALG_INS_SHEET); }catch(_){ hoja = null; }
+    finally{ _bitAinsAbriendo = false; }
+    if(hoja){ _bitAins.hoja = hoja; _bitAins.ts = Date.now(); _bitAins.error = false; _bitAinsPintar(); }
+    if(!isLabMod(curMod) || curTab !== "bitacora") return;   // mientras se leía, se fue a otra pestaña: no se le saca de ella
+    if(!hoja){ toast("No se pudo leer la hoja (sin señal o sin GAS): la corrida " + cc + " no se abre, porque lo que se ve puede no ser lo último guardado. Vuelve a intentarlo con conexión.", "warn", 7000); return; }
+    cola = _algInsDeCola(cc);   // pudo entrar en la cola mientras se leía
+  }
+  const m = cola || algInsDesdeHoja(_bitAins.hoja, cc);
+  if(!m){ toast("La corrida " + cc + " ya no está en la hoja.", "warn", 5000); return; }
   selTab("insalgas");   // monta la ficha si aún no lo estaba
   if(!_algInsEst) _algInsEst = _algInsEstNuevo();
   if(_bitAins.hoja) _algInsEst.hoja = _bitAins.hoja;   // para el cuadro de corridas guardadas de la ficha
