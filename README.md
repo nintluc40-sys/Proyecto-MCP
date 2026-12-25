@@ -1380,8 +1380,9 @@ sin avisar**:
   «Mareas crece; todas avisan») Mareas se agranda sola hasta que quepa (máximo 400 filas), guardando antes su borrador con
   cada fila EN SU SITIO (`_mareaGridEnSuSitio`: el de siempre compacta las filas vacías y lo pegado caería junto a la fila
   equivocada); si el borrador no se puede guardar, no crece. Lo que aun así no cabe —y en Biomol, Salas y Tanques, que no crecen
-  solas: Biomol crece GUARDANDO— no se pega y un aviso dice cuántas filas o columnas quedaron fuera. Lo vigilan
-  `pegar-grilla.test.js` y el banco `mutar-pegar-grilla`.
+  solas: Biomol crece GUARDANDO— no se pega y un aviso dice cuántas filas o columnas quedaron fuera. En 🏠 Salas
+  no avisaba hasta el 2026-12-25 (contaba como suyas las celdas de Zonas, que vive dentro); desde entonces también se dice qué
+  valores no están en una lista desplegable. Lo vigilan `pegar-grilla.test.js`, `mad-zonas.test.js` y el banco `mutar-pegar-grilla`.
 - **Una fecha posterior a hoy no se guarda ni se envía** (2026-11-14). Sólo Laboratorio y el reproductivo la rechazaban; las
   demás fichas la aceptaban, y un año mal tecleado dejaba los datos en un día que todavía no ha llegado. Ahora (usuario:
   «Bloquear, como Laboratorio») la fecha principal de cada ficha —Larvicultura y 📝 Blanco, los siete formularios de

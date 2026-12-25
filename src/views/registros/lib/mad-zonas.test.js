@@ -439,6 +439,29 @@ describe('Maduración · Zonas · pegado y flechas no se cruzan con Salas', () =
     pegar(celS(3, 'temp_02'), '27\n27.5\n28\n28.5', 'salas');   // Sala 4, Sala 5 y dos líneas de más
     expect([celS(3, 'temp_02').value, celS(4, 'temp_02').value]).toEqual(['27', '27.5']);
     for (let zi = 0; zi < 18; zi++) expect(celZ(zi, 'temp_02').value, 'zona ' + zi).toBe('');
+    // 2026-12-25 (diagnóstico, punto 5) · y se dice: contaba las filas de las zonas como suyas y las perdía en silencio.
+    expect(avisos.filter((a) => /no cabía en la grilla: 2 fila\(s\) NO se pegaron/.test(a.msg ?? a))).toHaveLength(1);
+  });
+
+  it('🔴 lo que se sale por la DERECHA de Salas también se dice (las columnas de las zonas no son suyas)', () => {
+    avisos.length = 0;
+    const ult = [...document.querySelectorAll('#fp-salas [data-r="0"][data-c]')].filter((x) => !x.closest('#fp-zonas'))
+      .sort((a, b) => a.dataset.c - b.dataset.c).at(-1);
+    pegar(ult, '5\t6\t7', 'salas');
+    expect(ult.value).toBe('5');
+    expect(avisos.some((a) => /2 columna\(s\) de la derecha/.test(a.msg ?? a))).toBe(true);
+  });
+
+  it('🔴 un valor que no está en la lista desplegable no se pega, y se dice cuál (punto 6)', () => {
+    const estado = (si) => document.querySelector(`#fp-salas [name="sg_${si}_estado"]`);
+    const bueno = [...estado(0).options].map((o) => o.value).find((v) => v);
+    avisos.length = 0;
+    pegar(estado(0), bueno.toUpperCase() + '\nInventado\n\nInventado', 'salas');
+    expect([0, 1, 2, 3].map((i) => [...estado(i).options].find((o) => o.value === estado(i).value)?.value ?? '')).toEqual([bueno, '', '', '']);
+    const dichos = avisos.map((a) => a.msg ?? a).filter((m) => /lista desplegable/.test(m));
+    expect(dichos).toHaveLength(1);   // la celda vacía del Excel no cuenta
+    expect(dichos[0]).toContain('2 celda(s)');
+    expect(dichos[0].match(/«Inventado»/g)).toHaveLength(1);
   });
 
   it('🔴 la flecha ↓ desde la Sala 5 no salta a las zonas; dentro de las zonas, baja a la fila siguiente', () => {

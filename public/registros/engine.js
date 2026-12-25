@@ -22961,16 +22961,23 @@ function madGridPaste(ev, ficha){
     const hace = Math.min(MAREA_GRID_MAX_ROWS, r0 + matrix.length), hay = _mareaShownRows();
     if(hace > hay && saveMareaDraftObj({ rows:_mareaGridEnSuSitio() })){ _mareaExtra += hace - hay; renderMarea(); }
   }
-  const filaExiste = (r) => !!fp.querySelector(`[data-r="${r}"]`);
-  const maxC = Array.from(fp.querySelectorAll('[data-c]')).reduce((m, x) => Math.max(m, parseInt(x.getAttribute('data-c'),10) || 0), 0);
+  /* 2026-12-25 (diagnóstico, puntos 5 y 6; usuario: «Pegar lo que cabe y avisar») · #fp-zonas vive DENTRO de #fp-salas con sus
+     propias filas y columnas (data-c desde 100): contaban como de Salas, y lo que se salía de la Sala 5 o por la derecha se
+     perdía sin aviso. Y en una lista desplegable, lo que no es una de sus opciones no se pega: ahora se dice cuál. */
+  const celdas = Array.from(fp.querySelectorAll('[data-r][data-c]')).filter(x => ficha !== 'salas' || !x.closest('#fp-zonas'));
+  const celda = new Map(celdas.map(x => [x.getAttribute('data-r') + '|' + x.getAttribute('data-c'), x]));
+  const filas = new Set(celdas.map(x => x.getAttribute('data-r')));
+  const filaExiste = (r) => filas.has(String(r));
+  const maxC = celdas.reduce((m, x) => Math.max(m, parseInt(x.getAttribute('data-c'),10) || 0), 0);
   let filasFuera = 0, colsFuera = 0;
   const conv = _stdConvencion([].concat.apply([], matrix));   // la pista de UN número vale para todo el bloque
   let malos = 0, bloqueadas = 0, noPegables = 0;   // T5.5
+  const sinOpcion = [];
   matrix.forEach((cells, dr) => {
     if(!filaExiste(r0+dr)){ filasFuera++; return; }
     if(c0 + cells.length - 1 > maxC) colsFuera = Math.max(colsFuera, c0 + cells.length - 1 - maxC);
     cells.forEach((raw, dc) => {
-      const el = fp.querySelector(`[data-r="${r0+dr}"][data-c="${c0+dc}"]`);
+      const el = celda.get((r0+dr) + '|' + (c0+dc));
       if(!el) return;
       const val = String(raw).trim();
       /* T5.5 (revisión del 15-11; pauta del 24-11) · una celda BLOQUEADA (tanque sin animales) no se escribe, y una multiselección
@@ -22980,6 +22987,7 @@ function madGridPaste(ev, ficha){
       if(el.tagName === 'SELECT'){
         const opt = Array.from(el.options).find(o => o.value.toLowerCase()===val.toLowerCase() || o.text.toLowerCase()===val.toLowerCase());
         if(opt) el.value = opt.value;
+        else if(val !== "") sinOpcion.push(val);
       } else if(_madEsCeldaNum(el)){
         const v = _stdNumPegado(val, conv);
         if(v === null) malos++; else el.value = v;   // lo que no es un número deja la celda como estaba
@@ -22991,6 +22999,11 @@ function madGridPaste(ev, ficha){
   if(malos) toast("📋 " + malos + " celda(s) no eran números y no se pegaron", "warn", 5500);
   if(bloqueadas) toast("📋 " + bloqueadas + " celda(s) caían en tanques bloqueados (sin animales) y no se pegaron", "warn", 5500);
   if(noPegables) toast("📋 " + noPegables + " celda(s) caían en las Obs. (se eligen con sus casillas) y no se pegaron", "warn", 5500);
+  if(sinOpcion.length){
+    const cuales = Array.from(new Set(sinOpcion));
+    toast("📋 " + sinOpcion.length + " celda(s) no están en su lista desplegable y no se pegaron: "
+      + cuales.slice(0, 4).map(v => "«" + v.slice(0, 30) + "»").join(", ") + (cuales.length > 4 ? "…" : "") + ". Elígelas en la lista.", "warn", 7000);
+  }
   if(filasFuera || colsFuera) toast("📋 Lo pegado no cabía en la grilla: "
     + [filasFuera ? filasFuera + " fila(s)" : "", colsFuera ? colsFuera + " columna(s) de la derecha" : ""].filter(Boolean).join(" y ")
     + " NO se pegaron." + (filasFuera ? (ficha === 'marea' ? " Mareas admite como mucho " + MAREA_GRID_MAX_ROWS + " filas." : " Agrega filas (➕) si la grilla lo permite y pega el resto.") : ""), "warn", 9000);
