@@ -11,7 +11,7 @@
 /** Cabecera (Fecha, Hora, Corrida). */
 export const DESPACHO_HEADER = [
   { name: 'fecha', label: 'Fecha', type: 'date' },
-  { name: 'hora', label: 'Hora', type: 'time' },
+  { name: 'hora', label: 'Hora · no va a la hoja', type: 'time' },
   { name: 'corrida', label: 'Corrida', type: 'text', placeholder: 'Ej. 552' },
 ];
 

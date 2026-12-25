@@ -89,7 +89,7 @@ export function renderParamsFicha(o = {}) {
       <div class="ffoot">
         <div class="ff" style="min-width:260px"><label>Observaciones del turno</label>
           <textarea name="obs" maxlength="500" placeholder="Notas generales…">${escapeHtml(data.obs || '')}</textarea></div>
-        <div class="ff"><label>Técnico Responsable</label>
+        <div class="ff"><label>Técnico Responsable · no va a la hoja</label>
           <input name="tec" value="${vl(data, 'tec')}" placeholder="Nombre del técnico"></div>
       </div>
       ${saveArea({ ficha: 'params', status, lastSaved, recover })}

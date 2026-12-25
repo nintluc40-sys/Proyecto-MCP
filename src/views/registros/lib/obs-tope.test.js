@@ -69,3 +69,24 @@ describe('ninguna casilla de observaciones deja escribir más de lo que se guard
       .forEach((s) => expect(s).toMatch(/<textarea name="[^"]*obs[^"]*" maxlength="500"/));
   });
 });
+
+/* 2026-12-25 (diagnóstico, punto 54; usuario: «Enviar el Estadío y rotular») */
+describe('lo que se llena y no llegaba a la hoja', () => {
+  const envio = (dataByFicha) => H.buildDatosPayload(1, Object.keys(dataByFicha), { dataByFicha, fecha: F });
+  const peso = { fecha: F, corrida: '601', pg_0: '210', e_0: 'PL9' };
+  it('🔴 el Estadío de Peso viaja si ninguna otra ficha lo trae, y no pisa al de las demás', () => {
+    expect(col(envio({ plg: peso }), 'Estadío')).toBe('PL9');
+    expect(col(envio({ plg: peso, poblacion: { fecha: F, corrida: '601', po_0: '4300', e_0: 'PL8' } }), 'Estadío')).toBe('PL8');
+  });
+  it('el Estadío solo, sin ningún peso, no crea una fila', () => {
+    expect(envio({ plg: { fecha: F, corrida: '601', e_0: 'PL9' } }).rows).toEqual([]);
+  });
+  it('🔴 las casillas que no viajan lo dicen en su rótulo', () => {
+    const leer = (f) => readFileSync('src/views/registros/' + f, 'utf8');
+    const no = ' · no va a la hoja';
+    ['calidad', 'despacho', 'poblacion'].forEach((f) => expect(leer('lib/ficha-' + f + '.schema.js')).toContain("'Hora" + no + "'"));
+    ['plg', 'poblacion', 'calagua'].forEach((f) => expect(leer('lib/ficha-' + f + '.schema.js')).toContain("'N° Siembra" + no + "'"));
+    expect(leer('fichas/poblacion.render.js')).toContain('Observaciones' + no);
+    expect(src.split(no + '</label>').length - 1).toBe(10);   // 📝 Blanco (9) y las de Calidad de Agua del laboratorio
+  });
+});

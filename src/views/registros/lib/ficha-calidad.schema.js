@@ -15,7 +15,7 @@
 export const CALIDAD_HEADER = [
   { name: 'corrida', label: 'Corrida', type: 'text', placeholder: 'Ej. 552' },
   { name: 'fecha', label: 'Fecha', type: 'date' },
-  { name: 'hora', label: 'Hora', type: 'time' },
+  { name: 'hora', label: 'Hora · no va a la hoja', type: 'time' },
 ];
 
 /** Columna de estadio (por tanque), no numérica. */

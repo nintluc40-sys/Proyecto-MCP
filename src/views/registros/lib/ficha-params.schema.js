@@ -14,7 +14,7 @@
 export const PARAMS_HEADER = [
   { name: 'fecha', label: 'Fecha', type: 'date' },
   { name: 'corrida', label: 'Corrida', type: 'text', placeholder: 'Ej. 552' },
-  { name: 'estadio', label: 'Estadío', type: 'text', upper: true, placeholder: 'Ej. PL1' },
+  { name: 'estadio', label: 'Estadío · no va a la hoja', type: 'text', upper: true, placeholder: 'Ej. PL1' },
 ];
 
 /** Métricas por celda (orden visual: OD luego °C) con sus rangos de alerta. */

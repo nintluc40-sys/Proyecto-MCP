@@ -128,7 +128,7 @@ export function renderPoblacionFicha(o = {}) {
             title="Calculado automáticamente: promedio de % Mortalidad por tanque desde la ficha de Calidad Larvaria"></div>
       </div>
       <div class="ffoot">
-        <div class="ff" style="min-width:260px"><label>Observaciones</label>
+        <div class="ff" style="min-width:260px"><label>Observaciones · no va a la hoja</label>
           <textarea name="obs" placeholder="Notas adicionales…">${escapeHtml(data.obs || '')}</textarea></div>
         <div class="ff"><label>Técnico Responsable</label>
           <input name="tec" value="${vl(data, 'tec')}" placeholder="Nombre del técnico"></div>

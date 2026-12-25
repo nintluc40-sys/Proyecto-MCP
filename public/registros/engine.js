@@ -1633,7 +1633,8 @@ function buildDatosPayload(m, includeFichas, opts){
       // este cliente solo aporta "% Mortalidad" (mo_i, más abajo).
       decCo(firstVal(pob["sv_"+i], desp["sv_"+i])), "", pobReal,        // 4-6 Supervivencia (coma decimal es-EC) / Mortalidad / Población
       pob["lt_"+i] || plg["lt_"+i] || "",                                // 7 Lote
-      desp["e_"+i] || cal["e_"+i] || pob["e_"+i] || agua["e_"+i] || "", // 8 Estadío
+      // 2026-12-25 (diagnóstico, punto 54; usuario: «Enviar el Estadío») · el de Peso no viajaba: va el último, si ninguna otra lo trae
+      desp["e_"+i] || cal["e_"+i] || pob["e_"+i] || agua["e_"+i] || plg["e_"+i] || "", // 8 Estadío
       pv(cal,"ll_"+i), pv(cal,"sl_"+i), pv(cal,"va_"+i),                 // 9-11 Intestino
       pv(cal,"df_"+i), pv(cal,"rt_"+i), pv(cal,"mo_"+i),                 // 12-14 Deformidad/Retraso/% Mort
       pv(cal,"hg_"+i), pv(cal,"nv_"+i), pv(cal,"op_"+i),                 // 15-17 Hongos/% NoViab/% Opac
@@ -34244,7 +34245,7 @@ function calSectionHtml(fmtKey, draft){
       <div style="font-size:9.5px;color:var(--tx3);margin-bottom:3px">🧩 Columnas (clic para ocultar/mostrar; reversible):</div>
       <div style="margin-bottom:8px">${chips}</div>
       <div class="tw"><table class="ft" style="font-size:10.5px"><thead><tr><th class="tqh" style="min-width:30px">#</th>${ths}</tr></thead><tbody id="cal-tb-${fmtKey}">${rowsHtml}</tbody></table></div>
-      <div class="ff" style="margin-top:8px"><label>Observaciones — ${escapeHtml(fmt.label)}</label>
+      <div class="ff" style="margin-top:8px"><label>Observaciones — ${escapeHtml(fmt.label)} · no va a la hoja</label>
         <textarea id="cal-obs-${fmtKey}" maxlength="${OBS_MAX}" placeholder="Observaciones (opcional)…" oninput="calDraftTouch()" style="width:100%;min-height:44px">${escapeHtml(sec.obs||"")}</textarea></div>
     </div>
   </div>`;
@@ -38340,7 +38341,7 @@ function _renderBlancoCalidad(fp, d, _tqn, tec, _corrida, fecha, lbl){
         <div class="mf"><label>Módulo</label><input value="${mLabel(curMod)}" readonly></div>
         <div class="mf"><label>Corrida</label><input name="corrida" value="${_corrida}" placeholder="Ej. 552"></div>
         <div class="mf"><label>Fecha</label><input type="date" name="fecha" value="${d.fecha||today()}"></div>
-        <div class="mf"><label>Hora</label><input type="time" name="hora" value="${ev(d,'hora','')}"></div>
+        <div class="mf"><label>Hora · no va a la hoja</label><input type="time" name="hora" value="${ev(d,'hora','')}"></div>
       </div>
       <div class="tw"><table class="ft">
         <thead>
@@ -38400,7 +38401,7 @@ function _renderBlancoPlg(fp, d, _tqn, tec, _corrida, fecha, lbl){
         <div class="mf"><label>Módulo</label><input value="${mLabel(curMod)}" readonly></div>
         <div class="mf"><label>Fecha</label><input type="date" name="fecha" value="${d.fecha||today()}"></div>
         <div class="mf"><label>Corrida</label><input name="corrida" value="${_corrida}" placeholder="Ej. 552"></div>
-        <div class="mf"><label>N° Siembra</label><input name="siembra" value="${ev(d,'siembra')}" placeholder="1"></div>
+        <div class="mf"><label>N° Siembra · no va a la hoja</label><input name="siembra" value="${ev(d,'siembra')}" placeholder="1"></div>
       </div>
       <div class="tw"><table class="ft">
         <thead>
@@ -38446,7 +38447,7 @@ function _renderBlancoParams(fp, d, _tqn, tec, _corrida, fecha, lbl){
         <div class="mf"><label>Módulo</label><input value="${mLabel(curMod)}" readonly></div>
         <div class="mf"><label>Fecha</label><input type="date" name="fecha" value="${d.fecha||today()}"></div>
         <div class="mf"><label>Corrida</label><input name="corrida" value="${_corrida}" placeholder="Ej. 552"></div>
-        <div class="mf"><label>Estadío</label><input name="estadio" value="${evU(d,'estadio')}" placeholder="Ej. PL1" style="text-transform:uppercase" oninput="upInp(this)"></div>
+        <div class="mf"><label>Estadío · no va a la hoja</label><input name="estadio" value="${evU(d,'estadio')}" placeholder="Ej. PL1" style="text-transform:uppercase" oninput="upInp(this)"></div>
       </div>
       <div class="tw"><table class="ft" style="font-size:10.5px">
         <thead>
@@ -38458,7 +38459,7 @@ function _renderBlancoParams(fp, d, _tqn, tec, _corrida, fecha, lbl){
       <div class="ffoot">
         <div class="ff" style="min-width:260px"><label>Observaciones del turno</label>
           <textarea name="obs" maxlength="500" placeholder="Notas generales…">${escapeHtml(d.obs||"")}</textarea></div>
-        <div class="ff"><label>Técnico Responsable</label>
+        <div class="ff"><label>Técnico Responsable · no va a la hoja</label>
           <input name="tec" value="${tec}" placeholder="Nombre del técnico"></div>
       </div>
       ${_blancoSaveArea("params", fecha)}
@@ -38491,9 +38492,9 @@ function _renderBlancoPoblacion(fp, d, _tqn, tec, _corrida, fecha, lbl){
       <div class="meta">
         <div class="mf"><label>Módulo</label><input value="${mLabel(curMod)}" readonly></div>
         <div class="mf"><label>Fecha</label><input type="date" name="fecha" value="${d.fecha||today()}"></div>
-        <div class="mf"><label>Hora</label><input type="time" name="hora" value="${ev(d,'hora','')}"></div>
+        <div class="mf"><label>Hora · no va a la hoja</label><input type="time" name="hora" value="${ev(d,'hora','')}"></div>
         <div class="mf"><label>Corrida</label><input name="corrida" value="${_corrida}" placeholder="Ej. 552"></div>
-        <div class="mf"><label>N° Siembra</label><input name="siembra" value="${ev(d,'siembra')}" placeholder="1"></div>
+        <div class="mf"><label>N° Siembra · no va a la hoja</label><input name="siembra" value="${ev(d,'siembra')}" placeholder="1"></div>
       </div>
       <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:7px 12px;margin-bottom:10px;font-size:11px;color:#065f46;display:flex;align-items:center;gap:8px">
         <span style="font-size:16px">ℹ️</span>
@@ -38513,7 +38514,7 @@ function _renderBlancoPoblacion(fp, d, _tqn, tec, _corrida, fecha, lbl){
         <tbody>${rows}</tbody>
       </table></div>
       <div class="ffoot">
-        <div class="ff" style="min-width:260px"><label>Observaciones</label>
+        <div class="ff" style="min-width:260px"><label>Observaciones · no va a la hoja</label>
           <textarea name="obs" placeholder="Notas adicionales…">${escapeHtml(d.obs||"")}</textarea></div>
         <div class="ff"><label>Técnico Responsable</label>
           <input name="tec" value="${tec}" placeholder="Nombre del técnico"></div>
@@ -38550,7 +38551,7 @@ function _renderBlancoCalidadAgua(fp, d, _tqn, tec, _corrida, fecha, lbl){
         <div class="mf"><label>Módulo</label><input value="${mLabel(curMod)}" readonly></div>
         <div class="mf"><label>Fecha</label><input type="date" name="fecha" value="${d.fecha||today()}"></div>
         <div class="mf"><label>Corrida</label><input name="corrida" value="${_corrida}" placeholder="Ej. 552"></div>
-        <div class="mf"><label>N° Siembra</label><input name="siembra" value="${ev(d,'siembra')}" placeholder="1"></div>
+        <div class="mf"><label>N° Siembra · no va a la hoja</label><input name="siembra" value="${ev(d,'siembra')}" placeholder="1"></div>
       </div>
       <div class="tw"><table class="ft">
         <thead>
@@ -38604,7 +38605,7 @@ function _renderBlancoDespacho(fp, d, _tqn, tec, _corrida, fecha, lbl){
       <div class="meta">
         <div class="mf"><label>Módulo</label><input value="${mLabel(curMod)}" readonly></div>
         <div class="mf"><label>Fecha</label><input type="date" name="fecha" value="${d.fecha||today()}"></div>
-        <div class="mf"><label>Hora</label><input type="time" name="hora" value="${ev(d,'hora','')}"></div>
+        <div class="mf"><label>Hora · no va a la hoja</label><input type="time" name="hora" value="${ev(d,'hora','')}"></div>
         <div class="mf"><label>Corrida</label><input name="corrida" value="${_corrida}" placeholder="Ej. 552"></div>
       </div>
       <div class="tw"><table class="ft">

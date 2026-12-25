@@ -13,7 +13,7 @@
 export const PLG_HEADER = [
   { name: 'fecha', label: 'Fecha', type: 'date' },
   { name: 'corrida', label: 'Corrida', type: 'text', placeholder: 'Ej. 552' },
-  { name: 'siembra', label: 'N° Siembra', type: 'text', placeholder: '1' },
+  { name: 'siembra', label: 'N° Siembra · no va a la hoja', type: 'text', placeholder: '1' },
 ];
 
 /** Columnas por tanque (orden visual de la tabla). */

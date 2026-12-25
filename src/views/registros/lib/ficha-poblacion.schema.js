@@ -11,9 +11,9 @@
 /** Cabecera editable (cta se calcula desde CS, se trata aparte). */
 export const POBLACION_HEADER = [
   { name: 'fecha', label: 'Fecha', type: 'date' },
-  { name: 'hora', label: 'Hora', type: 'time' },
+  { name: 'hora', label: 'Hora · no va a la hoja', type: 'time' },
   { name: 'corrida', label: 'Corrida', type: 'text', placeholder: 'Ej. 552' },
-  { name: 'siembra', label: 'N° Siembra', type: 'text', placeholder: '1' },
+  { name: 'siembra', label: 'N° Siembra · no va a la hoja', type: 'text', placeholder: '1' },
 ];
 
 /** Construye el nombre de campo por tanque: ('po', 3) → 'po_3'. */
