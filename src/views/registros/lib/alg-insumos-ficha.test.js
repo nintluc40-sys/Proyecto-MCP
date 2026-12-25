@@ -404,7 +404,7 @@ describe('Lab. Algas · 🧪 Insumos · Premasivos', () => {
   });
   it('🔴 las dosis: sin bloque «Premasivos» vacío; el de Masivos dice que vale para los dos', () => {
     const titulos = [...document.querySelectorAll('#ains-dosis-box div[style*="font-weight:700"]')].map((x) => x.textContent);
-    expect(titulos).toContain('Masivos y premasivos');
+    expect(titulos).toContain('Masivos y premasivos (G.T.)');
     expect(titulos).not.toContain('Premasivos');
     teclea(q('[data-ains-par="mas.cloro"]'), '50');
     dia(0, 'tnPm', '4');
@@ -476,6 +476,47 @@ describe('Lab. Algas · 🧪 Insumos · las dosis que se recuerdan (auditoría 0
 
 /* Auditoría del 10-12 · lo guardado en el equipo ANTES del Cloruro férrico trae la dosis con la clave del sulfato
    («fun.g.sulfatoFe»): el borrador y las dosis recordadas por módulos la pasan a la del Cloruro férrico de Fundas. */
+// Las dosis de Fundas hasta el 25-12, y las que entonces no existían.
+const FUNDAS_ANTES = { 'fun.ml1': '12', 'fun.extra': '200', 'fun.g.nitrato': '440', 'fun.g.fosfato': '15', 'fun.g.cloruroFeGT': '20', 'fun.g.metales': '2', 'fun.thioDia': '100' };
+const FUNDAS_NUEVAS = ['fun.extraPct', 'fun.g.thio', 'fun.mlThio', 'fun.mlFos'];
+const dosisDeAntes = (mas = {}) => { const p = { ...algInsParamsDef(), ...FUNDAS_ANTES, ...mas }; for (const x of FUNDAS_NUEVAS) delete p[x]; return p; };
+describe('Lab. Algas · 🧪 Insumos · grado técnico y grado puro (25-12, «Luis.xlsx»)', () => {
+  const par = (x) => { const i = q('[data-ains-par="' + x + '"]'); return i && i.value; };
+  const borr = (o, params) => localStorage.setItem('larv4_alg_ins_borr', JSON.stringify({ m: { corrida: '620', modulos: ['3'], tecnico: '', fecha: '2026-12-20', dias: [{ prod: '70' }], params }, cargadaDe: '', origen: 'nuevo', sucio: true, dosisAuto: false, dosisDe: 'cambiadas a mano', ...o }));
+  const abrir = async () => { H.olvidar(); await montar(); await espera(); };
+  it('🔴 los grados se rotulan en las dosis de Fundas y en los totales; las casillas de antes no salen', () => {
+    const rot = (s) => [...document.querySelectorAll('#fp-insalgas ' + s + ' [data-ains-grado]')].map((x) => x.textContent);
+    expect(rot('#ains-dosis-box')).toEqual(['Grado técnico (G.T.)', 'Grado puro (G.A.)']);
+    expect(rot('#ains-tot')).toEqual(['Grado técnico (G.T.)', 'Grado puro (G.A.)', 'Otros']);
+    expect([par('fun.extraPct'), par('fun.extra'), par('fun.thioDia')]).toEqual(['10', null, null]);
+  });
+  it('🔴 un borrador con las dosis de antes que puso la ficha pasa a las nuevas; tocadas a mano, se respetan y se avisa', async () => {
+    borr({ dosisAuto: true }, dosisDeAntes({ 'mas.cloro': '66' }));
+    await abrir();
+    expect([par('fun.g.nitrato'), par('fun.extra'), par('mas.cloro')]).toEqual(['200', null, '66']);
+    borr({}, dosisDeAntes({ 'fun.ml1': '13' }));
+    await abrir();
+    expect([par('fun.g.nitrato'), par('fun.ml1'), par('fun.mlFos'), par('fun.extra'), par('fun.extraPct')]).toEqual(['440', '13', '13', '200', '0']);
+    expect(txt('ains-dosis-de')).toContain('anterior al cambio de Fundas del 25-12');
+  });
+  it('🔴 el de una corrida reabierta sigue con las suyas, sin aviso; ↺ las cambia por las nuevas y no vuelven', async () => {
+    borr({ cargadaDe: '620', dosisDe: 'las guardadas con la corrida 620' }, dosisDeAntes());
+    await abrir();
+    expect(par('fun.extra')).toBe('200');
+    expect(txt('ains-dosis-de')).toContain('las guardadas con la corrida 620');
+    H.algInsDosisExcel();
+    expect([par('fun.extra'), par('fun.thioDia'), par('fun.extraPct'), par('fun.g.nitrato')]).toEqual([null, null, '10', '200']);
+    H.algInsRevisar();   // toma la pantalla otra vez
+    expect(Object.keys(JSON.parse(localStorage.getItem('larv4_alg_ins_borr')).m.params)).not.toContain('fun.extra');
+  });
+  it('🔴 una corrida nueva hereda las dosis de la última de sus módulos, menos las de Fundas que cambiaron', async () => {
+    localStorage.setItem('larv4_alg_ins_dosis', JSON.stringify({ '3': { corrida: '611', params: dosisDeAntes({ 'mas.cloro': '66', 'fun.g.metales': '9' }) } }));
+    mod('3'); await espera();
+    expect([par('mas.cloro'), par('fun.g.nitrato'), par('fun.g.metales'), par('fun.extra')]).toEqual(['66', '200', '1', null]);
+    expect(txt('ains-dosis-de')).toContain('de la corrida 611 (módulos 3), con las dosis nuevas de Fundas');
+  });
+});
+
 describe('Lab. Algas · 🧪 Insumos · dosis guardadas con la clave del sulfato (auditoría 10-12)', () => {
   const conSulfato = (v) => { const p = { ...algInsParamsDef(), 'fun.g.sulfatoFe': v }; delete p['fun.g.cloruroFeGT']; return p; };
   it('🔴 un borrador de antes: su dosis del sulfato pasa al Cloruro férrico (G.T.) de Fundas', async () => {
@@ -496,8 +537,8 @@ describe('Lab. Algas · 🧪 Insumos · borradores de antes del 07-12 (auditorí
   const ANTES = { 'mas.thio': '9', 'mas.vitc': '3', 'mas.trilon': '15', 'mas.nitrato': '70', 'pbr.sodpol': '3', 'pbr.muriatico': '4', 'pbr.cloro': '500', 'pbr.thio': '50' };
   /** Un borrador como lo guardaba la ficha de antes: sin «dosisAuto», con Real, «veces», «fundasTt» y las dos toneladas de PBR. */
   const borradorViejo = ({ modulos = [], cargadaDe = '', params = {} } = {}) => {
-    const p = { ...algInsParamsDef(), ...ANTES, 'pbr.tn': '12.5', 'pbr.tnDes': '3', ...params };
-    for (const k of ['fun.veces', 'fun.vecesUlt', 'fun.sinSilUlt', 'pbr.prolineA', 'pbr.prolineB']) delete p[k];
+    const p = { ...algInsParamsDef(), ...FUNDAS_ANTES, ...ANTES, 'pbr.tn': '12.5', 'pbr.tnDes': '3', ...params };
+    for (const k of ['fun.veces', 'fun.vecesUlt', 'fun.sinSilUlt', 'pbr.prolineA', 'pbr.prolineB', ...FUNDAS_NUEVAS]) delete p[k];
     localStorage.setItem('larv4_alg_ins_borr', JSON.stringify({
       m: { corrida: '615', modulos, tecnico: '', fecha: '2026-12-06', dias: [{ prod: '120', veces: '2', fundasTt: '' }], params: p, real: { cloro: '9' } },
       cargadaDe, origen: cargadaDe ? 'hoja' : 'nuevo', sucio: true,

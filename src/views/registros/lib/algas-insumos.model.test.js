@@ -60,7 +60,7 @@ describe('Insumos de Algas · las dosis (07-12: las del Excel «CONSUMO DE ALGAS
     expect([d['mas.cloro'], d['mas.thio'], d['mas.vitc'], d['mas.trilon'], d['mas.nitrato'], d['mas.fosfato'], d['mas.metasilicato']])
       .toEqual(['70', '6', '7', '20', '50', '10', '30']);
     expect([d['pbr.sodpol'], d['pbr.muriatico'], d['pbr.cloro'], d['pbr.thio'], d['pbr.prolineA'], d['pbr.prolineB']]).toEqual(['6', '8', '600', '150', '2', '2']);
-    expect([d['cep.g.nitrato'], d['fun.g.nitrato'], d['fun.ml1'], d['fun.veces'], d['fun.vecesUlt'], d['fun.sinSilUlt']]).toEqual(['60', '440', '12', '2', '1', '48']);
+    expect([d['cep.g.nitrato'], d['fun.veces'], d['fun.vecesUlt'], d['fun.sinSilUlt']]).toEqual(['60', '2', '1', '48']);   // las de Fundas del 25-12: algas-insumos-grados.test.js
     expect(algInsParamsExcel('CIO')).toEqual(d);
     expect(algInsParamsExcel('')).toEqual(d);
   });
@@ -93,7 +93,7 @@ describe('Insumos de Algas · la corrida 577 del Excel', () => {
     expect(R.tnMasivos).toBe(235);
     expect(R.bloques.Masivos[k('Cloro')]).toBe(16450);          // 70 mL/Tn × 235 Tn
     expect(R.bloques.Masivos[k('Trilon B')]).toBe(3525);
-    expect(R.bloques.Masivos[k('Metasilicato')]).toBe(6450);    // 1200 + 1200 + 2250 + 1200 + 600 (I53 = /2)
+    expect(R.bloques.Masivos[k('Metasilicato (G.T.)')]).toBe(6450);    // 1200 + 1200 + 2250 + 1200 + 600 (I53 = /2)
   });
   it('Fundas: matrices enteras hacia arriba, 2 veces cada día y 1 el último, y el último sin 48 fundas de silicato', () => {
     expect(R.dias.map((d) => d.matrices)).toEqual([22, 18, 22, 18, 13]);
@@ -102,23 +102,23 @@ describe('Insumos de Algas · la corrida 577 del Excel', () => {
     expect(R.dias.map((d) => d.fundasTt)).toEqual([0, 0, 0, 0, 48]);
     expect(R.prod).toBe(630);
     expect(R.fundas).toBe(803);
-    expect(R.sol[1]).toBe((803 - 48) * 6 + 5 * 200);                  // Sol. 2 sin las 48 de Tt
+    expect(R.sol[2]).toBeCloseTo((803 - 48) * 6 * 1.1, 6);           // metasilicato, sin las 48 de Tt
     expect(R.bloques.Fundas[k('Cloro')]).toBe(750 * 5);              // por día real
-    expect(R.bloques.Fundas[k('Thiosulfato')]).toBe(100 * 5);
-    expect(R.bloques.Fundas[k('Nitrato')]).toBeCloseTo(10636 * 440 / 1000, 6);
+    expect(R.bloques.Fundas[k('Thiosulfato')]).toBeCloseTo(803 * 3 * 1.1 * 0.2, 6);   // por funda (25-12)
+    expect(R.bloques.Fundas[k('Nitrato (G.T.)')]).toBeCloseTo(803 * 20 * 1.1 * 0.2, 6);
   });
   it('Cepas: frascos × su llenado (≈178 L, no los 241 del Excel)', () => {
     expect(R.cepas).toMatchObject({ n2: 93, n1: 31, n150: 31, tubos: 93 });
     expect(R.cepas.litros).toBeCloseTo(93 * 1.6 + 31 * 0.75 + 31 * 0.15 + 93 * 0.01, 9);
-    expect(R.bloques.Cepas[k('Nitrato')]).toBeCloseTo(60 * R.cepas.litros / 400, 9);
+    expect(R.bloques.Cepas[k('Nitrato (G.A.)')]).toBeCloseTo(60 * R.cepas.litros / 400, 9);
   });
   it('PBR: TODAS las dosis × las toneladas de PBR, más el cuadro de la corrida y Proline por fotobiorreactor', () => {
     expect(R.pbrTn).toBe(12.5);
-    expect(R.bloques.PBR[k('Nitrato')]).toBe(875);
+    expect(R.bloques.PBR[k('Nitrato (G.T.)')]).toBe(875);
     expect(R.bloques.PBR[k('Cloro')]).toBe(70 * 12.5 + 500);
     expect(R.bloques.PBR[k('Thiosulfato')]).toBe(9 * 12.5 + 50);
     expect(R.bloques.PBR[k('Vitamina C')]).toBe(3 * 12.5);
-    expect(R.bloques.PBR[k('Metasilicato')]).toBe(30 * 12.5);
+    expect(R.bloques.PBR[k('Metasilicato (G.T.)')]).toBe(30 * 12.5);
     expect(R.bloques.PBR[k('Sodpol')]).toBe(3);
     expect(R.bloques.PBR[k('Ácido muriático')]).toBe(4);
     expect(R.bloques.PBR[k('Proline A')]).toBe(8);   // 2 L × 4 fotobiorreactores
@@ -145,9 +145,9 @@ describe('Insumos de Algas · la corrida 612 del Excel (la última)', () => {
     expect(R.bloques.PBR[k('Thiosulfato')] - 150).toBe(270);
     expect(R.bloques.PBR[k('Vitamina C')]).toBe(315);
     expect(R.bloques.PBR[k('Trilon B')]).toBe(900);
-    expect(R.bloques.PBR[k('Nitrato')]).toBe(2250);
-    expect(R.bloques.PBR[k('Fosfato')]).toBe(450);
-    expect(R.bloques.PBR[k('Metasilicato')]).toBe(1350);
+    expect(R.bloques.PBR[k('Nitrato (G.T.)')]).toBe(2250);
+    expect(R.bloques.PBR[k('Fosfato (G.T.)')]).toBe(450);
+    expect(R.bloques.PBR[k('Metasilicato (G.T.)')]).toBe(1350);
   });
   it('masivos + PBR: los totales del Excel (C2561…H2561) en lo que no es metasilicato', () => {
     const tot = (x) => R.bloques.Masivos[k(x)] + R.bloques.PBR[k(x)];
@@ -155,8 +155,8 @@ describe('Insumos de Algas · la corrida 612 del Excel (la última)', () => {
     expect(tot('Thiosulfato') - 150).toBe(1650);
     expect(tot('Vitamina C')).toBe(1925);
     expect(tot('Trilon B')).toBe(5500);
-    expect(tot('Nitrato')).toBe(13750);
-    expect(tot('Fosfato')).toBe(2750);
+    expect(tot('Nitrato (G.T.)')).toBe(13750);
+    expect(tot('Fosfato (G.T.)')).toBe(2750);
   });
   it('sin fotobiorreactores, Proline sale en 0', () => {
     expect(R.bloques.PBR[k('Proline A')]).toBe(0);
@@ -184,12 +184,12 @@ describe('Insumos de Algas · las reglas de la corrida', () => {
     const m = algInsNuevo(''); m.dias = [{ prod: '20' }];
     const d = algInsCalcular(m).dias[0];
     expect(d.fundasTt).toBe(d.fundas);
-    expect(algInsCalcular(m).sol[1]).toBe(0);
+    expect(algInsCalcular(m).sol[2]).toBe(0);
   });
   it('un día sólo de Tt no lleva metasilicato en masivos', () => {
     const m = algInsNuevo(''); m.dias = [{ tt: '2', tn: '40' }];
-    expect(algInsCalcular(m).bloques.Masivos[k('Metasilicato')]).toBe(0);
-    expect(algInsCalcular(m).bloques.Masivos[k('Nitrato')]).toBe(2000);
+    expect(algInsCalcular(m).bloques.Masivos[k('Metasilicato (G.T.)')]).toBe(0);
+    expect(algInsCalcular(m).bloques.Masivos[k('Nitrato (G.T.)')]).toBe(2000);
   });
   it('los días vacíos no cuentan (ni para el cloro por día)', () => {
     const m = corrida577(); m.dias.splice(2, 0, {});
@@ -221,7 +221,7 @@ describe('Insumos de Algas · las filas de la hoja', () => {
     expect(o.filter((r) => r.Tipo === 'Día' && r.Concepto === 'Fundas de producción').map((r) => r.Valor)).toEqual([150, 120, 150, 120, 90]);
     expect(o.some((r) => r.Tipo === 'Día' && /veces|Tt \(/i.test(r.Concepto))).toBe(false);
     expect(o.filter((r) => r.Tipo === 'Dato').map((r) => [r.Bloque, r.Concepto, r.Valor])).toEqual([['PBR', 'Toneladas de PBR', 12.5], ['PBR', 'Fotobiorreactores', 4]]);
-    expect(o.filter((r) => r.Tipo === 'Dosis')).toHaveLength(ALG_INS_PARAMS.length);
+    expect(o.filter((r) => r.Tipo === 'Dosis')).toHaveLength(ALG_INS_PARAMS.filter((p) => !p.antes).length);
     expect(o.find((r) => r.Tipo === 'Resultado' && r.Bloque === 'Total' && r.Concepto === 'Cloro')).toMatchObject({ Valor: 21575, Unidad: 'mL' });
     expect(o.find((r) => r.Tipo === 'Resultado' && r.Bloque === 'PBR' && r.Concepto === 'Proline A')).toMatchObject({ Valor: 8, Unidad: 'L' });
     expect(o.some((r) => r.Bloque === 'Cepas' && r.Concepto === 'Cloro')).toBe(false);   // sólo lo que tiene cantidad
@@ -357,11 +357,11 @@ describe('Insumos de Algas · tablero y Excel', () => {
   });
   it('el Excel de varias corridas: una fila por corrida y producto, sin Real ni diferencia', () => {
     const f = algInsExcelVarias(algInsResumenHoja(hoja), '577', '');
-    expect(ALG_INS_EXCEL_VARIAS_CAB).toEqual(['Corrida', 'Módulos', 'Técnico', 'Fecha', 'Fecha hasta', 'Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    expect(ALG_INS_EXCEL_VARIAS_CAB).toEqual(['Corrida', 'Módulos', 'Técnico', 'Fecha', 'Fecha hasta', 'Producto', 'Grado', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
     expect(new Set(f.map((r) => r[0]))).toEqual(new Set(['580', '577']));
     const cloro580 = f.find((r) => r[0] === '580' && r[5] === 'Cloro');
-    expect(cloro580.slice(5)).toEqual(['Cloro', 'mL', '', 3750, 16450, '', 1375, 21575]);   // sin premasivos: vacía
-    expect(f.find((r) => r[0] === '577' && r[5] === 'Proline B').slice(11)).toEqual([8, 8]);
+    expect(cloro580.slice(5)).toEqual(['Cloro', '', 'mL', '', 3750, 16450, '', 1375, 21575]);   // sin premasivos: vacía
+    expect(f.find((r) => r[0] === '577' && r[5] === 'Proline B').slice(12)).toEqual([8, 8]);
     expect(f.every((r) => r.length === ALG_INS_EXCEL_VARIAS_CAB.length)).toBe(true);
   });
   it('el Excel de la corrida: Resumen (con fundas de producción y PBR) y una hoja por bloque, cada una con sus dosis', () => {
@@ -376,8 +376,8 @@ describe('Insumos de Algas · tablero y Excel', () => {
     expect(x.Resumen[8]).toEqual(['Toneladas de PBR', 12.5]);
     expect(x.Resumen[9]).toEqual(['Fotobiorreactores', 4]);
     const cab = x.Resumen.find((r) => r[0] === 'Producto');
-    expect(cab).toEqual(['Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
-    expect(x.Resumen.find((r) => r[0] === 'Cloro')).toEqual(['Cloro', 'mL', 0, 3750, 16450, 0, 1375, 21575]);
+    expect(cab).toEqual(['Producto', 'Grado', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    expect(x.Resumen.find((r) => r[0] === 'Cloro')).toEqual(['Cloro', '', 'mL', 0, 3750, 16450, 0, 1375, 21575]);
     expect(x.Resumen.some((r) => r[0] === 'EDTA')).toBe(true);
     expect(x.Fundas.filter((r) => /^Día /.test(r[0]))).toHaveLength(5);
     expect(x.Fundas.find((r) => r[0] === 'Día 5').slice(3, 6)).toEqual([1, 103, 48]);

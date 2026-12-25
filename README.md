@@ -779,14 +779,18 @@ entero con una hoja de Google simulada.
 ### 🧪 Lab. Algas · Insumos por corrida (2026-12-04)
 
 Pestaña **🧪 Insumos** del módulo Lab. Algas, al lado de la 📑 Bitácora. Lleva a la app el libro «ALGAS Químicos.xlsx»:
-de los **días de entrega** (fundas de producción, veces de matrices, fundas de Tt, masivos Tw y Tt, toneladas) y las
+de los **días de entrega** (fundas de producción, masivos Tw y Tt, premasivos y sus toneladas) y las
 **dosis** (vienen las del Excel y se cambian por corrida) calcula lo previsto de **Cepas, Fundas, Masivos, Premasivos y
 PBR** (Premasivos desde el 2026-12-10: la fórmula de masivos con las mismas dosis por tonelada, en su propio bloque; el
 Total suma los cinco), y compara las últimas corridas de la hoja (⬇ Cargar trae cualquiera). Desde el 2026-12-07 no hay
 «Real» ni diferencia (el Excel no los tiene): la columna «Real» sigue en la hoja, vacía, para no cambiar el GAS; el PBR va
 con UNA casilla de toneladas por corrida, y una corrida nueva arranca con las dosis de la última guardada de los mismos
 módulos. Desde el 2026-12-10, el «Sulfato de hierro» es **Cloruro férrico**, dos productos: G.A. en Cepas y G.T. en Fundas
-(lo guardado antes se lee según su bloque). Desde el 2026-12-11 la corrida tiene un **periodo opcional**: la Fecha es el
+(lo guardado antes se lee según su bloque). Desde el 2026-12-25, **grado técnico (G.T.) y grado puro (G.A.)** van separados en las
+dosis de Fundas y en los totales y los Excel: nitrato, fosfato, metasilicato y cloruro férrico son G.A. en Cepas y G.T. en lo demás, y
+las vitaminas, G.A.; y Fundas tiene dosis nuevas (nitrato y fosfato en soluciones separadas, thiosulfato por funda y un adicional del
+10 % en cada solución, en vez de 200 mL fijos). Una corrida guardada con las dosis de antes se reabre con su fórmula
+(`algInsEsDeAntes`); una nueva toma las de ahora (`algInsParamsAlDia`). Desde el 2026-12-11 la corrida tiene un **periodo opcional**: la Fecha es el
 inicio y **«Fecha hasta»** el final, en una columna nueva DETRÁS del ID que el GAS añade solo. 📊 Excel de la corrida
 (Resumen + una hoja por bloque) y de varias corridas. Se guarda en **`Insumos Algas`**: una fila por dato (días, dosis y
 resultados), llave = Corrida —volver a guardarla la **reemplaza** entera—. Lo tecleado vive en un borrador del dispositivo

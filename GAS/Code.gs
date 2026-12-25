@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "dd597b048b32";
+const GAS_VERSION = "c4bfab047020";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -685,8 +685,10 @@ function doPost(e) {
     else if (isAlgIns) {
       var _filasAi = lastRow(ws) + rows.length;
       if (_filasAi > ws.getMaxRows()) ws.insertRowsAfter(ws.getMaxRows(), _filasAi - ws.getMaxRows());
-      if (ws.getMaxRows() > 1) ws.getRange(2, 1, ws.getMaxRows() - 1, 1).setNumberFormat("@");
-      result = replaceByKeyRows(ws, rows, [0]);
+      // 2026-12-25 · y los Módulos («4, 5»), también TEXTO; y que el formato de fecha de la columna 1 (fmtData) no pise el suyo. Sin las
+      // dos cosas, Sheets guardaba la corrida 610 como 01/09/1901 y «4, 5» como abril de 2005: volver a guardarla la DUPLICABA.
+      if (ws.getMaxRows() > 1) ws.getRange(2, 1, ws.getMaxRows() - 1, 2).setNumberFormat("@");
+      result = replaceByKeyRows(ws, rows, [0], true);
     }
     // Registro_Desinfección: upsert por clave compuesta Fecha+Módulo+Tipo de
     // Registro+Categoría+Elemento → re-sincronizar no duplica; editar Estado /
@@ -1223,11 +1225,12 @@ function timeStr(val) {
 
 
 // ── Formato ──────────────────────────────────────────────
-function fmtData(ws, startRow, numRows, numCols, isCtrl) {
+// «sinFecha»: la columna 1 no es una fecha (la Corrida de Insumos Algas) y conserva su formato.
+function fmtData(ws, startRow, numRows, numCols, isCtrl, sinFecha) {
   ws.getRange(startRow, 1, numRows, numCols)
     .setFontSize(10).setFontFamily("Arial")
     .setHorizontalAlignment("center").setVerticalAlignment("middle");
-  ws.getRange(startRow, 1, numRows, 1).setNumberFormat("dd/mm/yyyy");
+  if (!sinFecha) ws.getRange(startRow, 1, numRows, 1).setNumberFormat("dd/mm/yyyy");
   if (isCtrl) {
     // CRÍTICO: formato "@" (texto plano) en columna Hora.
     // Evita que Sheets convierta "14:00" a objeto Date,
@@ -1516,7 +1519,7 @@ function appendRows(ws, newRows) {
 //    y reconverge a solo las nuevas. En fallo NUNCA se pierde dato (a lo sumo
 //    quedan duplicados hasta el siguiente sync).
 // Acorta drásticamente el tiempo bajo lock frente a reescribir toda la hoja.
-function _replaceMatched(ws, newRows, matchPred) {
+function _replaceMatched(ws, newRows, matchPred, sinFecha) {
   var data = ws.getDataRange().getValues();
   var oldIdx = [];
   for (var i = 1; i < data.length; i++) {
@@ -1528,7 +1531,7 @@ function _replaceMatched(ws, newRows, matchPred) {
     if (u.ancho > ws.getMaxColumns()) ws.insertColumnsAfter(ws.getMaxColumns(), u.ancho - ws.getMaxColumns());
     var startRow = lastRow(ws) + 1;
     ws.getRange(startRow, 1, u.filas.length, u.ancho).setValues(u.filas);
-    fmtData(ws, startRow, u.filas.length, u.ancho, false);
+    fmtData(ws, startRow, u.filas.length, u.ancho, false, sinFecha);
     added = u.filas.length;
   }
   SpreadsheetApp.flush();   // el APPEND queda comprometido ANTES de cualquier borrado
@@ -1589,7 +1592,7 @@ function keyColsValidas_(keyCols, filas) {
   }
   return true;
 }
-function replaceByKeyRows(ws, newRows, keyCols) {
+function replaceByKeyRows(ws, newRows, keyCols, sinFecha) {
   if (!keyColsValidas_(keyCols, newRows)) return appendRows(ws, newRows);
   var enBlanco = madInKey([], keyCols);
   var present = {};
@@ -1597,7 +1600,7 @@ function replaceByKeyRows(ws, newRows, keyCols) {
     var clave = madInKey(newRows[r], keyCols);
     if (clave !== enBlanco) present[clave] = 1;
   }
-  var res = _replaceMatched(ws, newRows, function(row){ return present[madRowKey(row, keyCols)] === 1; });
+  var res = _replaceMatched(ws, newRows, function(row){ return present[madRowKey(row, keyCols)] === 1; }, sinFecha);
   return { upserted: res.removed, appended: res.added };
 }
 

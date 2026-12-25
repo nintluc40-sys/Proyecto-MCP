@@ -31,6 +31,12 @@
 //   hacer los masivos y demás): la Fecha es el inicio y «Fecha hasta», vacía o posterior a ella, el final. Sin tope de días,
 //   puede ser futura (todo es previsto) y NO se compara con los días de entrega, que siguen sin fecha. Va en una columna
 //   nueva DETRÁS del ID: la llave sigue siendo la Corrida y el GAS añade la cabecera solo (ensureHeaders).
+// Cambio del 25-12 (usuario, desde «Luis.xlsx»): GRADO TÉCNICO (G.T.) y GRADO PURO (G.A.) por separado, en las dosis de Fundas
+//   y en los totales: nitrato, fosfato, metasilicato y cloruro férrico son G.A. en Cepas y G.T. en lo demás, cada grado con su
+//   total; las vitaminas, siempre G.A. Y dosis nuevas de Fundas: nitrato y fosfato en soluciones separadas, el thiosulfato por
+//   funda (antes, fijo por día) y un adicional del 10 % en cada solución (antes, 200 mL fijos: en la del fosfato, tan
+//   concentrada, eran dos tercios de más). Una corrida guardada con las dosis de antes se reabre y se calcula COMO ANTES: se la
+//   reconoce porque trae «fun.extra» (las dosis con «antes», que una corrida nueva no tiene).
 const ALG_INS_SHEET = "Insumos Algas";
 // Una fila por dato: los días («Día»), los datos de la corrida («Dato»), las dosis («Dosis») y lo calculado («Resultado», por
 // bloque y «Total»).
@@ -38,14 +44,20 @@ const ALG_INS_SHEET = "Insumos Algas";
 const ALG_INS_HEADERS = ["Corrida","Módulos","Técnico","Fecha","Tipo","Bloque","Concepto","Unidad","Valor","Real","ID","Fecha hasta"];
 const ALG_INS_BLOQUES = ["Cepas","Fundas","Masivos","Premasivos","PBR"];
 const ALG_INS_PRODUCTOS = [
-  { k:"nitrato", p:"Nitrato", u:"g" }, { k:"fosfato", p:"Fosfato", u:"g" }, { k:"metasilicato", p:"Metasilicato", u:"g" },
-  { k:"edta", p:"EDTA", u:"g" }, { k:"cloruroFeGA", p:"Cloruro férrico (G.A.)", u:"g" }, { k:"cloruroFeGT", p:"Cloruro férrico (G.T.)", u:"g" },
-  { k:"metales", p:"Metales", u:"g" }, { k:"biotina", p:"Biotina", u:"g" }, { k:"b12", p:"Vitamina B12", u:"g" },
-  { k:"tiamina", p:"Tiamina", u:"g" }, { k:"cloro", p:"Cloro", u:"mL" }, { k:"thio", p:"Thiosulfato", u:"g" },
+  { k:"nitrato", p:"Nitrato (G.T.)", u:"g", g:"GT" }, { k:"fosfato", p:"Fosfato (G.T.)", u:"g", g:"GT" },
+  { k:"metasilicato", p:"Metasilicato (G.T.)", u:"g", g:"GT" }, { k:"cloruroFeGT", p:"Cloruro férrico (G.T.)", u:"g", g:"GT" },
+  { k:"nitratoGA", p:"Nitrato (G.A.)", u:"g", g:"GA" }, { k:"fosfatoGA", p:"Fosfato (G.A.)", u:"g", g:"GA" },
+  { k:"metasilicatoGA", p:"Metasilicato (G.A.)", u:"g", g:"GA" }, { k:"cloruroFeGA", p:"Cloruro férrico (G.A.)", u:"g", g:"GA" },
+  { k:"edta", p:"EDTA", u:"g", g:"GA" }, { k:"biotina", p:"Biotina", u:"g", g:"GA" }, { k:"b12", p:"Vitamina B12", u:"g", g:"GA" },
+  { k:"tiamina", p:"Tiamina", u:"g", g:"GA" },
+  { k:"metales", p:"Metales", u:"g" }, { k:"cloro", p:"Cloro", u:"mL" }, { k:"thio", p:"Thiosulfato", u:"g" },
   { k:"vitc", p:"Vitamina C", u:"g" }, { k:"trilon", p:"Trilon B", u:"g" }, { k:"aguaDest", p:"Agua destilada", u:"mL" },
   { k:"sodpol", p:"Sodpol", u:"L" }, { k:"muriatico", p:"Ácido muriático", u:"L" },
   { k:"prolineA", p:"Proline A", u:"L" }, { k:"prolineB", p:"Proline B", u:"L" }
 ];
+// Los grados con que se agrupan las dosis de Fundas y los totales (lo que no tiene grado va en «Otros»).
+const ALG_INS_GRADOS = { GT: "Grado técnico (G.T.)", GA: "Grado puro (G.A.)", "": "Otros" };
+function algInsGrado(p){ return (p && p.g) || ""; }
 // Lo que se teclea por día de entrega (las matrices y las fundas sin silicato salen solas).
 const ALG_INS_DIA = [
   { k:"prod", c:"Fundas de producción" }, { k:"tw", c:"Masivos Tw" }, { k:"tt", c:"Masivos Tt" }, { k:"tn", c:"Toneladas de masivos" },
@@ -67,9 +79,11 @@ const ALG_INS_TECNICOS = [
   "Rudy Orrala - José Rodriguez",
 ];
 function algInsTecnicoValido(v){ return ALG_INS_TECNICOS.indexOf(algInsTxt(v, 60)) !== -1; }
-// Los nutrientes de cada solución (Cepas lleva una sola solución madre; Fundas, cuatro).
-const ALG_INS_CEPAS = ["nitrato","fosfato","metasilicato","edta","cloruroFeGA","metales","biotina","b12","tiamina"];
-const ALG_INS_SOLES = [["nitrato","fosfato"],["metasilicato"],["cloruroFeGT","metales"],["biotina","b12","tiamina"]];
+// Los nutrientes de cada solución: Cepas lleva una sola solución madre, de grado puro (dosis → producto en que se gasta);
+// Fundas, seis desde el 25-12 (el nitrato y el fosfato, cada uno en la suya, y el thiosulfato).
+const ALG_INS_CEPAS = [["nitrato","nitratoGA"],["fosfato","fosfatoGA"],["metasilicato","metasilicatoGA"],["edta","edta"],["cloruroFeGA","cloruroFeGA"],["metales","metales"],["biotina","biotina"],["b12","b12"],["tiamina","tiamina"]];
+const ALG_INS_SOLES = [["nitrato"],["fosfato"],["metasilicato"],["cloruroFeGT","metales"],["biotina","b12","tiamina"],["thio"]];
+const ALG_INS_SOLES_NOM = ["Nitrato","Fosfato","Metasilicato","Cloruro férrico y metales","Vitaminas (Sol. 4)","Thiosulfato"];
 const ALG_INS_MAS_TN = ["cloro","thio","vitc","trilon","nitrato","fosfato","metasilicato"];
 // Las dosis, con los valores del Excel (d). b = bloque de la hoja; c = concepto, ÚNICO dentro de su bloque (es la llave al reabrir).
 const ALG_INS_PARAMS = [
@@ -96,21 +110,25 @@ const ALG_INS_PARAMS = [
   { k:"fun.vecesUlt", b:"Fundas", c:"Veces de matrices el último día", u:"", d:1 },
   { k:"fun.sinSilUlt", b:"Fundas", c:"Fundas sin silicato el último día (Tt)", u:"", d:48 },
   { k:"fun.agua", b:"Fundas", c:"Agua de cada solución madre", u:"mL", d:1000 },
-  { k:"fun.ml1", b:"Fundas", c:"Sol. 1 (nitrato y fosfato) por funda", u:"mL", d:12 },
-  { k:"fun.ml2", b:"Fundas", c:"Sol. 2 (metasilicato) por funda", u:"mL", d:6 },
-  { k:"fun.ml3", b:"Fundas", c:"Sol. 3 (hierro y metales) por funda", u:"mL", d:10 },
-  { k:"fun.ml4", b:"Fundas", c:"Sol. 4 (vitaminas) por funda", u:"mL", d:3.5 },
-  { k:"fun.extra", b:"Fundas", c:"Volumen adicional por solución y día", u:"mL", d:200 },
-  { k:"fun.g.nitrato", b:"Fundas", c:"Nitrato en la solución madre", u:"g", d:440 },
-  { k:"fun.g.fosfato", b:"Fundas", c:"Fosfato en la solución madre", u:"g", d:15 },
-  { k:"fun.g.metasilicato", b:"Fundas", c:"Metasilicato en la solución madre", u:"g", d:120 },
-  { k:"fun.g.cloruroFeGT", b:"Fundas", c:"Cloruro férrico (G.T.) en la solución madre", u:"g", d:20 },
-  { k:"fun.g.metales", b:"Fundas", c:"Metales en la solución madre", u:"g", d:2 },
-  { k:"fun.g.biotina", b:"Fundas", c:"Biotina en la solución madre", u:"g", d:0.1 },
-  { k:"fun.g.b12", b:"Fundas", c:"Vitamina B12 en la solución madre", u:"g", d:0.1 },
-  { k:"fun.g.tiamina", b:"Fundas", c:"Tiamina en la solución madre", u:"g", d:1 },
+  { k:"fun.extraPct", b:"Fundas", c:"Adicional en cada solución", u:"%", d:10 },
+  { k:"fun.extra", b:"Fundas", c:"Volumen adicional por solución y día", u:"mL", d:0, antes:true },
   { k:"fun.cloroDia", b:"Fundas", c:"Cloro por día de entrega", u:"mL", d:750 },
-  { k:"fun.thioDia", b:"Fundas", c:"Thiosulfato por día de entrega", u:"g", d:100 },
+  { k:"fun.thioDia", b:"Fundas", c:"Thiosulfato por día de entrega", u:"g", d:0, antes:true },
+  { k:"fun.g.thio", b:"Fundas", c:"Thiosulfato en la solución madre", u:"g", d:200 },
+  { k:"fun.mlThio", b:"Fundas", c:"Solución de thiosulfato por funda", u:"mL", d:3 },
+  { k:"fun.g.metales", b:"Fundas", c:"Metales en la solución madre", u:"g", d:1 },
+  { k:"fun.g.nitrato", b:"Fundas", c:"Nitrato en la solución madre", u:"g", d:200, g:"GT" },
+  { k:"fun.ml1", b:"Fundas", c:"Solución de nitrato por funda", u:"mL", d:20, g:"GT" },
+  { k:"fun.g.fosfato", b:"Fundas", c:"Fosfato en la solución madre", u:"g", d:120, g:"GT" },
+  { k:"fun.mlFos", b:"Fundas", c:"Solución de fosfato por funda", u:"mL", d:1.5, g:"GT" },
+  { k:"fun.g.metasilicato", b:"Fundas", c:"Metasilicato en la solución madre", u:"g", d:120, g:"GT" },
+  { k:"fun.ml2", b:"Fundas", c:"Solución de metasilicato por funda", u:"mL", d:6, g:"GT" },
+  { k:"fun.g.cloruroFeGT", b:"Fundas", c:"Cloruro férrico (G.T.) en la solución madre", u:"g", d:5, g:"GT" },
+  { k:"fun.ml3", b:"Fundas", c:"Solución de cloruro férrico y metales por funda", u:"mL", d:10, g:"GT" },
+  { k:"fun.g.tiamina", b:"Fundas", c:"Tiamina en la solución madre", u:"g", d:1, g:"GA" },
+  { k:"fun.g.biotina", b:"Fundas", c:"Biotina en la solución madre", u:"g", d:0.1, g:"GA" },
+  { k:"fun.g.b12", b:"Fundas", c:"Vitamina B12 en la solución madre", u:"g", d:0.1, g:"GA" },
+  { k:"fun.ml4", b:"Fundas", c:"Solución 4 (vitaminas) por funda", u:"mL", d:3.5, g:"GA" },
   { k:"mas.cloro", b:"Masivos", c:"Cloro por tonelada", u:"mL/Tn", d:70 },
   { k:"mas.thio", b:"Masivos", c:"Thiosulfato por tonelada", u:"g/Tn", d:6 },
   { k:"mas.vitc", b:"Masivos", c:"Vitamina C por tonelada", u:"g/Tn", d:7 },
@@ -125,6 +143,25 @@ const ALG_INS_PARAMS = [
   { k:"pbr.prolineA", b:"PBR", c:"Proline A por fotobiorreactor", u:"L", d:2 },
   { k:"pbr.prolineB", b:"PBR", c:"Proline B por fotobiorreactor", u:"L", d:2 }
 ];
+// Las dosis de Fundas que cambiaron el 25-12: una corrida NUEVA las toma de aquí aunque la última guardada de sus módulos sea
+// de antes; las demás dosis sí las hereda.
+const ALG_INS_FUN_NUEVAS = ["fun.extraPct","fun.g.thio","fun.mlThio","fun.g.metales","fun.g.nitrato","fun.ml1","fun.g.fosfato","fun.mlFos","fun.g.cloruroFeGT"];
+/** ¿Dosis de antes del 25-12? (traen el volumen adicional fijo). */
+function algInsEsDeAntes(params){ return Object.prototype.hasOwnProperty.call(params || {}, "fun.extra"); }
+/** Las dosis que tiene un modelo: las de «antes», sólo si la corrida es de antes. */
+function algInsParamsDe(model){
+  const v = algInsEsDeAntes((model || {}).params);
+  return ALG_INS_PARAMS.filter(function(p){ return v || !p.antes; });
+}
+/** Unas dosis de antes, puestas al día para una corrida nueva: lo de Fundas que cambió, lo de ahora. */
+function algInsParamsAlDia(params){
+  const o = {};
+  Object.keys(params || {}).forEach(function(k){ o[k] = params[k]; });
+  if(!algInsEsDeAntes(o)) return o;
+  delete o["fun.extra"]; delete o["fun.thioDia"];
+  ALG_INS_FUN_NUEVAS.forEach(function(k){ o[k] = String(algInsParamDef(k)); });
+  return o;
+}
 // Las dosis que cambian según los módulos: las de la ÚLTIMA corrida de cada pareja en «CONSUMO DE ALGAS (2).xlsx» (07-12).
 // Lo que no está aquí (y los módulos que no están, como CIO) toma el «d» de ALG_INS_PARAMS: el de la corrida 612.
 const ALG_INS_DOSIS_MOD = {
@@ -143,6 +180,13 @@ const ALG_INS_DOSIS_MOD = {
 // Nombres de ANTES en la hoja → los de ahora, SEGÚN EL BLOQUE de la fila (10-12): en Cepas el cloruro es el G.A.; en Fundas,
 // el G.T. (y el sulfato, que era el de Fundas). En el Total no hay a cuál: esas filas se saltan y el total se rehace.
 const ALG_INS_ALIAS = {
+  "Nitrato": { Cepas: "Nitrato (G.A.)", Fundas: "Nitrato (G.T.)", Masivos: "Nitrato (G.T.)", Premasivos: "Nitrato (G.T.)", PBR: "Nitrato (G.T.)" },
+  "Fosfato": { Cepas: "Fosfato (G.A.)", Fundas: "Fosfato (G.T.)", Masivos: "Fosfato (G.T.)", Premasivos: "Fosfato (G.T.)", PBR: "Fosfato (G.T.)" },
+  "Metasilicato": { Cepas: "Metasilicato (G.A.)", Fundas: "Metasilicato (G.T.)", Masivos: "Metasilicato (G.T.)", Premasivos: "Metasilicato (G.T.)", PBR: "Metasilicato (G.T.)" },
+  "Sol. 1 (nitrato y fosfato) por funda": { Fundas: "Solución de nitrato por funda" },
+  "Sol. 2 (metasilicato) por funda": { Fundas: "Solución de metasilicato por funda" },
+  "Sol. 3 (hierro y metales) por funda": { Fundas: "Solución de cloruro férrico y metales por funda" },
+  "Sol. 4 (vitaminas) por funda": { Fundas: "Solución 4 (vitaminas) por funda" },
   "Sulfato de hierro": { Fundas: "Cloruro férrico (G.T.)" },
   "Cloruro férrico": { Cepas: "Cloruro férrico (G.A.)", Fundas: "Cloruro férrico (G.T.)" },
   "Sulfato de hierro en la solución madre": { Fundas: "Cloruro férrico (G.T.) en la solución madre" },
@@ -159,6 +203,12 @@ function algInsParamsMigrar(params){
     const nuevo = ALG_INS_ALIAS_PARAM[viejo];
     if(Object.prototype.hasOwnProperty.call(o, viejo)){ if(!Object.prototype.hasOwnProperty.call(o, nuevo)) o[nuevo] = o[viejo]; delete o[viejo]; }
   });
+  // De antes del 25-12: el fosfato iba en la solución del nitrato, y no había thiosulfato por funda ni adicional en %.
+  if(algInsEsDeAntes(o)){
+    const pon = function(k, v){ if(!Object.prototype.hasOwnProperty.call(o, k)) o[k] = v; };
+    if(Object.prototype.hasOwnProperty.call(o, "fun.ml1")) pon("fun.mlFos", o["fun.ml1"]);
+    pon("fun.mlThio", "0"); pon("fun.extraPct", "0"); pon("fun.thioDia", "0");
+  }
   return o;
 }
 /** El nombre de ahora de un concepto de la hoja en ese bloque; null si es de antes y en ese bloque no tiene a cuál (el Total). */
@@ -219,7 +269,7 @@ function algInsModulosDe(txt){ return algInsTxt(txt, 80).split(/[,;\s]+/).map(fu
 function algInsParamDef(k){ for(let i = 0; i < ALG_INS_PARAMS.length; i++) if(ALG_INS_PARAMS[i].k === k) return ALG_INS_PARAMS[i].d; return 0; }
 /** El valor de una dosis en el modelo; vacía o mal escrita, la del Excel (la validación no deja guardar así). */
 function algInsParam(model, k){ const v = algInsNum(((model || {}).params || {})[k]); return (v === null || !isFinite(v)) ? algInsParamDef(k) : v; }
-function algInsParamsDef(){ const o = {}; ALG_INS_PARAMS.forEach(function(p){ o[p.k] = String(p.d); }); return o; }
+function algInsParamsDef(){ const o = {}; ALG_INS_PARAMS.forEach(function(p){ if(!p.antes) o[p.k] = String(p.d); }); return o; }
 /** Las dosis del Excel para unos módulos («4, 5»): las de su última corrida en el Excel; otros módulos, las de siempre. */
 function algInsParamsExcel(modulosTxt){
   const o = algInsParamsDef();
@@ -237,7 +287,7 @@ function algInsDiaVacio(d){ return ALG_INS_DIA.every(function(f){ return algInsN
 function algInsDiasUsados(model){ return ((model || {}).dias || []).filter(function(d){ return !algInsDiaVacio(d); }); }
 /** Un dato de la corrida (toneladas de PBR, fotobiorreactores) como número; vacío o mal escrito, 0. */
 function algInsDato(model, k){ const x = algInsNum((model || {})[k]); return (x === null || !isFinite(x)) ? 0 : x; }
-/** Lo de UN día: matrices, fundas, parte Tw y los mL de las cuatro soluciones. «ultimo»: es el último día con datos
+/** Lo de UN día: matrices, fundas, parte Tw y los mL de cada solución (en el orden de ALG_INS_SOLES). «ultimo»: es el último día con datos
  *  (como en el Excel: sus matrices van 1 vez y 48 de sus fundas, las de Tt, no llevan silicato). */
 function algInsDiaCalc(d, model, ultimo){
   const n0 = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? 0 : x; };
@@ -250,13 +300,10 @@ function algInsDiaCalc(d, model, ultimo){
   const conSil = Math.max(0, fundas - fundasTt);
   const tw = n0(d.tw), tt = n0(d.tt), tn = n0(d.tn), pm = n0(d.pm), tnPm = n0(d.tnPm);
   const partTw = (tw + tt) > 0 ? tw / (tw + tt) : 1;
-  const ex = P("fun.extra");
-  const sol = [
-    fundas > 0 ? fundas * P("fun.ml1") + ex : 0,
-    conSil > 0 ? conSil * P("fun.ml2") + ex : 0,
-    fundas > 0 ? fundas * P("fun.ml3") + ex : 0,
-    fundas > 0 ? fundas * P("fun.ml4") + ex : 0
-  ];
+  // Lo de las fundas, más el adicional en % (y, en una corrida de antes del 25-12, sus mL fijos).
+  const mas = 1 + P("fun.extraPct") / 100, ex = P("fun.extra");
+  const mL = function(n, k){ const v = P(k); return (n > 0 && v > 0) ? n * v * mas + ex : 0; };
+  const sol = [mL(fundas, "fun.ml1"), mL(fundas, "fun.mlFos"), mL(conSil, "fun.ml2"), mL(fundas, "fun.ml3"), mL(fundas, "fun.ml4"), mL(fundas, "fun.mlThio")];
   return { prod: prod, veces: veces, matrices: matrices, fundas: fundas, fundasTt: fundasTt, tw: tw, tt: tt, tn: tn, pm: pm, tnPm: tnPm, partTw: partTw, sol: sol };
 }
 /** Toda la corrida: los días, los frascos de Cepas, los cinco bloques y el total por producto. */
@@ -276,15 +323,16 @@ function algInsCalcular(model){
   const litros = n2 * P("cep.vol2") + n1 * P("cep.vol1") + n150 * P("cep.vol150") + tubos * P("cep.volTubo");
   const solMadre = litros * P("cep.dosis");
   const aguaC = P("cep.agua");
-  ALG_INS_CEPAS.forEach(function(k){ blo.Cepas[k] = aguaC > 0 ? P("cep.g." + k) * solMadre / aguaC : 0; });
+  ALG_INS_CEPAS.forEach(function(x){ blo.Cepas[x[1]] = aguaC > 0 ? P("cep.g." + x[0]) * solMadre / aguaC : 0; });
   // Fundas: cada solución, sus mL del período × gramos por mL de su solución madre.
-  const sol = [0, 0, 0, 0];
+  const sol = ALG_INS_SOLES.map(function(){ return 0; });
   dias.forEach(function(d){ d.sol.forEach(function(v, i){ sol[i] += v; }); });
   const aguaF = P("fun.agua");
   ALG_INS_SOLES.forEach(function(ks, i){ ks.forEach(function(k){ blo.Fundas[k] = aguaF > 0 ? sol[i] * P("fun.g." + k) / aguaF : 0; }); });
   blo.Fundas.cloro = P("fun.cloroDia") * dias.length;
-  blo.Fundas.thio = P("fun.thioDia") * dias.length;
-  blo.Fundas.aguaDest = sol[0] + sol[1] + sol[2] + sol[3];
+  blo.Fundas.thio += P("fun.thioDia") * dias.length;   // sólo en una corrida de antes: iba fijo por día
+  // El agua destilada, la de las soluciones de nutrientes (la del thiosulfato no). Antes, nitrato y fosfato compartían la suya.
+  blo.Fundas.aguaDest = sol[0] + (algInsEsDeAntes(m.params) ? 0 : sol[1]) + sol[2] + sol[3] + sol[4];
   // Masivos y premasivos: dosis por tonelada del día (las mismas para los dos); el metasilicato sólo en la parte Tw.
   let tnMas = 0, tnPm = 0, fundas = 0, prod = 0;
   dias.forEach(function(d){
@@ -327,7 +375,7 @@ function algInsBuildRows(model){
     });
   });
   ALG_INS_DATOS.forEach(function(f){ const v = algInsNum(m[f.k]); if(v !== null && isFinite(v)) rows.push(fila("Dato", "PBR", f.c, f.u, v)); });
-  ALG_INS_PARAMS.forEach(function(p){ rows.push(fila("Dosis", p.b, p.c, p.u, algInsParam(m, p.k))); });
+  algInsParamsDe(m).forEach(function(p){ rows.push(fila("Dosis", p.b, p.c, p.u, algInsParam(m, p.k))); });
   const R = algInsCalcular(m);
   ALG_INS_BLOQUES.forEach(function(b){
     ALG_INS_PRODUCTOS.forEach(function(p){ const v = R.bloques[b][p.k]; if(v > 0) rows.push(fila("Resultado", b, p.p, p.u, algInsR3(v))); });
@@ -370,10 +418,11 @@ function algInsValidar(model){
   });
   if(algInsNum(m.pbrTn) === null) avisos.push("No hay «Toneladas de PBR»: los químicos del PBR por tonelada salen en 0.");
   if(algInsNum(m.pbrN) === null) avisos.push("No hay «N° de fotobiorreactores»: Proline A y B salen en 0.");
-  ALG_INS_PARAMS.forEach(function(p){
+  algInsParamsDe(m).forEach(function(p){
     const v = algInsNum((m.params || {})[p.k]);
     if(v === null) errores.push("Dosis vacía: " + p.b + " · " + p.c + ".");
     else if(!isFinite(v)) errores.push("Dosis no válida: " + p.b + " · " + p.c + ".");
+    else if(p.u === "%" && v > 100) errores.push(p.b + " · " + p.c + ": es un porcentaje, de 0 a 100 (dice " + v + ").");
   });
   return { errores: errores, avisos: avisos };
 }
@@ -389,7 +438,7 @@ function algInsDesdeHoja(filas, corrida){
   m.hasta = algInsFechaIso(f0["Fecha hasta"]);
   // 2026-12-21 (usuario: «Las guardadas») · la dosis que la corrida no trae guardada (un insumo que entró después, como
   // Premasivos o el cloruro férrico) es la del Excel para SUS módulos, no la genérica: la de hoy para esa corrida.
-  m.params = algInsParamsExcel(algInsModulosTxt(m.modulos));
+  const guardadas = {};
   m.dias = [];
   const vtxt = function(v){ const x = algInsNum(v); return (x === null || !isFinite(x)) ? "" : String(x); };
   mias.forEach(function(r){
@@ -403,9 +452,10 @@ function algInsDesdeHoja(filas, corrida){
       if(f) m[f.k] = vtxt(r.Valor);
     } else if(tipo === "Dosis"){
       const p = ALG_INS_PARAMS.filter(function(x){ return x.b === b && x.c === con; })[0];
-      if(p && vtxt(r.Valor) !== "") m.params[p.k] = vtxt(r.Valor);
+      if(p && vtxt(r.Valor) !== "") guardadas[p.k] = vtxt(r.Valor);
     }
   });
+  m.params = Object.assign(algInsParamsExcel(algInsModulosTxt(m.modulos)), algInsParamsMigrar(guardadas));
   if(!m.dias.length) m.dias.push({});
   return m;
 }
@@ -432,7 +482,7 @@ function algInsResumenHoja(filas){
     }
     const b = String(r.Bloque == null ? "" : r.Bloque).trim(), con = String(r.Concepto == null ? "" : r.Concepto).trim();
     const nom = algInsSinAlias(con, b);
-    // Una fila de antes sin a cuál (el Total viejo del cloruro o del sulfato): ese total se rehace desde los bloques.
+    // Una fila de antes sin a cuál (el Total viejo de un producto que hoy va por grados): se rehace desde los bloques.
     if(nom === null){ rehacer[c] = true; return; }
     const p = ALG_INS_PRODUCTOS.filter(function(x){ return x.p === nom; })[0];
     if(!p) return;
@@ -441,11 +491,11 @@ function algInsResumenHoja(filas){
     if(b === "Total") por[c].total[p.k] = v;
     else if(por[c].bloques[b]) por[c].bloques[b][p.k] = v;
   });
-  // Cada uno sólo se gasta en su bloque: su total es el de ese bloque (sin él, no hay total).
+  // El total de cada grado que no vino es la suma de sus bloques (sin ninguno, no hay total).
   Object.keys(rehacer).forEach(function(c){
-    [["Cepas", "cloruroFeGA"], ["Fundas", "cloruroFeGT"]].forEach(function(x){
-      const v = por[c].bloques[x[0]][x[1]];
-      if(v !== undefined) por[c].total[x[1]] = v;
+    ["nitrato","fosfato","metasilicato","cloruroFeGT","nitratoGA","fosfatoGA","metasilicatoGA","cloruroFeGA"].forEach(function(k){
+      const vs = ALG_INS_BLOQUES.map(function(b){ return por[c].bloques[b][k]; }).filter(function(v){ return v !== undefined; });
+      if(vs.length && por[c].total[k] === undefined) por[c].total[k] = algInsR3(vs.reduce(function(a, v){ return a + v; }, 0));
     });
   });
   return orden.map(function(c){ return por[c]; }).sort(function(a, b){
@@ -475,7 +525,9 @@ function algInsDelUltimoMes(resumen, hoy, dias){
     return algInsFechaValida(f) && f >= corte;
   });
 }
-const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Fecha hasta","Producto","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
+const ALG_INS_EXCEL_VARIAS_CAB = ["Corrida","Módulos","Técnico","Fecha","Fecha hasta","Producto","Grado","Unidad","Cepas","Fundas","Masivos","Premasivos","PBR","Total"];
+/** «G.T.», «G.A.» o nada: la columna «Grado» de los Excel. */
+function algInsGradoTxt(p){ const g = algInsGrado(p); return g === "GT" ? "G.T." : g === "GA" ? "G.A." : ""; }
 /** El Excel de varias corridas: una fila por corrida y producto, sólo los productos con algo calculado. */
 function algInsExcelVarias(resumen, desde, hasta){
   const out = [];
@@ -484,7 +536,7 @@ function algInsExcelVarias(resumen, desde, hasta){
       const t = r.total[p.k];
       if(!(t > 0)) return;
       const b = function(x){ const v = r.bloques[x][p.k]; return v === undefined ? "" : v; };
-      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), algInsFechaDmy(r.hasta || ""), p.p, p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("Premasivos"), b("PBR"), t]);
+      out.push([r.corrida, r.modulos, r.tecnico, algInsFechaDmy(r.fecha), algInsFechaDmy(r.hasta || ""), p.p, algInsGradoTxt(p), p.u, b("Cepas"), b("Fundas"), b("Masivos"), b("Premasivos"), b("PBR"), t]);
     });
   });
   return out;
@@ -494,15 +546,15 @@ function algInsExcelCorrida(model){
   const m = model || {};
   const R = algInsCalcular(m);
   const r3 = algInsR3;
-  const dosis = function(b){ return [[], ["Dosis", "Valor", "Unidad"]].concat(ALG_INS_PARAMS.filter(function(p){ return p.b === b; }).map(function(p){ return [p.c, algInsParam(m, p.k), p.u]; })); };
+  const dosis = function(b){ return [[], ["Dosis", "Valor", "Unidad"].concat(b === "Fundas" ? ["Grado"] : [])].concat(algInsParamsDe(m).filter(function(p){ return p.b === b; }).map(function(p){ return b === "Fundas" ? [p.c, algInsParam(m, p.k), p.u, algInsGradoTxt(p)] : [p.c, algInsParam(m, p.k), p.u]; })); };
   const usados = function(b){ return ALG_INS_PRODUCTOS.filter(function(p){ return R.bloques[b][p.k] > 0; }).map(function(p){ return [p.p, p.u, r3(R.bloques[b][p.k])]; }); };
   const resumen = [["Corrida", algInsTxt(m.corrida, 20)], ["Módulos", algInsModulosTxt(m.modulos)], ["Técnico", algInsTxt(m.tecnico, 60)], ["Fecha", algInsFechaDmy(m.fecha)], ["Fecha hasta", algInsFechaDmy(algInsHasta(m))],
     ["Fundas de producción", R.prod], ["Toneladas de masivos", r3(R.tnMasivos)], ["Toneladas de premasivos", r3(R.tnPremasivos)], ["Toneladas de PBR", R.pbrTn], ["Fotobiorreactores", R.pbrN], [],
-    ["Producto", "Unidad", "Cepas", "Fundas", "Masivos", "Premasivos", "PBR", "Total"]];
+    ["Producto", "Grado", "Unidad", "Cepas", "Fundas", "Masivos", "Premasivos", "PBR", "Total"]];
   ALG_INS_PRODUCTOS.forEach(function(p){
     const t = R.total[p.k];
     if(!(t > 0)) return;
-    resumen.push([p.p, p.u, r3(R.bloques.Cepas[p.k]), r3(R.bloques.Fundas[p.k]), r3(R.bloques.Masivos[p.k]), r3(R.bloques.Premasivos[p.k]), r3(R.bloques.PBR[p.k]), r3(t)]);
+    resumen.push([p.p, algInsGradoTxt(p), p.u, r3(R.bloques.Cepas[p.k]), r3(R.bloques.Fundas[p.k]), r3(R.bloques.Masivos[p.k]), r3(R.bloques.Premasivos[p.k]), r3(R.bloques.PBR[p.k]), r3(t)]);
   });
   const C = R.cepas;
   const cepas = [["Frascos", "Cantidad", "Llenado (L)", "Litros"],
@@ -512,9 +564,9 @@ function algInsExcelCorrida(model){
     ["Tubos", C.tubos, algInsParam(m, "cep.volTubo"), r3(C.tubos * algInsParam(m, "cep.volTubo"))],
     ["Total de cultivo", "", "", r3(C.litros)], ["mL de solución madre", "", "", r3(C.solMadre)], [], ["Producto", "Unidad", "Uso por corrida"]]
     .concat(usados("Cepas")).concat(dosis("Cepas"));
-  const fundas = [["Día", "Fundas de producción", "Matrices", "Veces de matrices", "Fundas del día", "Fundas sin silicato (Tt)", "Sol. 1 (mL)", "Sol. 2 (mL)", "Sol. 3 (mL)", "Sol. 4 (mL)"]]
-    .concat(R.dias.map(function(d, i){ return ["Día " + (i + 1), d.prod, d.matrices, d.veces, d.fundas, d.fundasTt, r3(d.sol[0]), r3(d.sol[1]), r3(d.sol[2]), r3(d.sol[3])]; }))
-    .concat([["Totales", "", "", "", R.fundas, "", r3(R.sol[0]), r3(R.sol[1]), r3(R.sol[2]), r3(R.sol[3])], [], ["Producto", "Unidad", "Uso por corrida"]])
+  const fundas = [["Día", "Fundas de producción", "Matrices", "Veces de matrices", "Fundas del día", "Fundas sin silicato (Tt)"].concat(ALG_INS_SOLES_NOM.map(function(n){ return n + " (mL)"; }))]
+    .concat(R.dias.map(function(d, i){ return ["Día " + (i + 1), d.prod, d.matrices, d.veces, d.fundas, d.fundasTt].concat(d.sol.map(r3)); }))
+    .concat([["Totales", "", "", "", R.fundas, ""].concat(R.sol.map(r3)), [], ["Producto", "Unidad", "Uso por corrida"]])
     .concat(usados("Fundas")).concat(dosis("Fundas"));
   const nomMas = ALG_INS_MAS_TN.map(function(k){ const p = ALG_INS_PRODUCTOS.filter(function(x){ return x.k === k; })[0]; return p.p + " (" + p.u + ")"; });
   const masivos = [["Día", "Masivos Tw", "Masivos Tt", "Toneladas", "Parte Tw (%)"].concat(nomMas)]
@@ -535,5 +587,5 @@ export {
   ALG_INS_DOSIS_MOD, algInsParamsExcel, algInsDosisPrevias, algInsDato,
   ALG_INS_EXCEL_VARIAS_CAB, algInsNum, algInsFechaValida, algInsFechaIso, algInsModulosTxt, algInsParam, algInsNuevo, algInsDiaVacio,
   algInsDiaCalc, algInsCalcular, algInsBuildRows, buildAlgInsPayload, algInsValidar, algInsDesdeHoja, algInsResumenHoja, algInsEnRango,
-  algInsExcelVarias, algInsExcelCorrida, ALG_INS_BIT_DIAS, algInsDelUltimoMes, algInsHasta, algInsPeriodoDias, algInsPeriodoTxt, algInsParamsMigrar, algInsParamsDef, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
+  algInsExcelVarias, algInsExcelCorrida, ALG_INS_BIT_DIAS, algInsDelUltimoMes, algInsHasta, algInsPeriodoDias, algInsPeriodoTxt, algInsParamsMigrar, algInsParamsDef, algInsParamsAlDia, algInsParamsDe, algInsEsDeAntes, ALG_INS_GRADOS, algInsGrado, ALG_INS_SOLES_NOM, algInsDiasUsados, algInsFechaDmy, algInsModulosDe, algInsTxt,
 };

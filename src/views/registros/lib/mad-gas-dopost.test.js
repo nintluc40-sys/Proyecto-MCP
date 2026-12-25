@@ -2344,6 +2344,16 @@ describe('GAS · 🧪 Insumos Algas (Lab. Algas, 2026-12-04)', () => {
     expect(prodDe(hoja, '0577')).toEqual([120]);
   });
 
+  it('🔴 25-12 · la Corrida y los Módulos quedan como TEXTO: ningún formato de fecha los pisa después (la 610 salía 01/09/1901)', () => {
+    const g = gas({});
+    expect(g.post(corrida('610')).status).toBe('ok');
+    expect(g.post(corrida('610', '120')).status).toBe('ok');
+    const h = g.hojas['Insumos Algas'];
+    const ultimo = (col) => h.formatos.filter(([, c, , nC]) => col >= c && col < c + nC).pop()[4];
+    expect([ultimo(1), ultimo(2)]).toEqual(['@', '@']);
+    expect(prodDe(h, '610')).toEqual([120]);
+  });
+
   it('🔴 una cabecera sin «Valor» en la 9 se rechaza y la hoja NO nace', () => {
     const hojas = {};
     const cab = ALG_INS_HEADERS.filter((h) => h !== 'Unidad');

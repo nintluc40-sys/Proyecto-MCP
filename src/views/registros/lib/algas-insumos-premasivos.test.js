@@ -28,7 +28,7 @@ describe('Insumos de Algas · Premasivos', () => {
     expect(R.tnPremasivos).toBe(7);
     expect(R.bloques.Premasivos[k('Cloro')]).toBe(70 * 7);                    // 70 mL/Tn
     expect(R.bloques.Premasivos[k('Trilon B')]).toBe(20 * 7);
-    expect(R.bloques.Premasivos[k('Metasilicato')]).toBe(30 * 4 * 0.5 + 30 * 3 * 1);   // día 1 mitad Tw; día 2 todo Tw
+    expect(R.bloques.Premasivos[k('Metasilicato (G.T.)')]).toBe(30 * 4 * 0.5 + 30 * 3 * 1);   // día 1 mitad Tw; día 2 todo Tw
     expect(R.bloques.Masivos[k('Cloro')]).toBe(70 * 15);                       // los masivos, sólo lo suyo
   });
   it('🔴 el Total suma los premasivos', () => {
@@ -51,20 +51,20 @@ describe('Insumos de Algas · Premasivos', () => {
     expect(r.bloques.Premasivos[k('Cloro')]).toBe(490);
   });
   it('🔴 Excel de varias: la columna Premasivos entre Masivos y PBR; una corrida de antes la lleva vacía', () => {
-    expect(ALG_INS_EXCEL_VARIAS_CAB.slice(7)).toEqual(['Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    expect(ALG_INS_EXCEL_VARIAS_CAB.slice(8)).toEqual(['Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
     const hoja = comoObjetos(algInsBuildRows(corrida())).concat([{ Corrida: '500', Tipo: 'Resultado', Bloque: 'Masivos', Concepto: 'Cloro', Valor: 5 },
       { Corrida: '500', Tipo: 'Resultado', Bloque: 'Total', Concepto: 'Cloro', Valor: 5 }]);
     const ex = algInsExcelVarias(algInsResumenHoja(hoja), '', '');
     const cloro903 = ex.find((f) => f[0] === '903' && f[5] === 'Cloro'), cloro500 = ex.find((f) => f[0] === '500' && f[5] === 'Cloro');
-    expect(cloro903[10]).toBe(490);
-    expect(cloro500[10]).toBe('');
+    expect(cloro903[11]).toBe(490);
+    expect(cloro500[11]).toBe('');
   });
   it('🔴 Excel de la corrida: «Toneladas de premasivos», su columna en el Resumen y su hoja', () => {
     const x = algInsExcelCorrida(corrida());
     expect(Object.keys(x)).toEqual(['Resumen', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR']);
     expect(x.Resumen.find((r) => r[0] === 'Toneladas de premasivos')[1]).toBe(7);
     const cab = x.Resumen.find((r) => r[0] === 'Producto');
-    expect(cab).toEqual(['Producto', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
+    expect(cab).toEqual(['Producto', 'Grado', 'Unidad', 'Cepas', 'Fundas', 'Masivos', 'Premasivos', 'PBR', 'Total']);
     expect(x.Resumen.find((r) => r[0] === 'Cloro')[cab.indexOf('Premasivos')]).toBe(490);
     expect(x.Premasivos.find((r) => r[0] === 'Totales')[2]).toBe(7);
     expect(x.Premasivos.find((r) => r[0] === 'Día 1')[1]).toBe(2);

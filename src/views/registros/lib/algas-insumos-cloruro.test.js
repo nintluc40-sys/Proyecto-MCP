@@ -1,7 +1,7 @@
 /* LAB. ALGAS · 🧪 INSUMOS · el Cloruro férrico (2026-12-10, usuario, dos pedidos el mismo día).
    1) «el Sulfato de hierro es realmente Cloruro férrico»: la solución 3 de Fundas lleva Cloruro férrico con la dosis del sulfato.
    2) «se separe para fundas y cepas, debido a que son distintos en presentación»: DOS productos, «Cloruro férrico (G.A.)» el de
-      Cepas y «Cloruro férrico (G.T.)» el de Fundas, con sus dosis de siempre (3 g y 20 g por solución madre).
+      Cepas y «Cloruro férrico (G.T.)» el de Fundas, con sus dosis de siempre (3 g y 20 g por solución madre; el de Fundas, 5 g desde el 25-12).
    Lo guardado antes —«Sulfato de hierro» o «Cloruro férrico» sin apellido— se LEE según su bloque; el Total viejo de esas filas
    no se puede partir y se rehace desde los bloques. La hoja no se toca. Datos ficticios. */
 import { describe, it, expect } from 'vitest';
@@ -27,13 +27,13 @@ describe('Insumos de Algas · Cloruro férrico (G.A.) en Cepas y (G.T.) en Funda
     expect(nombres).not.toContain('Cloruro férrico');
     expect(nombres).not.toContain('Sulfato de hierro');
     expect(ALG_INS_PARAMS.find((p) => p.c === GA + ' en la solución madre')).toMatchObject({ b: 'Cepas', d: 3 });
-    expect(ALG_INS_PARAMS.find((p) => p.c === GT + ' en la solución madre')).toMatchObject({ b: 'Fundas', d: 20 });
+    expect(ALG_INS_PARAMS.find((p) => p.c === GT + ' en la solución madre')).toMatchObject({ b: 'Fundas', d: 5 });
     expect(ALG_INS_PARAMS.some((p) => /Sulfato de hierro/.test(p.c))).toBe(false);
   });
   it('🔴 Cepas gasta sólo el G.A. y Fundas sólo el G.T. (su solución 3); el Total de cada uno es el de su bloque', () => {
     const R = algInsCalcular(corrida());
     expect(R.bloques.Cepas[k(GA)]).toBeGreaterThan(0);
-    expect(R.bloques.Fundas[k(GT)]).toBeCloseTo(R.sol[2] * 20 / 1000, 9);
+    expect(R.bloques.Fundas[k(GT)]).toBeCloseTo(R.sol[3] * 5 / 1000, 9);
     expect(R.bloques.Fundas[k(GT)]).toBeGreaterThan(0);
     expect(R.bloques.Cepas[k(GT)] || 0).toBe(0);
     expect(R.bloques.Fundas[k(GA)] || 0).toBe(0);
@@ -72,7 +72,7 @@ describe('Insumos de Algas · Cloruro férrico (G.A.) en Cepas y (G.T.) en Funda
     expect(solo.total[k(GT)]).toBeUndefined();
     expect(solo.total[k(GA)]).toBeUndefined();
     const ex = algInsExcelVarias(algInsResumenHoja(antes), '', '');
-    expect(ex.map((f) => [f[5], f[7], f[8], f[12]])).toEqual([[GA, 1.5, '', 1.5], [GT, '', 4, 4]]);
+    expect(ex.map((f) => [f[5], f[6], f[8], f[9], f[13]])).toEqual([[GT, 'G.T.', '', 4, 4], [GA, 'G.A.', 1.5, '', 1.5]]);
   });
   it('🔴 las dosis guardadas en el equipo con claves de antes pasan a las de ahora, sin pisar una que ya traiga la nueva', () => {
     expect(algInsParamsMigrar({ 'fun.g.sulfatoFe': '25', 'mas.cloro': '70' })).toEqual({ 'fun.g.cloruroFeGT': '25', 'mas.cloro': '70' });
