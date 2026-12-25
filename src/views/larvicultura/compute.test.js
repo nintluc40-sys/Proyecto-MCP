@@ -156,9 +156,9 @@ describe('compositeScore · 70 % ICL + 30 % supervivencia', () => {
 
 describe('buildTrendKpis · último y anterior, saltándose los huecos', () => {
   const rows = [
-    fila('2026-06-01', { A: 20, B: 0, Supervivencia: 50 }),
-    fila('2026-06-02', { A: 40, B: 0 }),                      // sin supervivencia ese día
-    fila('2026-06-03', { A: 0, B: 0, Supervivencia: 90 }),
+    fila('2026-06-01', { A: 20, B: 0, Tanque: 'T1', 'Población': 1000 }),   // la siembra: aún no hay supervivencia
+    fila('2026-06-02', { A: 40, B: 0, Tanque: 'T1', 'Población': 800 }),
+    fila('2026-06-03', { A: 0, B: 0, Tanque: 'T1', 'Población': 600 }),
   ];
   const daily = () => dailySeries(rows, VARS);
 
@@ -169,21 +169,36 @@ describe('buildTrendKpis · último y anterior, saltándose los huecos', () => {
   });
 
   it('🔴 «anterior» SALTA el día sin dato en vez de darlo por null', () => {
-    const k = buildTrendKpis(daily(), rows, VARS);
-    expect(k.surv.cur).toBeCloseTo(90, 5);
-    expect(k.surv.prev).toBeCloseTo(50, 5); // el día 2 no midió: el anterior es el día 1
+    const r2 = [fila('2026-06-01', { A: 20, B: 0 }), fila('2026-06-02', {}), fila('2026-06-03', { A: 0, B: 0 })];
+    const k = buildTrendKpis(dailySeries(r2, VARS), r2, VARS);
+    expect(k.icl.cur).toBeCloseTo(100, 5);
+    expect(k.icl.prev).toBeCloseTo(85, 5);   // el día 2 no midió: el anterior es el día 1
   });
 
-  it('la supervivencia del día es el promedio de sus filas', () => {
-    const r2 = [fila('2026-06-01', { Supervivencia: 40 }), fila('2026-06-01', { Supervivencia: 80 })];
+  it('🔴 la supervivencia es Σ último conteo ÷ Σ siembra (A22), no el promedio de la columna', () => {
+    const t = (fecha, tq, pob, extra) => fila(fecha, { Modulo: 'M01', Corrida: '1', Tanque: tq, 'Población': pob, ...extra });
+    // T1 siembra 1000 y T2 3000; el día 3 sólo se mide T1. (500 + 2700) / 4000 = 80 %, y la columna diría 50 %.
+    const r2 = [t('2026-06-01', 'T1', 1000), t('2026-06-01', 'T2', 3000), t('2026-06-02', 'T1', 800), t('2026-06-02', 'T2', 2700),
+      t('2026-06-03', 'T1', 500, { Supervivencia: 50 })];
     const k = buildTrendKpis(dailySeries(r2, VARS), r2, VARS);
-    expect(k.surv.cur).toBeCloseTo(60, 5);
-    expect(k.surv.prev).toBeNull();
+    expect(k.surv.cur).toBeCloseTo(80, 5);
+    expect(k.surv.prev).toBeCloseTo(87.5, 5);
+    // Con la ventana en el último día, la siembra sigue siendo la de toda la corrida.
+    expect(buildTrendKpis(dailySeries(r2.slice(-1), VARS), r2, VARS).surv.cur).toBeCloseTo(80, 5);
+    // Con sólo la siembra no se da un 100 %.
+    expect(buildTrendKpis(dailySeries(r2.slice(0, 2), VARS), r2.slice(0, 2), VARS).surv.cur).toBeNull();
+  });
+
+  it('🔴 el «T1» de otro módulo o de otra corrida es otro tanque', () => {
+    const t = (corrida, modulo, fecha, pob) => fila(fecha, { Modulo: modulo, Corrida: corrida, Tanque: 'T1', 'Población': pob });
+    const r2 = [t('1', 'M01', '2026-06-01', 1000), t('1', 'M02', '2026-06-01', 1000), t('2', 'M01', '2026-06-01', 2000),
+      t('1', 'M01', '2026-06-02', 500), t('1', 'M02', '2026-06-02', 900), t('2', 'M01', '2026-06-02', 1000)];
+    expect(buildTrendKpis(dailySeries(r2, VARS), r2, VARS).surv.cur).toBeCloseTo(60, 5);   // 2400 / 4000
   });
 
   it('el score compuesto se calcula por día con la misma fórmula', () => {
     const k = buildTrendKpis(daily(), rows, VARS);
-    expect(k.score.cur).toBeCloseTo(0.7 * 100 + 0.3 * 90, 5);
+    expect(k.score.cur).toBeCloseTo(0.7 * 100 + 0.3 * 60, 5);
   });
 });
 

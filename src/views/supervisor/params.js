@@ -126,12 +126,12 @@ const ICL_NEG = [
 ];
 
 /** Los conteos de cada tanque en orden y su SIEMBRA (el primer conteo > 0), la base de svPopByDay y siembraHasta. */
-function conteosYSiembras(rows) {
-  const tanks = [...new Set(rows.map(gTnq).filter(Boolean))];
+function conteosYSiembras(rows, clave = gTnq) {
+  const tanks = [...new Set(rows.map(clave).filter(Boolean))];
   const pool = tanks.length ? tanks : [null];
   const seqByTank = new Map(), siembra = new Map();
   pool.forEach((tq) => {
-    const seq = rows.filter((r) => tq === null || gTnq(r) === tq)
+    const seq = rows.filter((r) => tq === null || clave(r) === tq)
       .map((r) => ({ t: parseAnyDate(gFec(r)), p: gPop(r) }))
       .filter((x) => x.t && x.p !== null)   // A22 · el 0 cuenta
       .sort((a, b) => a.t - b.t);
@@ -156,9 +156,10 @@ export function siembraHasta(rows, d) {
  *  moduleSvPopSeries (A22, 2026-11-06, usuario; C4): el 0 cuenta, y cada día sólo los tanques ya sembrados y con un
  *  conteo posterior a su siembra. Se usa para RELLENAR los días en que falta la columna cruda "Supervivencia" (que
  *  está dispersa; los días con SV cruda no se tocan, para no desviar la calibración del ICL) y, desde A25, para el
- *  «% Sobrevivencia» del PDF de Población. */
-export function svPopByDay(rows, days) {   // exportada para supervivencia-regla.test.js (A22)
-  const { pool, seqByTank, siembra } = conteosYSiembras(rows);
+ *  «% Sobrevivencia» del PDF de Población. `clave` dice de qué tanque es cada fila: por defecto, su nombre; quien junte
+ *  módulos o corridas (Larvicultura) pasa una que los distinga. */
+export function svPopByDay(rows, days, clave) {   // exportada para supervivencia-regla.test.js (A22)
+  const { pool, seqByTank, siembra } = conteosYSiembras(rows, clave);
   return days.map((d) => {
     const dt = parseAnyDate(d);
     if (!dt) return null;

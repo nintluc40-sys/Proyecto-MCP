@@ -395,7 +395,7 @@ function refreshTank(root) {
   const dailyFull = dailySeries(d.rows, vars);
   const daily = dailySeries(wRows, vars);
   const last = lastState(daily, vars);
-  const trend = buildTrendKpis(daily, wRows, vars);
+  const trend = buildTrendKpis(daily, d.rows, vars);
   const cInfo = state.corrida ? cultivoInfo(d.rows) : null; // DOC solo con corrida (ver render)
   // Composición y Manejo de agua siguen al tanque (Centro algal permanece a nivel módulo).
   const wScope = state.tanque ? wRows : view.wByCor;
@@ -495,7 +495,7 @@ export function larviculturaView(root) {
     daily = dailySeries(wRows, vars);      // gráficos (ventana)
     last = lastState(daily, vars);
     icl = iclOf(last, vars);
-    trend = buildTrendKpis(daily, wRows, vars);
+    trend = buildTrendKpis(daily, d.rows, vars);
     // Patrones correlacionados activos (para el badge del botón Decisión).
     combosCount = last ? LARVI_COMBOS.filter((c) => c.keys.every((k) => last[k] != null && last[k] >= c.threshold)).length : 0;
 

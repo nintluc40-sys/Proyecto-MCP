@@ -4,12 +4,12 @@
    _lqRenderDecision del original.
    ============================================================ */
 import { store } from '../../core/store.js';
-import { getField, parseNum, F, isLarviculturaRow, OBS_KEYS } from '../../core/fields.js';
+import { getField, F, isLarviculturaRow, OBS_KEYS } from '../../core/fields.js';
 import { larviColor, larviLabel, larviZoneOf, esc } from '../../core/format.js';
 import { parseAnyDate, fmtShort } from '../../core/dates.js';
 import { makeChart, destroyChart } from '../../core/charts.js';
 import { natCmpEs } from '../../core/util.js';
-import { dailySeries, lastState, iclOf, compositeScore } from './compute.js';
+import { dailySeries, lastState, iclOf, compositeScore, buildTrendKpis } from './compute.js';
 import { LARVI_COMBOS } from './stages.js';
 import { obsHistorial } from './extra.js';
 
@@ -181,8 +181,7 @@ function corridaSummary(corr, vars, mod) {
   const daily = dailySeries(rows, vars);
   const last = lastState(daily, vars);
   const icl = iclOf(last, vars);
-  const svVals = rows.map((r) => parseNum(r, F.supervivencia)).filter((x) => x !== null);
-  const sv = svVals.length ? svVals.reduce((a, b) => a + b, 0) / svVals.length : null;
+  const sv = buildTrendKpis(daily, rows, vars).surv.cur;   // la regla oficial al último día; antes, el promedio de toda la corrida
   const score = compositeScore(icl, sv);
   return { rows, last, icl, sv, score };
 }

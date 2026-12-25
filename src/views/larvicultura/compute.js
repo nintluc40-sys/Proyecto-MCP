@@ -9,6 +9,7 @@ import { getField, parseNum, F, isLarviculturaRow, isTanqueRow } from '../../cor
 import { parseAnyDate } from '../../core/dates.js';
 import { odLevel, tmpLevel } from '../../core/format.js';
 import { THRESHOLDS } from '../../config.js';
+import { svPopByDay } from '../supervisor/params.js';
 
 const naturalCmp = (a, b) => {
   const ra = String(a).match(/\d+/), rb = String(b).match(/\d+/);
@@ -118,20 +119,17 @@ export function windowRows(rows, days) {
   return rows.filter((r) => { const dt = parseAnyDate(getField(r, F.fecha)); return dt != null && dt.getTime() >= cutoff; });
 }
 
+/** El tanque de una fila, distinguiendo módulo y corrida: «TQ1» existe en todos. '' sin tanque. */
+const claveTanque = (r) => { const t = getField(r, F.tanque); return t ? [getField(r, F.modulo), getField(r, F.corrida), t].join('|') : ''; };
+
 /** KPIs de tendencia: último valor + valor previo de ICL, Supervivencia y Score
- *  compuesto (0.7·ICL + 0.3·Superv). En los tres, mayor = mejor. */
+ *  compuesto (0.7·ICL + 0.3·Superv). En los tres, mayor = mejor.
+ *  La supervivencia es la de la regla oficial (A22: Σ último conteo ÷ Σ siembra, `svPopByDay`), no el promedio de la
+ *  columna (2026-12-25, usuario). Por eso `rows` son TODAS las filas, sin la ventana de días de `daily`: la siembra suele
+ *  quedar fuera de ella. */
 export function buildTrendKpis(daily, rows, vars) {
   const iclDaily = daily.map((d) => iclOf(d, vars));
-  const survByDay = {};
-  rows.forEach((r) => {
-    const f = getField(r, F.fecha); if (!f) return;
-    const s = parseNum(r, F.supervivencia);
-    if (s !== null) (survByDay[f] ||= []).push(s);
-  });
-  const survDaily = daily.map((d) => {
-    const a = survByDay[d.fecha];
-    return a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-  });
+  const survDaily = svPopByDay(rows, daily.map((d) => d.fecha), claveTanque);
   const scoreDaily = daily.map((_, i) => compositeScore(iclDaily[i], survDaily[i]));
   const lastTwo = (arr) => {
     let cur = null, prev = null;

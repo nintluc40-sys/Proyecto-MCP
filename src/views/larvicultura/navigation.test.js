@@ -174,6 +174,19 @@ describe('Larvicultura · harness de navegación integral', () => {
     expect(errSpy).not.toHaveBeenCalled();
   });
 
+  it('🔴 punto 13 · Comparar corridas da la supervivencia oficial, no el promedio de toda la corrida', () => {
+    larviculturaView(root);
+    const mod = [...root.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'M01'));
+    if (mod) change(mod, 'M01');
+    click(root.querySelector('[data-open-modal="lq-modal-corr"]'));
+    change(root.querySelector('[data-corrsel="a"]'), '573');
+    change(root.querySelector('[data-corrsel="b"]'), '567');
+    const fila = [...root.querySelectorAll('.lq-corr-table tbody tr')].find((tr) => tr.textContent.startsWith('Supervivencia'));
+    // 573: (640 + 610) / (1000 + 970); 567: 820 / 900. La columna daría 91,0 y 92,0.
+    expect([...fila.cells].slice(1).map((c) => c.textContent.trim())).toEqual(['63.5%', '91.1%']);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
   it('interactúa dentro del modal Comparar (toggle tanque) y Comparar corridas (select)', () => {
     mountReady();
     click(root.querySelector('[data-open-modal="lq-modal-comp"]'));
