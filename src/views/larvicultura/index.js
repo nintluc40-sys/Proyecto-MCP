@@ -143,6 +143,7 @@ function refreshHistogram(varId) {
   root.querySelectorAll('[data-histvar]').forEach((b) => b.classList.toggle('is-active', b.dataset.histvar === varId));
   const wrap = root.querySelector('#lqHistWrap'); if (!wrap) return;
   const hist = buildHistogram(view.wByCor, view.tanques, varId);
+  destroyChart('lqHist');   // punto 30 · antes de quitar su canvas: después ya no se le encuentra y se queda en memoria
   wrap.innerHTML = histInnerHTML(hist, view.tankReady, view.corridaPrompt);
   if (view.tankReady && hist && hist.total) draw(() => qualityHistogram('lqHist', hist));
 }
@@ -154,6 +155,7 @@ function refreshPop(mode) {
   if (!root) return;
   root.querySelectorAll('[data-popmode]').forEach((b) => b.classList.toggle('is-active', b.dataset.popmode === mode));
   const wrap = root.querySelector('#lqPopWrap'); if (!wrap) return;
+  destroyChart('lqPop');   // punto 30
   wrap.innerHTML = popInnerHTML(mode);
   draw(() => drawPop(view.popData));
 }
