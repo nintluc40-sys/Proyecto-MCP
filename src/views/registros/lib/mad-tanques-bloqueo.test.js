@@ -131,6 +131,19 @@ describe('Tanques · los tanques sin animales se bloquean', () => {
     expect(nota().textContent).toContain('sin animales pero con cifras');
   });
 
+  /* 2026-12-25 (diagnóstico, punto 55) · una sola observación creaba un parte de un tanque vacío. */
+  it('🔴 las observaciones se bloquean con las cifras; la que ya estaba marcada se puede quitar', () => {
+    const obs = (tq) => [...fila(tq).querySelectorAll('.tg-ms-op')];
+    expect(obs(2).length).toBeGreaterThan(2);
+    obs(3)[1].checked = true;
+    H._madTanquesPintaVivos(libro());
+    expect(obs(1).every((o) => !o.disabled)).toBe(true);
+    expect(obs(2).every((o) => o.disabled)).toBe(true);
+    expect(obs(3).map((o) => o.disabled)).toEqual(obs(3).map((_, i) => i !== 1));
+    H._madTanquesPintaVivos(libro(null, { machos: 0, hembras: 5 }));
+    expect(obs(2).every((o) => !o.disabled)).toBe(true);
+  });
+
   it('en OTRA fecha que la de hoy no se bloquea, y la nota lo dice', () => {
     H._madTanquesPintaVivos(libro());                     // deja la referencia guardada
     document.getElementById('mad-tanques-fecha').value = '2026-01-01';
