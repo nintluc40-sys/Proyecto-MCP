@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // Alineación entre lo que el ICL RESTA y lo que la pantalla puede EXPLICAR.
 // `iclSeries` no filtra por estadío (correcto: las bandas ICL_BANDS se calibraron así),
 // pero los tres consumidores de `v.stage` —alertas, heatmap morfológico y panel de
@@ -5,7 +6,7 @@
 // laboratorio las registra en post-larva: bajaban el ICL sin que nada lo justificara.
 // Medido sobre 550 filas reales en PL: No Viables 365 (66 %), Retraso 50, Hongos 25.
 import { describe, it, expect } from 'vitest';
-import { iclSeries, paramAlerts } from './params.js';
+import { iclSeries, paramAlerts, buildParamSection } from './params.js';
 
 const L = (o) => ({ _SheetOrigin: 'Larvicultura', 'Módulo': 'M01', Corrida: '585', Tanque: 'TQ1', ...o });
 
@@ -75,5 +76,26 @@ describe('A24 · la alerta «de hoy» es sólo del último día con registro', (
       L({ Fecha: '05/07/2026', 'Estadío': 'Z3', 'Población': '880000', Hongos: '9' }),
     ];
     expect(paramAlerts(rows, 'larv').map((a) => a.key)).toContain('hng');
+  });
+
+  /* Punto 56 (2026-12-25, usuario: «Misma cuenta y fecha») */
+  const seccion = (rows) => { const d = document.createElement('div'); d.innerHTML = buildParamSection(rows, 'larv').html; return d; };
+  const tarjeta = (d, clave) => d.querySelector('#lvv_' + clave).closest('.lv-vcard').querySelector('.lv-vcard-val').textContent;
+  it('🔴 «fuera de rango» cuenta lo mismo que las alertas, y el valor de otro día dice cuál', () => {
+    const rows = [
+      L({ Fecha: '01/07/2026', 'Estadío': 'Z3', 'Población': '900000', Hongos: '9' }),
+      L({ Fecha: '05/07/2026', 'Estadío': 'Z3', 'Población': '880000', 'No_Viables': '2' }),
+    ];
+    const d = seccion(rows);
+    expect(d.querySelector('.lv-out-pill').textContent).toBe('0/1 fuera de rango el último día');   // antes: 1/2
+    expect(paramAlerts(rows, 'larv')).toHaveLength(0);
+    expect(tarjeta(d, 'hng')).toContain('del 01 jul');
+    expect(tarjeta(d, 'nvi')).not.toContain('del');
+  });
+
+  it('🔴 si el último día no se midió nada con umbral, lo dice en vez de «0/0»', () => {
+    const d = seccion([L({ Fecha: '01/07/2026', 'Estadío': 'Z3', Hongos: '9' }), L({ Fecha: '05/07/2026', 'Estadío': 'Z3', 'Población': '880000' })]);
+    expect(d.querySelector('.lv-out-pill').textContent).toBe('sin parámetros medidos el último día');
+    expect(d.querySelector('.lv-out-pill').className).toContain('is-sin');
   });
 });

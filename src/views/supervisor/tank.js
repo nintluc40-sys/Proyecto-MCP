@@ -235,7 +235,7 @@ export function renderTank(ctx, mod, tq) {
   // TQ4 · Botón de alertas del día (abre modal con parámetros fuera de rango)
   const alerts = paramAlerts(s.lRows, stageClass);
   html += `<div class="sv-actions" style="margin:0 0 14px">
-    <button class="sv-action-btn sv-alert-btn ${alerts.length ? 'has-alerts' : 'no-alerts'}" data-alerts-open>⚠️ Alertas de hoy${alerts.length ? ` (${alerts.length})` : ' · 0'}</button>
+    <button class="sv-action-btn sv-alert-btn ${alerts.length ? 'has-alerts' : 'no-alerts'}" data-alerts-open>⚠️ Alertas del último día${alerts.length ? ` (${alerts.length})` : ' · 0'}</button>
     <button class="sv-action-btn" data-obshist-open>📜 Historial${obsRows.length ? ` (${obsRows.length})` : ''}</button>
     <button class="sv-action-btn" data-morphmap-open>🔬 Mapa morfológico</button>
     <button class="sv-action-btn" data-forecast-open>🔮 Pronóstico SV/Pob</button>
@@ -348,7 +348,7 @@ export function renderTank(ctx, mod, tq) {
   html += `<div class="sv-modal" id="svAlertModal" data-alertmodal>
     <div class="sv-modal-card">
       <div class="sv-modal-head">
-        <span class="sv-modal-title">⚠️ Alertas de hoy — ${esc(mod)} · ${esc(tq)}</span>
+        <span class="sv-modal-title">⚠️ Alertas del último día — ${esc(mod)} · ${esc(tq)}</span>
         <button class="sv-modal-x" data-alerts-close aria-label="Cerrar">✕</button>
       </div>
       <div class="sv-modal-body"><div class="sv-alert-list">${alertListHTML}</div></div>

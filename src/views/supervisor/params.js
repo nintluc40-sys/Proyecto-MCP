@@ -8,7 +8,7 @@
    ============================================================ */
 import { esc, DEFORMIDAD_CORTES, larviZoneOf } from '../../core/format.js';
 import { avg as mean } from '../../core/util.js';
-import { parseAnyDate } from '../../core/dates.js';
+import { parseAnyDate, fmtShort } from '../../core/dates.js';
 import { parseNum, getField, F } from '../../core/fields.js';
 import { getters } from './stats.js';
 import { makeChart } from '../../core/charts.js';
@@ -365,18 +365,29 @@ export function buildParamSection(rows, stageClass, modRows, waterColor) {
     return { html: `${titleRow}</div><div class="empty-state">Sin variables de calidad registradas para este tanque.</div>`, draw: () => {} };
   }
 
+  // Punto 56 (2026-12-25, usuario: «Misma cuenta y fecha») · la cuenta es la del ÚLTIMO DÍA con registro, la misma que las
+  // alertas (`paramAlerts`): con el último valor medido de cada variable, el botón decía 0 y esta etiqueta, 3.
+  const ult = days.length - 1;
   let outCount = 0, evalCount = 0;
-  groups.forEach((g) => g.vars.forEach((v) => { const ev = evalRef(v, lastVal(v.key)); if (ev.ok !== null) { evalCount++; if (!ev.ok) outCount++; } }));
+  groups.forEach((g) => g.vars.forEach((v) => { const ev = evalRef(v, series[v.key][ult]); if (ev.ok !== null) { evalCount++; if (!ev.ok) outCount++; } }));
+
+  /** El día de un valor que NO es del último día con registro: '' si lo es. */
+  const diaDe = (key) => {
+    const a = series[key] || []; let i = a.length - 1;
+    while (i >= 0 && (a[i] === null || a[i] === undefined)) i--;
+    if (i < 0 || i === ult) return '';
+    const d = parseAnyDate(days[i]); return d ? fmtShort(d) : String(days[i]);
+  };
 
   let html = `${titleRow}
     <span class="lv-stage-pill">${stageClass === 'postl' ? 'Post-Larva' : 'Larvicultura'}</span>
-    <span class="lv-out-pill ${outCount ? 'is-bad' : 'is-ok'}">${outCount}/${evalCount} fuera de rango</span>
+    <span class="lv-out-pill ${outCount ? 'is-bad' : evalCount ? 'is-ok' : 'is-sin'}">${evalCount ? `${outCount}/${evalCount} fuera de rango el último día` : 'sin parámetros medidos el último día'}</span>
   </div>`;
 
   groups.forEach((g) => {
     const cards = g.vars.map((v) => {
       const val = lastVal(v.key);
-      const ev = evalRef(v, val);
+      const ev = evalRef(v, val), dia = diaDe(v.key);
       const cls = ev.ok === null ? 'lv-neutral' : ev.ok ? 'lv-ok' : 'lv-bad';
       const badge = ev.ok === null ? '·' : ev.ok ? '✓' : '!';
       const refTxt = v.ref ? `obj ${REF_SYM[v.ref.op]} ${v.ref.val}${unitSuffix(v.kind)}` : (v.refLine ? `máx. normal ${v.refLine}${unitSuffix(v.kind)}` : 'referencial');
@@ -391,7 +402,7 @@ export function buildParamSection(rows, stageClass, modRows, waterColor) {
             <span class="lv-vcard-badge">${badge}</span>
           </span>
         </div>
-        <div class="lv-vcard-meta"><span class="lv-vcard-val">${fmtVal(v.kind, val)}</span><span class="lv-vcard-obj">${refTxt}</span></div>
+        <div class="lv-vcard-meta"><span class="lv-vcard-val">${fmtVal(v.kind, val)}${dia ? ` <small class="lv-vcard-dia" title="No se midió el último día con registro">del ${esc(dia)}</small>` : ''}</span><span class="lv-vcard-obj">${refTxt}</span></div>
         <div class="lv-vcard-chart"><canvas id="lvv_${v.key}"></canvas></div>
         <div class="lv-vcard-tip">${esc(tip)}</div>
       </div>`;
