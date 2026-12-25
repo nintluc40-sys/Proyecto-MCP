@@ -23670,6 +23670,8 @@ function downloadMadPDF(ficha){
     toast("Sin registros para imprimir en "+FICHA_LABELS[ficha],"warn",2500);
     return;
   }
+  // 2026-12-25 (diagnóstico, punto 25) · Salas por fecha (la más nueva arriba, como sus zonas) y sala; salía por el orden de guardado.
+  if(ficha === 'salas') list.sort((a,b) => { const x = a.data || {}, y = b.data || {}; return String(y.fecha||'').localeCompare(String(x.fecha||'')) || (MAD_SALA_OPTS.indexOf(x.sala) - MAD_SALA_OPTS.indexOf(y.sala)); });
   if(ficha === 'tanques')      list.sort((a,b) => ((parseInt((a.data||{}).tanque,10)||0) - (parseInt((b.data||{}).tanque,10)||0)) || ((parseInt((a.data||{}).parte,10)||0) - (parseInt((b.data||{}).parte,10)||0)));
 
   const ts    = new Date();
@@ -23685,7 +23687,7 @@ function downloadMadPDF(ficha){
        función y el PDF salió con las columnas corridas. Si tocas esta lista, baja a rowsHtml. */
     headers = ['#','Fecha','Sala','Estado','Estado por lote','RAS','Ton',
       'T 02:00','T 04:00','T 06:00','T 08:00','T 10:00','T 12:00','T 14:00','T 16:00','T 18:00','T 20:00','T 22:00','T 00:00',
-      'O₂ 06:00','O₂ 12:00','O₂ 18:00','O₂ 00:00'].concat(_SALA_OX_NUEVAS.map(function(k){ return 'O₂ ' + k.slice(3) + ':00'; }), _SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), _SALA_ENT_KEYS.map(function(k){ return 'Ent ' + k.replace("ent_","") + ':00'; }), ['Estado sync']);
+      ].concat(_SALA_OX_KEYS.map(function(k){ return 'O₂ ' + k.slice(3) + ':00'; }), _SALA_AMB_KEYS.map(function(k){ const h = k.replace("amb_",""); return 'Amb ' + h + ':00'; }), _SALA_ENT_KEYS.map(function(k){ return 'Ent ' + k.replace("ent_","") + ':00'; }), ['Estado sync']);
     rowsHtml = list.map((r, idx) => {
       const d = r.data || {};
       const st = r.synced ? '<b style="color:#166534">✔ Sinc.</b>' : '<b style="color:#92400e">⏳ Pend.</b>';
@@ -23709,11 +23711,7 @@ function downloadMadPDF(ficha){
         <td>${pdfVal(d.temp_20)}</td>
         <td>${pdfVal(d.temp_22)}</td>
         <td>${pdfVal(d.temp_00)}</td>
-        <td>${pdfVal(d.ox_06)}</td>
-        <td>${pdfVal(d.ox_12)}</td>
-        <td>${pdfVal(d.ox_18)}</td>
-        <td>${pdfVal(d.ox_00)}</td>
-        ${_SALA_OX_NUEVAS.concat(_SALA_AMB_KEYS, _SALA_ENT_KEYS).map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
+        ${_SALA_OX_KEYS.concat(_SALA_AMB_KEYS, _SALA_ENT_KEYS).map(function(k){ return '<td>' + pdfVal(d[k]) + '</td>'; }).join('')}
         <td>${st}</td>
       </tr>`;
     }).join('');

@@ -105,16 +105,23 @@ describe('Maduración · PDF de Salas', () => {
     expect(fila).toHaveLength(cab.length);
     expect([fila[cab.indexOf('Ent 08:00')], fila[cab.indexOf('Ent 00:00')], fila[cab.indexOf('Amb 08:00')]]).toEqual(['29.4', '27', '31.5']);
   });
-  it('🔴 21-12 · el O₂ cada 2 h: 12 columnas, las 4 de antes en su sitio y las 8 nuevas detrás; cada valor bajo su cabecera', () => {
+  it('🔴 21-12 · el O₂ cada 2 h: 12 columnas en el orden de la hora (25-12, punto 25); cada valor bajo su cabecera', () => {
     sembrar('salas', [{ id: 'a', ts: 2000, synced: true, data: { fecha: '2026-09-10', sala: 'Sala 4', ox_02: 5.1, ox_06: 5.6, ox_10: 6.2, ox_22: 4.8, ox_00: 4.9 } }]);
     H.downloadMadPDF('salas');
     const doc = pdf();
     const cab = Array.from(doc.querySelectorAll('thead th')).map((th) => th.textContent.trim());
-    expect(cab.filter((t) => /^O₂ /.test(t))).toHaveLength(12);
-    expect(cab.indexOf('O₂ 06:00')).toBe(cab.indexOf('T 00:00') + 1);
+    const oxs = ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '00'].map((h) => 'O₂ ' + h + ':00');
+    expect(cab.slice(cab.indexOf('T 00:00') + 1, cab.indexOf('Amb 02:00'))).toEqual(oxs);
     const fila = Array.from(doc.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent.trim());
     expect(fila).toHaveLength(cab.length);
     expect(['O₂ 02:00', 'O₂ 06:00', 'O₂ 10:00', 'O₂ 22:00', 'O₂ 00:00'].map((h) => fila[cab.indexOf(h)])).toEqual(['5.1', '5.6', '6.2', '4.8', '4.9']);
+  });
+  it('🔴 25-12 · las filas van por fecha y sala, no por el orden en que se guardaron', () => {
+    sembrar('salas', [['Sala 2', '2026-09-09', 9000], ['Sala 3', '2026-09-10', 8000], ['Sala 1', '2026-09-10', 1000]]
+      .map(([sala, fecha, ts], i) => ({ id: 's' + i, ts, synced: true, data: { fecha, sala, temp_02: 28 } })));
+    H.downloadMadPDF('salas');
+    const filas = [...pdf().querySelectorAll('tbody tr')].map((tr) => [1, 2].map((i) => tr.cells[i].textContent.trim()).join(' '));
+    expect(filas).toEqual(['2026-09-10 Sala 1', '2026-09-10 Sala 3', '2026-09-09 Sala 2']);
   });
   it('🔴 21-12 · y las zonas, debajo, con sus 12 O₂ en el orden de la hora', () => {
     sembrar('salas', [{ id: 'a', ts: 2000, synced: true, data: { fecha: '2026-09-10', sala: 'Sala 4', temp_02: 28 } }]);
