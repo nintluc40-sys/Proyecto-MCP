@@ -21397,6 +21397,17 @@ const _SALA_TEMP_KEYS = ["temp_02","temp_04","temp_06","temp_08","temp_10","temp
    La columna de cada una: «Oxígeno HH:00», como las de antes (en buildMadPayload van escritas, como todas sus cabeceras). */
 const _SALA_OX_KEYS   = ["ox_02","ox_04","ox_06","ox_08","ox_10","ox_12","ox_14","ox_16","ox_18","ox_20","ox_22","ox_00"];
 const _SALA_OX_ANTES  = ["ox_06","ox_12","ox_18","ox_00"];
+/* 2026-12-25 (diagnóstico, punto 60; usuario: «Avisar y no guardarla») · un O₂ fuera de [_SALA_OX_MIN, _SALA_OX_MAX] se RECORTABA a 20
+   sin decirlo: «55» por «5.5» llegó a la hoja como 20 (15 lecturas). Ahora, como la temperatura: en rojo, no se guarda y se dice. */
+const _SALA_OX_MIN = 0, _SALA_OX_MAX = 20;
+/** Lee una celda de O₂ de Salas o Zonas: su número, "" si está vacía o fuera de rango (anotada en `fuera` y en rojo). */
+function _madLeeOx(el, k, sitio, fuera){
+  const v = el ? el.value : "", n = parseFloat(v);
+  const mal = v !== "" && (!isFinite(n) || n < _SALA_OX_MIN || n > _SALA_OX_MAX);
+  if(el && el.classList) el.classList.toggle("inp-bad", mal);
+  if(mal) fuera.push({ sala: sitio, hora: "Oxígeno " + parseInt(k.slice(3), 10) + ":00", valor: v, ox: true });
+  return v === "" || mal ? "" : n;
+}
 const _SALA_OX_NUEVAS = _SALA_OX_KEYS.filter(function(k){ return _SALA_OX_ANTES.indexOf(k) === -1; });
 /* 2026-12-10 (usuario) · LA TEMPERATURA AMBIENTE, cada 2 horas: «a lado de cada hora … otra columna denominada: Amb.», la de la
    sala y a su lado la del ambiente. Una por cada hora de temperatura, en el MISMO orden; mismo rango (0–40 °C) y misma regla:
@@ -21740,7 +21751,7 @@ async function madSalasCopiarWsp(){
   const filas = _collectSalasGrid(fecha);
   const zonas = _collectZonasGrid(fecha);
   const m = madSalasTextoWsp(filas, fecha, zonas);
-  /* 2026-12-25 (diagnóstico, punto 8; usuario: «Copiar y avisar cuál falta») · una temperatura fuera de rango no entra en el
+  /* 2026-12-25 (diagnóstico, punto 8; usuario: «Copiar y avisar cuál falta») · una lectura fuera de rango no entra en el
      mensaje (va la de la hora anterior) y no se decía. De las zonas, sólo las que salen en el mensaje. */
   const fuera = (filas.fueraDeRango || []).concat((zonas.fueraDeRango || []).filter(function(x){
     return _MAD_WSP_AREAS.some(function(par){ return par[0] === x.sala; });
@@ -21798,7 +21809,7 @@ function _collectSalasGrid(fechaOverride){
       if(fuera){ fueraDeRango.push({ sala: sala, hora: (k.indexOf("amb_") === 0 ? "Temperatura ambiente " : k.indexOf("ent_") === 0 ? "Temperatura de entrada " : "Temperatura ") + parseInt(k.replace(/^(temp|amb|ent)_/,""),10) + ":00", valor: v }); data[k] = ""; return; }
       data[k] = n; hasAny = true;
     });
-    _SALA_OX_KEYS.forEach(k =>   { const v = g(k); if(v !== ""){ data[k] = sanitizeNum(v,0,20); hasAny = true; } else { data[k] = ""; } });
+    _SALA_OX_KEYS.forEach(k => { data[k] = _madLeeOx(fp.querySelector('[name="sg_' + si + '_' + k + '"]'), k, sala, fueraDeRango); if(data[k] !== "") hasAny = true; });
     if(hasAny) result.push(data);
   });
   /* Los rechazos viajan PEGADOS al array y no en un global: así quien no los mira (el
@@ -21860,8 +21871,9 @@ function saveMadSalasGrid(opts){
   const _fuera = (rows.fueraDeRango || []).concat(zRows.fueraDeRango || []);
   if(_fuera.length){
     const _it = _fuera[0];
-    const _msg = _it.sala + " · " + _it.hora + ": " + _it.valor + " °C está fuera de rango (permitido "
-      + _SALA_TEMP_MIN + " a " + _SALA_TEMP_MAX + " °C)."
+    const _u = _it.ox ? " mg/L" : " °C";
+    const _msg = _it.sala + " · " + _it.hora + ": " + _it.valor + _u + " está fuera de rango (permitido "
+      + (_it.ox ? _SALA_OX_MIN + " a " + _SALA_OX_MAX : _SALA_TEMP_MIN + " a " + _SALA_TEMP_MAX) + _u + ")."
       + (_fuera.length > 1 ? " Y " + (_fuera.length - 1) + " celda(s) más." : "");
     if(!silent){ toast(_msg + " Corrige el dato antes de guardar.", "err", 6500); return -1; }
     toast(_msg + " Esa celda NO se guardó; el resto sí.", "warn", 6500);
@@ -22084,9 +22096,8 @@ function _collectZonasGrid(fechaOverride){
       data[k] = n; hasAny = true;
     });
     _SALA_OX_KEYS.forEach(k => {
-      const el = fp.querySelector('[name="zg_' + zi + '_' + k + '"]');
-      const v = el ? el.value : "";
-      if(v !== ""){ data[k] = sanitizeNum(v,0,20); hasAny = true; } else { data[k] = ""; }
+      data[k] = _madLeeOx(fp.querySelector('[name="zg_' + zi + '_' + k + '"]'), k, nombre, fueraDeRango);
+      if(data[k] !== "") hasAny = true;
     });
     if(hasAny) result.push(data);
   });

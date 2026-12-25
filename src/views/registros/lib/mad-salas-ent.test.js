@@ -273,6 +273,23 @@ describe('📋 Copiar Wsp · el botón', () => {
     expect(avisos.at(-1)).toMatch(/Torre sin guardar/);
     expect(avisos.at(-1)).toMatch(/Sala 3, Colector 1 \(RAS\) sin sincronizar/);
   });
+  /* 2026-12-25 (diagnóstico, punto 60) · 55 por 5.5 se guardaba y se enviaba como 20. */
+  it('🔴 un O₂ fuera de rango no se recorta a 20: se dice, no se guarda y no va en el mensaje (Salas y Zonas)', async () => {
+    pon('Sala 3', { temp_08: '28.1', ox_06: '5.3', ox_08: '55' });
+    ponZ('Torre', { ox_06: '5.4', ox_08: '61' });
+    avisos.length = 0;
+    expect(H.saveMadSalasGrid()).toBe(-1);
+    expect(avisos.at(-1)).toContain('Sala 3 · Oxígeno 8:00: 55 mg/L está fuera de rango (permitido 0 a 20 mg/L). Y 1 celda(s) más');
+    const celda = document.querySelector('#fp-zonas [name="zg_' + zon('Torre') + '_ox_08"]');
+    expect(celda.classList.contains('inp-bad')).toBe(true);
+    await H.madSalasCopiarWsp();
+    expect(copiado).toContain('Oxígeno: 5,3');
+    expect(copiado).not.toMatch(/\b(20|55|61)\b(?!\/)/);
+    expect(avisos.at(-1)).toContain('Sala 3, oxígeno 8:00 (55); Torre, oxígeno 8:00 (61)');
+    pon('Sala 3', { ox_08: '5.5' }); ponZ('Torre', { ox_08: '20' });   // el tope mismo vale
+    expect(H.saveMadSalasGrid()).not.toBe(-1);
+    expect(celda.classList.contains('inp-bad')).toBe(false);
+  });
   /* 2026-12-25 (diagnóstico, punto 8) */
   it('🔴 una temperatura fuera de rango no va en el mensaje, y se dice cuál (antes salía la hora anterior, en silencio)', async () => {
     pon('Sala 3', { temp_12: '28.1', temp_14: '289' });
