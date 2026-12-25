@@ -24,7 +24,7 @@ beforeAll(async () => {
     + '\nH.olvidar=function(){ _eqaForm=null; _eqaImg=null; _eqaHojaMem=null; _eqaLeida=0; _eqaVista=""; _eqaSolo=false; _eqaGrupoSel="tab"; curMod=13; curTab="equipos"; };'
     + '\nH.recargar=function(){ _eqaForm=null; _eqaImg=null; _eqaHojaMem=null; };'
     + '\nH.firmar=function(k){ _eqaImg[k]="data:image/png;base64,FIRMA"+k; };\n})();')(window, document, globalThis.localStorage, globalThis);
-  H.pon({ toast: (m) => avisos.push(m), post: async (p, u, o) => { envios.push({ p, o }); return entrega; }, hoja: async () => hoja, copiar: async (t) => { H.copiado = t; return true; } });
+  H.pon({ toast: (m) => avisos.push(m), post: async (p, u, o) => { envios.push({ p, o }); if (H.alEnviar) H.alEnviar(); return entrega; }, hoja: async () => hoja, copiar: async (t) => { H.copiado = t; return true; } });
 });
 const $ = (s) => document.querySelector('#fp-equipos ' + s);
 const $$ = (s) => [...document.querySelectorAll('#fp-equipos ' + s)];
@@ -40,7 +40,7 @@ const alta = (d) => eqaSuceso({ registro: 'Alta', fecha: '2026-01-01', id: 'V' +
 beforeEach(async () => {
   globalThis.localStorage.clear();
   H.olvidar();
-  avisos = []; envios = []; entrega = true; window.confirm = () => true;
+  avisos = []; envios = []; entrega = true; H.alEnviar = null; window.confirm = () => true;
   hoja = [alta({ eqId: 'A' }), alta({ eqId: 'B', cable: 'Extraviado', depto: 'Maduración' }), alta({ eqId: 'C', estado: 'Extraviado', depto: 'Algas' }), alta({ eqId: 'O', equipo: 'Oxigenómetro', codigo: 'OX1' }), alta({ eqId: 'P', equipo: 'Oxigenómetro', codigo: 'OX2', depto: 'Cosecha' })].map(fila);
   H.renderEqa();
   await H.eqaTraer(false);
@@ -158,6 +158,13 @@ describe('🧰 Equipos · la pantalla', () => {
     expect(H.loadEqa()[0].synced).toBe(false);
     H._reconcileMark({ kind: 'eqa', keys: [r.id + '@' + r.ts] });
     expect(H.loadEqa()[0].synced).toBe(true);
+  });
+  it('🔴 lo corregido MIENTRAS se envía sigue pendiente: lo que viajó fue la versión de antes', async () => {
+    accion('Edición'); pon('codigo', 'N1'); elegir('quien', 'Z'); pon('detalle', 'm');
+    H.alEnviar = () => { const l = JSON.parse(localStorage.getItem('larv4_eqa_records')); l[0].ts += 5; l[0].data.codigo = 'N2'; localStorage.setItem('larv4_eqa_records', JSON.stringify(l)); };
+    await H.eqaEnviar();
+    expect(envios).toHaveLength(1);
+    expect([H.loadEqa()[0].synced, H.loadEqa()[0].data.codigo]).toEqual([false, 'N2']);
   });
   it('🔴 las firmas viejas se borran, menos las de lo que no se ha enviado', () => {
     const v = JSON.stringify({ ts: Date.now() - 22 * 86400000 });

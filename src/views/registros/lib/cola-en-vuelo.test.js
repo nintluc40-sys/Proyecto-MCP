@@ -311,8 +311,9 @@ describe('🔴 nadie marca «enviado» por su cuenta al terminar un envío', () 
 
   it('🔴 sólo marcan quienes comparan la versión', () => {
     const marcan = lineas.filter((l) => /\.synced\s*=\s*true/.test(l.t)).map((l) => funcionDe(l.n));
-    /* Score, Auditoría y Mantenimiento buscan el registro por id Y versión (x.ts === rec.ts): lo corregido no casa. */
-    const fuera = [...new Set(marcan)].filter((f) => !['_reconcileFichas', '_reconcileMark'].includes(f) && !/Score|Aud|Mnt|mnt/.test(f));
+    /* Score, Auditoría, Mantenimiento y Equipos (2026-12-25; equipos-ast-ficha.test.js) buscan el registro por id Y versión
+       (x.ts === rec.ts): lo corregido no casa. */
+    const fuera = [...new Set(marcan)].filter((f) => !['_reconcileFichas', '_reconcileMark'].includes(f) && !/Score|Aud|Mnt|mnt|PendingEqa$/.test(f));
     expect(fuera).toEqual([]);
   });
 
