@@ -5001,8 +5001,10 @@ function clearCSData(){
    Al cambiar la Cantidad Sembrada (población inicial), la supervivencia de los
    días YA registrados de la corrida en curso queda obsoleta (sv = po ÷ CS). Esta
    utilidad recalcula esos días desde el historial local de Población y los reenvía
-   a Google Sheets (upsert Fecha+Módulo+Tanque; el GAS fusiona por columna, así que
-   solo se actualiza la columna de supervivencia/población). Los PDFs se regeneran
+   a Google Sheets (upsert Fecha+Módulo+Tanque; el GAS fusiona por columna y conserva
+   lo que llega vacío). 2026-12-25 (diagnóstico, punto 7; usuario: «Sólo la supervivencia»):
+   de los días ANTERIORES viaja sólo la supervivencia —antes, la fila entera de Población
+   de este equipo, que pisaba lo corregido desde otro—; la ficha de hoy, completa. Los PDFs se regeneran
    a demanda (no se puede editar un PDF ya guardado). NO requiere re-deploy del GAS.
 ══════════════════════════════════════════ */
 let _recalcAffected = {};   // fecha -> snapshot de Población recalculado (para el PDF)
@@ -5103,6 +5105,8 @@ async function recalcSurvivalForCorrida(){
       _recalcStatus[f] = "…"; _recalcRenderPanel(fechas, "");
       try{
         const payload = buildDatosPayload(curMod, ["poblacion"], { dataByFicha:{ poblacion:_recalcAffected[f] }, fecha:f });
+        // Fecha · Corrida · Módulo · Tanque · Supervivencia; sin supervivencia no hay nada que mandar de ese tanque.
+        if(f !== _recalcHoyP) payload.rows = payload.rows.filter(r => r[4] !== "").map(r => r.map((v, c) => c <= 4 ? v : ""));
         if(!payload.rows.length){ _recalcStatus[f] = "sin filas"; _recalcRenderPanel(fechas, ""); continue; }
         /* H1 · el `false` de postPayload NO significa error. «encolado» (el dato se
            entrega y se verifica solo) y «en curso» (ya hay un envío de esta hoja en

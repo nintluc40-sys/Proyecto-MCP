@@ -15,7 +15,7 @@ import { join } from 'node:path';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['saveE', 'loadE', 'saveCS', '_persistStdCorr', 'recalcSurvivalForCorrida', '_invalidateLoadE', '_lastSyncFingerprint'];
+const EXPORTAR = ['saveE', 'loadE', 'saveCS', '_persistStdCorr', 'recalcSurvivalForCorrida', '_invalidateLoadE', '_lastSyncFingerprint', 'saveHistList', '_recalcStatus'];
 const H = {};
 const envios = [];
 
@@ -87,5 +87,25 @@ describe('A11 · recalcular la supervivencia', () => {
     const col = env.headers.findIndex((h) => /supervivencia/i.test(h));
     expect(col).toBeGreaterThan(-1);
     expect(env.rows.map((r) => Number(String(r[col]).replace(',', '.')))).toContain(80);   // viaja «80,00»; antes, «90,00»
+  });
+
+  /* 2026-12-25 (diagnóstico, punto 7) · viajaba la fila entera de este equipo, y pisaba lo corregido desde otra tablet. */
+  it('🔴 de un día ANTERIOR viaja sólo la supervivencia; la ficha de hoy, completa', async () => {
+    const AYER = iso(new Date(Date.now() - 864e5));
+    H._persistStdCorr({ corrida: '601' });
+    const datos = { corrida: '601', tec: 'Analista A', po_0: '800', sv_0: '90.00', lt_0: 'L1', e_0: 'Z3', sal_0: '30', lt_1: 'L1', e_1: 'Z3' };
+    H.saveHistList(MOD, [{ id: 'h1', ficha: 'poblacion', fecha: AYER, ts: Date.now(), data: { ...datos, fecha: AYER } }]);
+    H.saveE(MOD, 'poblacion', { ...datos, fecha: HOY }, true);
+    H.saveCS(MOD, { si_0: 1000 });
+    await H.recalcSurvivalForCorrida();
+    const de = (f) => envios.filter((x) => x.rows.some((r) => r[0] === f));
+    expect([de(AYER).length, de(HOY).length]).toEqual([1, 1]);
+    const [ayer] = de(AYER);
+    expect(ayer.rows, 'el TQ 2 no tiene supervivencia: no viaja').toHaveLength(1);
+    expect(ayer.rows[0]).toHaveLength(ayer.headers.length);
+    expect(ayer.rows[0].slice(0, 5)).toEqual([AYER, '601', 'M01', 'TQ 1', '80,00']);
+    expect(ayer.rows[0].slice(5).every((v) => v === ''), JSON.stringify(ayer.rows[0])).toBe(true);
+    const hoy = de(HOY)[0], i = (n) => hoy.headers.indexOf(n);
+    expect([hoy.rows[0][i('Población')], hoy.rows[0][i('Lote')], hoy.rows[0][i('Estadío')]]).toEqual([800000, 'L1', 'Z3']);
   });
 });
