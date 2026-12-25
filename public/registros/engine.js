@@ -9652,12 +9652,6 @@ function applyMadFilters(ficha, list){
     const d = r.data || {};
     if(f.fecha && d.fecha !== f.fecha) return false;
     if(f.sala  && d.sala  !== f.sala)  return false;
-    if(f.lote  && String(d.lote||"").toLowerCase().indexOf(String(f.lote).toLowerCase()) === -1) return false;
-    if(f.search){
-      const s = String(f.search).toLowerCase();
-      const hay = Object.values(d).some(v => String(v==null?"":v).toLowerCase().indexOf(s) !== -1);
-      if(!hay) return false;
-    }
     return true;
   }).sort((a,b) => (b.ts||0) - (a.ts||0));
 }
@@ -23772,8 +23766,6 @@ function downloadMadPDF(ficha){
   const fParts = [];
   if(fl.fecha)  fParts.push("Fecha: "+fl.fecha);
   if(fl.sala)   fParts.push("Sala: "+fl.sala);
-  if(fl.lote)   fParts.push("Lote: "+fl.lote);
-  if(fl.search) fParts.push("Búsqueda: "+fl.search);
   const filterStr = fParts.length ? fParts.join(' · ') : 'Todos los registros';
 
   const code3 = ficha === 'salas' ? 'SAL' : 'TAN';
