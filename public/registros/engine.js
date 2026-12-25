@@ -25035,14 +25035,14 @@ function _bioHistBlock(curFecha, preList, curSid){
     .filter(Boolean).sort((a,b)=> b.localeCompare(a));
   const nAnalisis = Object.keys(porSid).length;
   const head = `<div class="alg-hist-h" style="border-bottom-color:#fbcfe8">
-      <div class="alg-hist-h-l" style="color:#9d174d">🧬 Historial de análisis (48 h)
+      <div class="alg-hist-h-l" style="color:#9d174d">🧬 Historial de análisis (lo enviado, 48 h)
         <span class="alg-hist-cnt" style="background:#db2777">${nAnalisis} análisis · ${fechas.length} día(s)</span></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${fechas.length ? `<button class="btn bd" type="button" onclick="clearAllBio()" style="font-size:10.5px;padding:5px 10px">🗑 Borrar todo</button>` : ""}
       </div></div>`;
   if(!fechas.length){
     return `<div class="alg-hist" style="background:#fdf2f8;border-color:#fbcfe8">${head}
-      <div class="alg-hist-empty" style="border-color:#fbcfe8;color:#9d174d">Aún no hay muestras guardadas. Guarda la grilla para verlas aquí (se conservan 48 h).</div></div>`;
+      <div class="alg-hist-empty" style="border-color:#fbcfe8;color:#9d174d">Aún no hay muestras guardadas. Guarda la grilla para verlas aquí (sin enviar se conservan hasta enviarlas; enviadas, 48 h).</div></div>`;
   }
   const items = fechas.map(f=>{
     const delDia = bioSesDelDia(f, ses).filter(x => porSid[x.sid]);
@@ -25070,7 +25070,7 @@ function _bioHistBlock(curFecha, preList, curSid){
   }).join("");
   return `<div class="alg-hist" style="background:#fdf2f8;border-color:#fbcfe8">${head}
     <div class="alg-hist-list">${items}</div>
-    <div style="margin-top:8px;font-size:10.5px;color:#9d174d;line-height:1.6">ℹ️ Cada análisis se conserva localmente <b>48 h</b>. <b>👁</b> lo carga en la grilla; <b>🗑</b> borra solo lo local (no afecta a Google Sheets). Sincronizar un análisis <b>no toca</b> las filas de los demás.</div></div>`;
+    <div style="margin-top:8px;font-size:10.5px;color:#9d174d;line-height:1.6">ℹ️ Lo que aún no se ha enviado se conserva hasta enviarlo; lo enviado, <b>48 h</b> más. <b>👁</b> lo carga en la grilla; <b>🗑</b> borra solo lo local (no afecta a Google Sheets). Sincronizar un análisis <b>no toca</b> las filas de los demás.</div></div>`;
 }
 function bioVerSes(sid){
   const ses = bioSes(sid);
@@ -25107,7 +25107,7 @@ function clearAllBio(){
   const list = _bioRaw();
   if(list.length === 0){ toast("El historial ya está vacío","info",2000); return; }
   if(!_quitarConCola(_colaLleva("bio", function(){ return true; }), list.some(r => r && !r.synced), "el historial de Biomol", false,
-    "¿Borrar TODAS las "+list.length+" muestra(s) locales del historial Biomol (48 h)?\nNo afecta a lo ya enviado a Google Sheets.")) return;   // T6.6
+    "¿Borrar TODAS las "+list.length+" muestra(s) locales del historial Biomol?\nNo afecta a lo ya enviado a Google Sheets.")) return;   // T6.6
   _bioSave([]);
   _bioSesMem = {};
   _bioSesSave({});
@@ -30590,7 +30590,7 @@ function trasHistHtml(){
         + '</div>'
         + '<button class="th-x" type="button" onclick="trasHistCerrar()" aria-label="Cerrar historial">✕</button>'
       + '</div>'
-      + '<div class="th-aviso">Se guardan <b>48 horas</b> en este teléfono. «✅ Llegó al Sheet» es lo que confirmó el servidor al sincronizar, no una suposición.</div>'
+      + '<div class="th-aviso">Sin enviar se guardan hasta enviarlos; enviados, <b>48 horas</b> más. «✅ Llegó al Sheet» es lo que confirmó el servidor al sincronizar, no una suposición.</div>'
       + '<div class="th-list">' + cuerpo + '</div>'
     + '</div>'
   + '</div>';
@@ -30781,7 +30781,7 @@ function trasFotosHtml(){
         + '</div>'
         + '<button class="tf-x" type="button" onclick="trasFotosCerrar()" aria-label="Cerrar fotos">✕</button>'
       + '</div>'
-      + '<div class="tf-aviso">Se guardan <b>48 horas</b> en este teléfono, junto al viaje. '
+      + '<div class="tf-aviso">Se guardan en este teléfono con su viaje: hasta enviarlo y <b>48 horas</b> más. '
         + '<b>No</b> se envían a Google Sheets.</div>'
       + '<div class="tf-list">' + cuerpo + '</div>'
       + '<div class="tf-pie">'
