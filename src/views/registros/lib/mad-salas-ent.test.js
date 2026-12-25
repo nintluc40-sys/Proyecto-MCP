@@ -273,6 +273,19 @@ describe('📋 Copiar Wsp · el botón', () => {
     expect(avisos.at(-1)).toMatch(/Torre sin guardar/);
     expect(avisos.at(-1)).toMatch(/Sala 3, Colector 1 \(RAS\) sin sincronizar/);
   });
+  /* 2026-12-25 (diagnóstico, punto 8) */
+  it('🔴 una temperatura fuera de rango no va en el mensaje, y se dice cuál (antes salía la hora anterior, en silencio)', async () => {
+    pon('Sala 3', { temp_12: '28.1', temp_14: '289' });
+    ponZ('Torre', { temp_08: '291' });
+    document.querySelector('#fp-zonas [name="zg_' + H.MAD_ZONAS_FILAS.findIndex((f) => f.tanque !== '') + '_temp_08"]').value = '299';   // no es del mensaje
+    await H.madSalasCopiarWsp();
+    expect(copiado).toContain('Tanques: 28,1');
+    expect(avisos.at(-1)).toContain('Fuera de rango, NO va en el mensaje: Sala 3, temperatura 14:00 (289); Torre, temperatura 8:00 (291)');
+    expect(avisos.at(-1)).not.toContain('299');
+    pon('Sala 3', { temp_12: '', temp_14: '289' });
+    await H.madSalasCopiarWsp();
+    expect(avisos.at(-1)).toMatch(/No hay temperaturas.*Sala 3, temperatura 14:00 \(289\)/);
+  });
   it('🔴 está en la ficha y copia lo de PANTALLA', async () => {
     expect(document.getElementById('sal-wsp-btn').getAttribute('onclick')).toBe('madSalasCopiarWsp()');
     pon('Sala 3', { temp_08: '28.1', ent_08: '29', amb_08: '27.4', ox_06: '5.3' });

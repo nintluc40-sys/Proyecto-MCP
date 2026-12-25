@@ -21700,7 +21700,14 @@ async function madSalasCopiarWsp(){
   const filas = _collectSalasGrid(fecha);
   const zonas = _collectZonasGrid(fecha);
   const m = madSalasTextoWsp(filas, fecha, zonas);
-  if(!m.texto){ toast("No hay temperaturas de sala ni lecturas de las áreas extras en la grilla para copiar.", "warn", 4000); return m; }
+  /* 2026-12-25 (diagnóstico, punto 8; usuario: «Copiar y avisar cuál falta») · una temperatura fuera de rango no entra en el
+     mensaje (va la de la hora anterior) y no se decía. De las zonas, sólo las que salen en el mensaje. */
+  const fuera = (filas.fueraDeRango || []).concat((zonas.fueraDeRango || []).filter(function(x){
+    return _MAD_WSP_AREAS.some(function(par){ return par[0] === x.sala; });
+  }));
+  const ojoFuera = fuera.length ? " · ⚠ Fuera de rango, NO va en el mensaje: " + fuera.slice(0, 3).map(function(x){
+    return x.sala + ", " + x.hora.charAt(0).toLowerCase() + x.hora.slice(1) + " (" + x.valor + ")"; }).join("; ") + (fuera.length > 3 ? " y " + (fuera.length - 3) + " más" : "") : "";
+  if(!m.texto){ toast("No hay temperaturas de sala ni lecturas de las áreas extras en la grilla para copiar." + ojoFuera, "warn", ojoFuera ? 8000 : 4000); return m; }
   const usadas = filas.filter(function(d){ return m.salas.indexOf(d.sala) !== -1; });
   const p = _madWspPendientes(usadas, fecha);
   const pz = _madWspPendientesZonas(zonas.filter(function(z){
@@ -21711,8 +21718,8 @@ async function madSalasCopiarWsp(){
   const ok = await _madCopiarTexto(m.texto);
   if(!ok){ window.prompt("Copia el mensaje:", m.texto); return m; }
   const ojo = (p.sinGuardar.length ? " · ⚠ Ojo: " + p.sinGuardar.join(", ") + " sin guardar" : "")
-            + (p.sinSync.length ? " · ⚠ " + p.sinSync.join(", ") + " sin sincronizar" : "");
-  toast("📋 Copiado para WhatsApp: " + m.salas.length + " sala(s)" + (m.areas.length ? " y " + m.areas.length + " área(s) extra" : "") + ojo, ojo ? "warn" : "ok", ojo ? 7000 : 3000);
+            + (p.sinSync.length ? " · ⚠ " + p.sinSync.join(", ") + " sin sincronizar" : "") + ojoFuera;
+  toast("📋 Copiado para WhatsApp: " + m.salas.length + " sala(s)" + (m.areas.length ? " y " + m.areas.length + " área(s) extra" : "") + ojo, ojo ? "warn" : "ok", ojoFuera ? 10000 : ojo ? 7000 : 3000);
   m.pendientes = p;
   return m;
 }

@@ -633,7 +633,8 @@ zonas suman **Reservorio 3** (bajo el 2) y **Torre** (bajo RAS), por área y sin
 temperatura del tanque, con su Entrada y su Ambiente, y el último O₂ del día. Debajo va **«Áreas extras: (C; O2)»**:
 Playa, Colector 1 (RAS), Reservorio 1 y 2, Colector 3 (RAS) y Torre, en ese orden, una línea por área con «temperatura; oxígeno». Se toman con la
 misma regla que las salas; si su hora no es la de la cabecera, va al lado, y la lectura que falta sale «—». El área
-Ambiente y los tanques de las salas de desove no salen. El aviso dice qué sala o área no está guardada o sincronizada.
+Ambiente y los tanques de las salas de desove no salen. El aviso dice qué sala o área no está guardada o sincronizada, y
+(2026-12-25) qué temperatura está fuera de rango y por eso no va en el mensaje.
 *(2026-12-22.)* En las zonas, **Reservorio 3** pasó a llamarse **Colector 3 (RAS)** y **RAS**, **Colector 1 (RAS)**,
 cada una en su puesto; la fila **Ambiente** se quitó de la grilla. La hoja no se tocó: lo guardado con «RAS» se lee
 como «Colector 1 (RAS)» y lo guardado con «Reservorio 3» (el 22-12 por la mañana, desde una tablet aún sin
