@@ -52,6 +52,18 @@ describe('punto 16 · el nombre del TXT lleva la fecha (y la hora) LOCALES', () 
     expect([new Date().getDate(), new Date().getHours()]).toEqual([14, 20]);
   });
 
+  it('🔴 punto 29 (2026-12-25) · cada alerta del TXT lleva su unidad: el animal por gramo, el agua por mL', async () => {
+    vi.setSystemTime(new Date('2026-11-15T13:05:00Z'));
+    store.globalData = datos(); store.globalData.push({ ...datos()[0], 'TQ/N°': '2', 'Tipo de muestra': 'Agua', 'V.Totales UFC': '90000' });
+    root.innerHTML = ''; microbiologiaView(root); click(root.querySelector('[data-mic-sub="bacteriologia"]')); click(root.querySelector('[data-mic-ap="petri"]'));
+    click(root.querySelector('[data-mic-export="txt"]'));
+    const txt = await URL.createObjectURL.mock.calls.at(-1)[0].text();
+    const alertas = txt.split('\n').filter((l) => /^ {2}\[/.test(l));
+    expect(alertas.length).toBeGreaterThan(0);
+    expect(alertas.every((l) => / UFC\/(mL|g) · /.test(l)), alertas.join('\n')).toBe(true);
+    expect([alertas.some((l) => l.includes('UFC/mL')), alertas.some((l) => l.includes('UFC/g'))]).toEqual([true, true]);
+  });
+
   it('🔴 Bacteriología a las 20:30 del 14-11 en Ecuador: «reporte_microbiologia_2026-11-14.txt», no el del 15', () => {
     vi.setSystemTime(new Date('2026-11-15T01:30:00Z'));
     abrir('bacteriologia');

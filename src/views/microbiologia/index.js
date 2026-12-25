@@ -2657,7 +2657,7 @@ function doExport() {
   ];
   if (alerts.length) {
     lines.push('ALERTAS', '─'.repeat(40));
-    alerts.sort((a, b) => NIVEL_RANK[b.nivel] - NIVEL_RANK[a.nivel]).forEach((r) => lines.push(`  [${r.nivel}] ${r.label} — ${fmtNum(r.ufc)} UFC · C${r.corrida} · ${r.modSalaLabel || '—'} ${r.ubicacion || ''} · ${r.fecha ? fmtShort(r.fecha) : ''}`));
+    alerts.sort((a, b) => NIVEL_RANK[b.nivel] - NIVEL_RANK[a.nivel]).forEach((r) => lines.push(`  [${r.nivel}] ${r.label} — ${fmtNum(r.ufc)} ${unidadUFC(r.formatoKey, r.tipoMuestra)} · C${r.corrida} · ${r.modSalaLabel || '—'} ${r.ubicacion || ''} · ${r.fecha ? fmtShort(r.fecha) : ''}`));
   }
   lines.push('', '='.repeat(52));
   const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8;' });
