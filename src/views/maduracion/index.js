@@ -98,6 +98,11 @@ const diaMes = (d) => String(d.getDate()).padStart(2, '0') + '/' + String(d.getM
 /* ============================================================
    VISTA
    ============================================================ */
+/** El filtro de la vista: sala, tanque, lote, código y mes. */
+function filtroVista() {
+  return makeFilter({ sala: vState.sala, tanque: vState.tanque, lote: vState.lote, codigo: vState.codigo, month: vState.month });
+}
+
 export function maduracionView(root) {
   if (!store.globalData.length) {
     root.innerHTML = esqueletoHTML();   // V9 · la silueta de la vista mientras cargan los datos
@@ -138,7 +143,7 @@ export function maduracionView(root) {
   const codigos = codigosOf(model, vState.lote, vState.sala, vState.tanque);
   if (vState.codigo && !codigos.includes(vState.codigo)) vState.codigo = null;
 
-  const f = makeFilter({ sala: vState.sala, tanque: vState.tanque, lote: vState.lote, codigo: vState.codigo, month: vState.month });
+  const f = filtroVista();
 
   let h = headHTML();
   h += `<div class="mc-filters">
@@ -661,7 +666,7 @@ function resultadosBusquedaHTML(model) {
 function refreshBusqueda(root) {
   if (!_model || !root.querySelector('#mcSearchRes')) return;
   const tmp = document.createElement('div');
-  tmp.innerHTML = renderHembras(_model, makeFilter({ sala: vState.sala, tanque: vState.tanque, lote: vState.lote, codigo: vState.codigo, month: vState.month }));
+  tmp.innerHTML = renderHembras(_model, filtroVista());
   ['#mcSearchRes', '#mcRankCard', '.mc-search-hint'].forEach((s) => {
     const viejo = root.querySelector(s), nuevo = tmp.querySelector(s);
     if (viejo && nuevo) viejo.replaceWith(nuevo);

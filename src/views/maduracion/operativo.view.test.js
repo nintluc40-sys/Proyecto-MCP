@@ -635,7 +635,7 @@ describe('Maduración · operativo · 🏠 Salas · la temperatura y el oxígeno
     click(root.querySelector('[data-mop-amb-modo="periodo"]'));
     expect(root.querySelector('[data-mop-amb-dia]')).toBeNull();
     expect(root.querySelector('.mop-amb-ctl').textContent).toContain('30 días');
-    expect(root.querySelectorAll('.mop-det-h')[1].textContent).toBe('💧 Oxígeno disuelto (4 lecturas al día)');
+    expect(root.querySelectorAll('.mop-det-h')[1].textContent).toBe('💧 Oxígeno disuelto por hora');   // punto 26 · desde el 21-12 son hasta 12, no 4
     click(root.querySelector('[data-mop-amb-modo="dia"]'));
     expect(diaElegido(), 'y vuelve con el mismo día').toBe('2026-09-18');
   });

@@ -1931,7 +1931,7 @@ function detalleHTML(d, p, F) {
     <div class="mop-det-grid">
       ${amb.ctl}
       <div><h5 class="mop-det-h">🌡️ Temperatura por hora</h5>${amb.dia ? amb.dia.temp : calor}</div>
-      <div><h5 class="mop-det-h">${amb.dia ? '💧 Oxígeno disuelto por hora' : '💧 Oxígeno disuelto (4 lecturas al día)'}</h5>${amb.dia ? amb.dia.ox : ox}</div>
+      <div><h5 class="mop-det-h">💧 Oxígeno disuelto por hora</h5>${amb.dia ? amb.dia.ox : ox}</div>
       <div class="mop-det-ancho"><h5 class="mop-det-h">♀/♂ por tanque y densidad</h5><div class="mc-chart" style="height:250px"><canvas id="mopTq"></canvas></div></div>
       <div class="mop-det-ancho"><h5 class="mop-det-h">Tanques con animales</h5>${tabla}
         ${vacios.length ? `<p class="mc-note">Vacíos: ${vacios.map((n) => esc(n)).join(', ')}.</p>` : ''}</div>
