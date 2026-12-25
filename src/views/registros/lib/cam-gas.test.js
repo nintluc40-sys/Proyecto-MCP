@@ -254,6 +254,17 @@ describe('Camaronera · GAS · la firma', () => {
     }
     expect(g.hojas['Camaronera Encuestas']).toBe(undefined);
   });
+  it('🔴 una fila mal formada en el envío: no se guarda NINGUNA, ni las de antes', () => {
+    const g = gas(); const laura = como(g, LAURA);
+    laura({ cam: 'reservar', tanques: [tq(4), tq(5)] });
+    const buena = filaEnc(encuesta(), 5);
+    for (const mala of [null, 'texto', buena.slice(0, -1), buena.concat('de más')]) {
+      const r = laura({ cam: 'encuesta', headers: CAM_ENC_HEADERS, rows: [filaEnc(encuesta(), 4), mala] });
+      expect([r.status, r.message]).toEqual(['error', 'Encuesta inválida']);
+    }
+    expect(g.hojas['Camaronera Encuestas']).toBe(undefined);
+    expect(laura({ cam: 'encuesta', headers: CAM_ENC_HEADERS, rows: [filaEnc(encuesta(), 4), buena] }).resultados.map((x) => x.estado)).toEqual(['guardada', 'guardada']);
+  });
   it('🔴 la app vieja, sin columna de firma, no escribe', () => {
     const g = gas(); const laura = como(g, LAURA);
     laura({ cam: 'reservar', tanques: [tq(4)] });

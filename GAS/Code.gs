@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "b36a698fbfa5";
+const GAS_VERSION = "dd597b048b32";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -903,11 +903,12 @@ function camEncuesta_(ss, nombre, payload) {
   if (!Array.isArray(cab) || cab.length < 8 || cab.length > 80 || cab[0] !== "Fecha" || cab[cab.length - 1] !== "ID")
     return respond({ status: "error", message: "Encuesta inválida" });
   if (!Array.isArray(filas) || !filas.length || filas.length > CAM_RESERVAR_MAX) return respond({ status: "error", message: "Encuesta inválida" });
-  // La firma, antes de tocar el libro: sin ella (en cualquier fila) no se escribe nada, ni la hoja se crea.
+  // El tamaño de cada fila y su firma, antes de tocar el libro: si una está mal no se escribe ninguna, ni la hoja se crea.
   var cF = cab.indexOf("Firma");
   if (cF === -1) return respond({ status: "error", message: "Esquema desactualizado: esta app no pide la firma. Actualízala." });
   for (var j = 0; j < filas.length; j++) {
-    if (Array.isArray(filas[j]) && !camFirma_(filas[j][cF])) return respond({ status: "error", message: "Falta la firma: firma al final de la encuesta." });
+    if (!Array.isArray(filas[j]) || filas[j].length !== cab.length) return respond({ status: "error", message: "Encuesta inválida" });
+    if (!camFirma_(filas[j][cF])) return respond({ status: "error", message: "Falta la firma: firma al final de la encuesta." });
   }
   var ws = camHoja_(ss, CAM_HOJA_ENC, cab);
   var cabHoja = ws.getRange(1, 1, 1, ws.getLastColumn()).getValues()[0].map(function (h) { return camTxt_(h); });
@@ -924,7 +925,6 @@ function camEncuesta_(ss, nombre, payload) {
   var siguiente = ws.getLastRow() + 1, res = [];
   for (var i = 0; i < filas.length; i++) {
     var f = filas[i];
-    if (!Array.isArray(f) || f.length !== cab.length) return respond({ status: "error", message: "Encuesta inválida" });
     var mod = camMod_(f[cM]), corr = camCorr_(f[cC]), tq = camTq_(f[cT]);
     var k = camClaveTq_(mod, corr, tq);
     if (!mod || !corr || !tq || !mias[k]) { res.push({ modulo: mod, corrida: corr, tanque: tq, estado: "no-es-tuyo" }); continue; }
