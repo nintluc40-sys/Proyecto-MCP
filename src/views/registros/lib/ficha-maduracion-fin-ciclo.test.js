@@ -15,7 +15,7 @@ import {
 const base = () => ({
   fecha: '2026-09-08',
   cierres: [
-    { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 12.5, fechaMetabisulfito: '2026-09-09', machos: 40, hembras: 60, observaciones: '' },
+    { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 12.5, fechaMetabisulfito: '2026-09-09', machos: 40, hembras: 60, pesoPromMachos: 45, pesoPromHembras: 55, observaciones: '' },
   ],
 });
 
@@ -142,7 +142,7 @@ describe('Fin de Ciclo · rojos y pesos por lote, peso total del registro', () =
   const conPesos = () => {
     const m = base();
     m.cierres[0] = Object.assign(m.cierres[0], { rojos: 3, pesoPromMachos: '45.5', pesoPromHembras: 60 });
-    m.cierres.push({ lote: 'BC', tipo: 'Parcial', motivo: 'Pedido', machos: 10, hembras: 0, pesoPromMachos: '38.25' });
+    m.cierres.push({ lote: 'BC', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 3, machos: 10, hembras: 0, pesoPromMachos: '38.25' });
     return Object.assign(m, { pesoTotal: '12.4', registro: 'R-MFJ3K2QX7A' });
   };
 
@@ -161,18 +161,21 @@ describe('Fin de Ciclo · rojos y pesos por lote, peso total del registro', () =
     expect(validarFinCiclo(conPesos())).toEqual({ errores: [], avisos: [] });
   });
 
-  it('sin cifras van VACÍAS (el MERGE conserva la celda), y una inválida también, con aviso', () => {
-    const sin = buildFinRows(base())[0];
+  it('sin cifras van VACÍAS (el MERGE conserva la celda), y una inválida también, y lo dice', () => {
+    const vacio = base(); delete vacio.cierres[0].pesoPromMachos;
+    const sin = buildFinRows(vacio)[0];
     expect([sin[col('Rojos')], sin[col('Peso promedio machos (g)')], sin[col('Peso total (kg)')]]).toEqual(['', '', '']);
     const m = conPesos();
     m.pesoTotal = 'doce kilos';
     m.cierres[1].pesoPromMachos = 'mucho';
     expect(buildFinRows(m)[0][col('Peso total (kg)')]).toBe('');
     expect(buildFinRows(m)[1][col('Peso promedio machos (g)')]).toBe('');
-    expect(validarFinCiclo(m).avisos).toEqual([
-      'El peso promedio de machos de BC no es una cifra válida y no se guardará.',
-      'El peso total no es una cifra válida y no se guardará.',
-    ]);
+    expect(validarFinCiclo(m)).toEqual({
+      errores: ['Falta el peso promedio de machos (g) de BC.'],
+      avisos: ['El peso total no es una cifra válida y no se guardará.'],
+    });
+    m.cierres[1].pesoPromMachos = 38; m.cierres[1].pesoPromHembras = 'mucho';   // el del sexo que NO sale sólo avisa
+    expect(validarFinCiclo(m).avisos[0]).toBe('El peso promedio de hembras de BC no es una cifra válida y no se guardará.');
   });
 
   it('AVISO si un lote pesa un sexo que ese cierre no saca, o trae más rojos que animales', () => {
@@ -241,7 +244,7 @@ describe('Fin de Ciclo · validación', () => {
 
   it('el mismo lote con motivos DISTINTOS el mismo día sí vale', () => {
     const m = base();
-    m.cierres.push({ lote: 'AB', tipo: 'Parcial', motivo: 'Descarte parcial', machos: 5, hembras: 5 });
+    m.cierres.push({ ...m.cierres[0], motivo: 'Descarte parcial', machos: 5, hembras: 5 });
     expect(validarFinCiclo(m).errores).toEqual([]);
   });
 
@@ -278,9 +281,7 @@ describe('Fin de Ciclo · validación', () => {
   });
 
   /* ⚠⚠ EL METABISULFITO SON DOS DATOS QUE SÓLO VALEN JUNTOS. Medio registro es peor que
-     ninguno: parece completo. Aviso y no error, porque un cierre sin tratar es legítimo.
-     ⚠ Las tres ramas van por separado a propósito: con una sola prueba que mirara «hay algún
-     aviso», quitar dos de las tres comprobaciones sobreviviría a la mutación. */
+     ninguno: parece completo. 2026-12-27 (usuario): la dosis es OBLIGATORIA; antes, un cierre sin tratar valía. */
   /* 2026-09-16 (usuario, PE1.6): «la fecha de aplicación sale por defecto igual que la fecha del registro». Aquí se
      exigía un AVISO para la dosis sin fecha; con la fecha por defecto, esa dosis toma la del registro y no avisa. */
   it('🔴 una dosis SIN fecha toma la del registro: se escribe con ella y no avisa', () => {
@@ -292,12 +293,33 @@ describe('Fin de Ciclo · validación', () => {
     expect(buildFinRows(m)[0][col('Fecha aplicación')]).toBe('2026-09-08');
   });
 
-  it('AVISO si hay fecha de metabisulfito, DISTINTA de la del registro, pero no dosis', () => {
+  it('🔴 sin dosis de metabisulfito (vacía, cero o ilegible) NO se guarda, también en un Total sin animales', () => {
+    for (const v of ['', 0, '0', 'mucho', undefined]) {
+      const m = base();
+      m.cierres[0].metabisulfito = v;
+      expect(validarFinCiclo(m).errores, String(v)).toEqual(['Falta el metabisulfito (kg) de AB.']);
+    }
+    const t = base();
+    Object.assign(t.cierres[0], { tipo: 'Total', machos: 0, hembras: 0, pesoPromMachos: '', pesoPromHembras: '', metabisulfito: '' });
+    expect(validarFinCiclo(t).errores).toEqual(['Falta el metabisulfito (kg) de AB.']);
+  });
+
+  /* 2026-12-27 (usuario) · unos 210 de los 689 cierres de la hoja sacan un solo sexo: se pide el peso del que sale. */
+  it('🔴 el peso promedio es obligatorio para cada sexo que sale, y sólo para ése', () => {
+    const con = (d) => { const m = base(); Object.assign(m.cierres[0], d); return validarFinCiclo(m).errores; };
+    const faltaM = 'Falta el peso promedio de machos (g) de AB.', faltaH = 'Falta el peso promedio de hembras (g) de AB.';
+    expect(con({ pesoPromMachos: '', pesoPromHembras: '' })).toEqual([faltaM, faltaH]);
+    expect(con({ pesoPromMachos: 0 })).toEqual([faltaM]);
+    expect(con({ pesoPromHembras: 'x' })).toEqual([faltaH]);
+    expect(con({ machos: 0, pesoPromMachos: '' })).toEqual([]);
+    expect(con({ hembras: '', pesoPromHembras: '' })).toEqual([]);
+    expect(con({ hembras: '', pesoPromHembras: '', pesoPromMachos: '' })).toEqual([faltaM]);
+  });
+
+  it('🔴 cada cierre del registro lleva lo SUYO: que uno esté completo no salva al otro', () => {
     const m = base();
-    m.cierres[0].metabisulfito = '';            // la fecha del fixture (09-09) no es la del registro (09-08)
-    const { errores, avisos } = validarFinCiclo(m);
-    expect(errores).toEqual([]);
-    expect(avisos.some((a) => /tiene fecha pero no dosis/.test(a))).toBe(true);
+    m.cierres.push({ lote: 'BC', tipo: 'Parcial', motivo: 'Pedido', machos: 5, hembras: 0 });
+    expect(validarFinCiclo(m).errores).toEqual(['Falta el metabisulfito (kg) de BC.', 'Falta el peso promedio de machos (g) de BC.']);
   });
 
   it('🔴 la fecha que trae la tarjeta de salida (la del registro) SIN dosis ni avisa ni se escribe', () => {
@@ -321,16 +343,6 @@ describe('Fin de Ciclo · validación', () => {
     expect(avisos.some((a) => /no es una fecha válida/.test(a))).toBe(true);
   });
 
-  /* Y el caso que NO debe avisar: los dos puestos, o los dos vacíos. */
-  it('sin metabisulfito ninguno, no avisa nada de metabisulfito', () => {
-    const m = base();
-    m.cierres[0].metabisulfito = '';
-    m.cierres[0].fechaMetabisulfito = '';
-    const { errores, avisos } = validarFinCiclo(m);
-    expect(errores).toEqual([]);
-    expect(avisos.some((a) => /metabisulfito/i.test(a))).toBe(false);
-  });
-
   it('AVISO si el tipo no es uno de los dos conocidos', () => {
     const m = base();
     m.cierres[0].tipo = 'Definitivo';
@@ -352,7 +364,7 @@ describe('Fin de Ciclo · validación', () => {
   it('🔴 el mismo lote y motivo dos veces es ERROR, aunque traigan salas distintas', () => {
     const m = base();
     m.cierres[0].sala = 'Sala 1';
-    m.cierres.push({ lote: 'ab', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 2', machos: 5 });
+    m.cierres.push({ lote: 'ab', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 2', metabisulfito: 2, machos: 5, pesoPromMachos: 45 });
     expect(validarFinCiclo(m).errores).toEqual(['El lote AB se cierra dos veces por «Pedido» en esta fecha. Los dos escribirían la misma fila y el segundo borraría al primero: regístralos sumados.']);
   });
 });

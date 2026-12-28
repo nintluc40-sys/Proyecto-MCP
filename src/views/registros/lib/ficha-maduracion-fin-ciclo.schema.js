@@ -226,27 +226,26 @@ export function validarFinCiclo(model) {
 
     /* ⚠ El metabisulfito son DOS datos que sólo valen juntos: una dosis sin fecha no dice
        cuándo se trató, y una fecha sin dosis no dice cuánto. Medio registro es peor que
-       ninguno, porque parece completo. Aviso y no error: el cierre es válido sin tratar.
-       PE1.6 (2026-09-16, usuario): la fecha sale por DEFECTO igual que la del registro. Una dosis sin fecha toma esa,
-       así que ya no avisa; y una fecha sin dosis sólo avisa si NO es la del registro, porque ésa viene de salida en
-       cada tarjeta y avisarla en todos los lotes sin tratar sería un rojo que no significa nada. */
+       ninguno, porque parece completo.
+       PE1.6 (2026-09-16, usuario): la fecha sale por DEFECTO igual que la del registro; una dosis sin fecha toma esa.
+       2026-12-27 (usuario) · la DOSIS es obligatoria y mayor que 0: sin ella el cierre no se guarda. */
     const mbs = kg(x.metabisulfito);
     const fmbs = sanitizeStr(x.fechaMetabisulfito, 10);
-    if (fmbs !== '' && mbs === '' && fmbs !== sanitizeStr(m.fecha, 10)) {
-      avisos.push('El metabisulfito de ' + lote + ' tiene fecha pero no dosis.');
-    }
+    if (!(mbs > 0)) errores.push('Falta el metabisulfito (kg) de ' + lote + '.');
     if (fmbs !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(fmbs)) {
       avisos.push('La fecha de metabisulfito de ' + lote + ' no es una fecha válida.');
     }
 
-    /* Rojos y pesos promedio son del LOTE. Aviso y no error: el cierre vale sin ellos. Los rojos van dentro
-       de los machos y hembras que salen; un peso de un sexo que ese cierre no saca no cuadra con nada. */
+    /* Rojos y pesos promedio son del LOTE. Los rojos, aviso: van dentro de los machos y hembras que salen.
+       2026-12-27 (usuario) · el peso promedio es OBLIGATORIO para cada sexo que sale; el de uno que ese cierre no
+       saca no se pide y, si está, sólo avisa. */
     const rojos = int(x.rojos);
     if (rojos !== '' && rojos > (mach || 0) + (hemb || 0)) {
       avisos.push('Los rojos de ' + lote + ' (' + rojos + ') son más que los machos y hembras que salen: van dentro de ellos.');
     }
     [['pesoPromMachos', 'El peso promedio de machos', mach, 'machos'], ['pesoPromHembras', 'El peso promedio de hembras', hemb, 'hembras']].forEach(([k, et, n, sexo]) => {
       const crudo = x[k];
+      if (n > 0 && !(kg(crudo) > 0)) { errores.push('Falta el peso promedio de ' + sexo + ' (g) de ' + lote + '.'); return; }
       if (crudo === '' || crudo === null || crudo === undefined) return;
       const v = kg(crudo);
       if (v === '') avisos.push(et + ' de ' + lote + ' no es una cifra válida y no se guardará.');

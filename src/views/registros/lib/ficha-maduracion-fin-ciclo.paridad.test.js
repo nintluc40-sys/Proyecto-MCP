@@ -63,7 +63,12 @@ const api = motorFin();
 
 /* Cada modelo ejerce una rama distinta. Ya pasó tres veces en este módulo que un fixture
    incompleto dejaba una regla sin ejercer y la paridad daba verde sin significar nada. */
+/* 2026-12-27 · lo obligatorio, para los modelos que han de pasar o fallar por OTRA cosa. */
+const DOSIS = { metabisulfito: 5, pesoPromMachos: 45, pesoPromHembras: 55 };
 const MODELOS = {
+  'sin metabisulfito ni pesos (tres errores)': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', machos: 4, hembras: 6 }] },
+  'sólo hembras, sin el peso de machos (vale)': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 2, hembras: 6, pesoPromHembras: 55 }] },
+  'metabisulfito y pesos en cero o ilegibles': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 0, machos: 4, hembras: 6, pesoPromMachos: '0', pesoPromHembras: 'x' }] },
   /* ⚠ La dosis lleva DECIMALES a propósito. Con un entero, una implementación que redondeara
      daría el mismo resultado y la paridad estaría verde sin significar nada: la divergencia
      «el monolito redondea la dosis» SE LE ESCAPABA hasta que este fixture cambió. Lo cazó el
@@ -90,8 +95,8 @@ const MODELOS = {
   'mismo lote, dos motivos el mismo día': {
     fecha: '2026-09-08',
     cierres: [
-      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', machos: 10, hembras: 10 },
-      { lote: 'AB', tipo: 'Parcial', motivo: 'Descarte parcial', machos: 5, hembras: 5 },
+      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', ...DOSIS, machos: 10, hembras: 10 },
+      { lote: 'AB', tipo: 'Parcial', motivo: 'Descarte parcial', ...DOSIS, machos: 5, hembras: 5 },
     ],
   },
   'duplicado: mismo lote y motivo dos veces': {
@@ -125,7 +130,7 @@ const MODELOS = {
     fecha: '2026-09-08',
     cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 8, fechaMetabisulfito: '', machos: 12, hembras: 12 }],
   },
-  'fecha de aplicación DISTINTA y sin dosis (aviso)': {
+  'fecha de aplicación DISTINTA y sin dosis (error)': {
     fecha: '2026-09-08',
     cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: '', fechaMetabisulfito: '2026-09-10', machos: 12, hembras: 12 }],
   },
@@ -140,12 +145,12 @@ const MODELOS = {
   'modelo con salas (de antes del 2026-10-09): se ignoran': {
     fecha: '2026-09-08',
     cierres: [
-      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 1', machos: 10, hembras: 0 },
-      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 2', machos: 4, hembras: 0 },
-      { lote: 'ab', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 2', machos: 1, hembras: 0 },
-      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', machos: 2, hembras: 0 },
-      { lote: 'BC', tipo: 'Total', motivo: 'Fin de vida útil', sala: 'Sala 3', machos: 5, hembras: 5 },
-      { lote: 'CD', tipo: 'Parcial', motivo: 'Otro', sala: 'Sala 9', machos: 1, hembras: 1 },
+      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 1', ...DOSIS, machos: 10, hembras: 0 },
+      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 2', ...DOSIS, machos: 4, hembras: 0 },
+      { lote: 'ab', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 2', ...DOSIS, machos: 1, hembras: 0 },
+      { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', ...DOSIS, machos: 2, hembras: 0 },
+      { lote: 'BC', tipo: 'Total', motivo: 'Fin de vida útil', sala: 'Sala 3', ...DOSIS, machos: 5, hembras: 5 },
+      { lote: 'CD', tipo: 'Parcial', motivo: 'Otro', sala: 'Sala 9', ...DOSIS, machos: 1, hembras: 1 },
     ],
   },
   'rojos y pesos por lote, peso total: decimales, inválido, sexo que no sale y rojos de más': {
@@ -222,7 +227,10 @@ describe('Fin de Ciclo · el mismo veredicto', () => {
     expect(validarFinCiclo(MODELOS['duplicado: mismo lote y motivo dos veces']).errores.length).toBeGreaterThan(0);
     expect(validarFinCiclo(MODELOS['parcial sin animales (error) y total sin animales (aviso)']).errores.length).toBeGreaterThan(0);
     expect(validarFinCiclo(MODELOS['parcial sin animales (error) y total sin animales (aviso)']).avisos.length).toBeGreaterThan(0);
-    expect(validarFinCiclo(MODELOS['fecha de aplicación DISTINTA y sin dosis (aviso)']).avisos.length).toBeGreaterThan(0);
+    expect(validarFinCiclo(MODELOS['fecha de aplicación DISTINTA y sin dosis (error)']).errores.length).toBeGreaterThan(0);
+    expect(validarFinCiclo(MODELOS['sin metabisulfito ni pesos (tres errores)']).errores).toHaveLength(3);
+    expect(validarFinCiclo(MODELOS['metabisulfito y pesos en cero o ilegibles']).errores).toHaveLength(3);
+    expect(validarFinCiclo(MODELOS['sólo hembras, sin el peso de machos (vale)'])).toEqual({ errores: [], avisos: [] });
     // PE1.6 · y los dos casos de la fecha por defecto dan lo que tienen que dar, o la paridad compararía dos vacíos.
     const fechaApl = (nombre) => buildFinRows(MODELOS[nombre])[0][MAD_FIN_HEADERS.indexOf('Fecha aplicación')];
     expect(fechaApl('metabisulfito con dosis y SIN fecha (toma la del registro)')).toBe('2026-09-08');
@@ -236,7 +244,7 @@ describe('Fin de Ciclo · el mismo veredicto', () => {
     const conSalas = validarFinCiclo(MODELOS['modelo con salas (de antes del 2026-10-09): se ignoran']);
     expect(conSalas.errores).toHaveLength(3);
     expect(conSalas.errores.every((e) => /se cierra dos veces por «Pedido» en esta fecha/.test(e))).toBe(true);
-    expect(conSalas.avisos).toEqual([]);
+    expect(conSalas.avisos.filter((a) => !/ese cierre no saca hembras/.test(a))).toEqual([]);
     expect(buildFinRows(MODELOS['modelo con salas (de antes del 2026-10-09): se ignoran']).map((f) => f[f.length - 1]))
       .toEqual(['2026-09-08-AB-PEDIDO', '2026-09-08-AB-PEDIDO', '2026-09-08-AB-PEDIDO', '2026-09-08-AB-PEDIDO', '2026-09-08-BC-FINDEVIDAÚTIL', '2026-09-08-CD-OTRO']);
     expect(validarFinCiclo(MODELOS['rojos y pesos por lote, peso total: decimales, inválido, sexo que no sale y rojos de más']).avisos).toHaveLength(3);

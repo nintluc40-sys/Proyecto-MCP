@@ -17062,16 +17062,17 @@ function madFinValidar(model){
       if(tipo==="Parcial") errores.push("Un cierre Parcial de "+lote+" sin animales no registra ninguna salida.");
       else avisos.push("El cierre total de "+lote+" no declara animales: quedará sin constancia de cuántos salieron (lo que el libro aún tenga se anotará como diferencia).");
     }
-    // El metabisulfito son DOS datos que sólo valen juntos: medio registro parece completo. PE1.6: la fecha sale por
-    // defecto igual que la del registro; una dosis sin fecha toma ésa, y una fecha sin dosis sólo avisa si no es ésa.
+    // El metabisulfito son DOS datos que sólo valen juntos. PE1.6: la fecha sale por defecto igual que la del registro.
+    // 2026-12-27 (usuario): la dosis es OBLIGATORIA, y el peso promedio de cada sexo que sale también. Ver el módulo.
     const mbs = madFinKg(x.metabisulfito), fmbs = sanitizeStr(x.fechaMetabisulfito,10);
-    if(fmbs!=="" && mbs==="" && fmbs!==sanitizeStr(m.fecha,10)) avisos.push("El metabisulfito de "+lote+" tiene fecha pero no dosis.");
+    if(!(mbs>0)) errores.push("Falta el metabisulfito (kg) de "+lote+".");
     if(fmbs!=="" && !/^\d{4}-\d{2}-\d{2}$/.test(fmbs)) avisos.push("La fecha de metabisulfito de "+lote+" no es una fecha válida.");
-    // Rojos y pesos promedio son del LOTE (avisos). Los rojos van dentro de machos y hembras. Ver el módulo.
+    // Rojos y pesos promedio son del LOTE. Los rojos van dentro de machos y hembras. Ver el módulo.
     const rojos = madIngInt(x.rojos);
     if(rojos!=="" && rojos > (mach||0)+(hemb||0)) avisos.push("Los rojos de "+lote+" ("+rojos+") son más que los machos y hembras que salen: van dentro de ellos.");
     [["pesoPromMachos","El peso promedio de machos",mach,"machos"],["pesoPromHembras","El peso promedio de hembras",hemb,"hembras"]].forEach(function(p){
       const crudo = x[p[0]];
+      if(p[2]>0 && !(madFinKg(crudo)>0)){ errores.push("Falta el peso promedio de "+p[3]+" (g) de "+lote+"."); return; }
       if(crudo===""||crudo===null||crudo===undefined) return;
       const v = madFinKg(crudo);
       if(v==="") avisos.push(p[1]+" de "+lote+" no es una cifra válida y no se guardará.");
@@ -17109,8 +17110,8 @@ function _madFinCardHTML(fecha){
     +   '<label style="'+_MAD_ING_LBL+'">Machos que salen<input class="mf-machos" type="number" min="0" step="1" inputmode="numeric" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Hembras que salen<input class="mf-hembras" type="number" min="0" step="1" inputmode="numeric" style="'+_MAD_ING_INP+';width:120px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'" title="Van dentro de los machos y hembras que salen">Rojos<input class="mf-rojos" type="number" min="0" step="1" inputmode="numeric" style="'+_MAD_ING_INP+';width:90px"></label>'
-    +   '<label style="'+_MAD_ING_LBL+'">Peso promedio machos (g)<input class="mf-ppm" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:150px"></label>'
-    +   '<label style="'+_MAD_ING_LBL+'">Peso promedio hembras (g)<input class="mf-pph" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:150px"></label>'
+    +   '<label style="'+_MAD_ING_LBL+'" title="Obligatorio si salen machos">Peso promedio machos (g) *<input class="mf-ppm" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:150px"></label>'
+    +   '<label style="'+_MAD_ING_LBL+'" title="Obligatorio si salen hembras">Peso promedio hembras (g) *<input class="mf-pph" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:150px"></label>'
     // 2026-11-26 (usuario) · ⬇ Cargar: los dos pesos promedio del lote escrito, de sus tanques. Ver madFinCargarPesos.
     +   '<button class="btn mf-pcargar" type="button" onclick="madFinCargarPesos(this)" title="Rellena los dos pesos promedio con el último peso registrado de cada tanque donde está el lote, ponderado por sus animales" style="font-size:11px">⬇ Cargar</button>'
     + '</div>'

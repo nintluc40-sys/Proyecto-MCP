@@ -98,6 +98,7 @@ const llenarFin = (lote = 'BP', machos = '5') => {
   const c = document.querySelector('#fp-fin .mf-cierre');
   H.madFinTipoChange(pon(c.querySelector('.mf-tipo'), 'Parcial'));
   pon(c.querySelector('.mf-lote'), lote); pon(c.querySelector('.mf-motivo'), 'Pedido');
+  pon(c.querySelector('.mf-mbs'), '5'); pon(c.querySelector('.mf-ppm'), '45');   // obligatorios desde el 2026-12-27
   pon(c.querySelector('.mf-machos'), machos);   // 2026-10-09: sin «Sala» (el cierre es del lote entero)
 };
 const col = (p, h) => p.headers.indexOf(h);

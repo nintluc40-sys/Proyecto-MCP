@@ -85,7 +85,7 @@ const llenar = (machos, { lote = 'AB', motivo = 'Pedido', fecha = FECHA } = {}) 
   const c = $('#fp-fin .mf-cierre');
   H.madFinTipoChange(pon(c.querySelector('.mf-tipo'), 'Parcial'));
   pon(c.querySelector('.mf-lote'), lote); pon(c.querySelector('.mf-motivo'), motivo);
-  pon(c.querySelector('.mf-machos'), String(machos));
+  pon(c.querySelector('.mf-machos'), String(machos)); pon(c.querySelector('.mf-mbs'), '5'); pon(c.querySelector('.mf-ppm'), '45');   // obligatorios desde el 27-12
 };
 /* happy-dom no respeta el `selected` de un <select> restaurado por innerHTML; un navegador, sí. */
 const editarDelHistorial = (id) => {

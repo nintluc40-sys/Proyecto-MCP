@@ -113,6 +113,7 @@ const FICHAS = [
     llenar: () => {
       pon($('fp-fin', '.mf-lote'), 'BP'); pon($('fp-fin', '.mf-tipo'), 'Parcial'); pon($('fp-fin', '.mf-motivo'), 'Pedido');
       pon($('fp-fin', '.mf-machos'), '5'); pon($('fp-fin', '.mf-hembras'), '5');
+      pon($('fp-fin', '.mf-mbs'), '5'); pon($('fp-fin', '.mf-ppm'), '45'); pon($('fp-fin', '.mf-pph'), '55');
     },
     campo: () => $('fp-fin', '.mf-machos') },
 ];
@@ -248,6 +249,7 @@ describe('Fin de Ciclo · sin sala, y los pesos del registro, en el envío', () 
     pon(a.querySelector('.mf-lote'), 'BP'); pon(a.querySelector('.mf-motivo'), 'Pedido');
     pon(a.querySelector('.mf-machos'), '5'); pon(a.querySelector('.mf-rojos'), '1'); pon(a.querySelector('.mf-ppm'), '45.5');
     pon(b.querySelector('.mf-lote'), 'BQ'); pon(b.querySelector('.mf-motivo'), 'Pedido'); pon(b.querySelector('.mf-hembras'), '4'); pon(b.querySelector('.mf-pph'), '60');
+    for (const c of [a, b]) pon(c.querySelector('.mf-mbs'), '5');
     pon($('fp-fin', '#mf-ptotal'), '0.47');
     expect($('fp-fin', '#mf-ptm')).toBeNull();
     const reg = $('fp-fin', '#mf-registro').value;
@@ -270,7 +272,7 @@ describe('Fin de Ciclo · sin sala, y los pesos del registro, en el envío', () 
   it('🔴 con el GAS VIEJO Guardar NO envía (la hoja cambió de columnas) y lo dice', async () => {
     const c = cols()[0];
     pon(c.querySelector('.mf-tipo'), 'Parcial');
-    pon(c.querySelector('.mf-lote'), 'BP'); pon(c.querySelector('.mf-motivo'), 'Pedido'); pon(c.querySelector('.mf-machos'), '5');
+    pon(c.querySelector('.mf-lote'), 'BP'); pon(c.querySelector('.mf-motivo'), 'Pedido'); pon(c.querySelector('.mf-machos'), '5'); pon(c.querySelector('.mf-mbs'), '5'); pon(c.querySelector('.mf-ppm'), '45');
     respuestaVer = 'FichasLarv-OK';
     await H.madFinGuardar();
     expect(envios).toHaveLength(0);
@@ -282,7 +284,7 @@ describe('Fin de Ciclo · sin sala, y los pesos del registro, en el envío', () 
     localStorage.removeItem('larv4_syncqueue');
     const c = cols()[0];
     pon(c.querySelector('.mf-tipo'), 'Parcial');
-    pon(c.querySelector('.mf-lote'), 'BP'); pon(c.querySelector('.mf-motivo'), 'Pedido'); pon(c.querySelector('.mf-machos'), '5');
+    pon(c.querySelector('.mf-lote'), 'BP'); pon(c.querySelector('.mf-motivo'), 'Pedido'); pon(c.querySelector('.mf-machos'), '5'); pon(c.querySelector('.mf-mbs'), '5'); pon(c.querySelector('.mf-ppm'), '45');
     respuestaVer = 'red';
     await H.madFinGuardar();
     expect(envios).toHaveLength(0);
