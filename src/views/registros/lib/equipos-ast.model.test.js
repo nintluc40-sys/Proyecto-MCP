@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   EQA_HEADERS, EQA_TIPOS, eqaPuntos, eqaSuceso, eqaInventario, eqaUnir, eqaEsenciales, eqaSituacion, eqaNoAplica, eqaEstadoSugerido,
-  eqaValidar, eqaDiferencia, eqaFila, eqaDesdeFila, eqaTextoWsp, eqaExcel, eqaDia, eqaSemana, eqaGrupo, buildEqaPayload,
+  eqaValidar, eqaDiferencia, eqaFila, eqaDesdeFila, eqaTextoWsp, eqaExcel, eqaDia, eqaSemana, eqaGrupo, eqaFrase, buildEqaPayload,
 } from './equipos-ast.model.js';
 
 let n = 0;
@@ -127,6 +127,18 @@ describe('Equipos · la semana', () => {
     expect(eqaSituacion(rev('2026-01-12'), HOY).pendiente).toBe(true);
     expect(eqaSituacion(uno([alta()]), HOY).pendiente).toBe(true);
   });
+  it('🔴 varios trabajos en uno: cada cual cuenta, también sin conexión, y se leen seguidos', () => {
+    const a = alta({ equipo: 'Oxigenómetro' }), t = suc({ registro: 'Trabajo', fecha: '2026-01-05', trabajo: 'Cambio de pilas · Calibración', estado: 'Estable' }, uno([a]));
+    const u = suc({ registro: 'Trabajo', fecha: '2026-01-06', trabajo: 'Cambio de pilas', estado: 'Estable' }, uno([a, t]));
+    expect(uno([a, t]).calib).toBe('2026-01-05');
+    expect(uno([a, t, u]).cambios).toEqual({ 'Cambio de pilas': '2026-01-06', 'Calibración': '2026-01-05' });
+    expect(eqaInventario(eqaEsenciales([a, t, u], '2026-01-20'))).toEqual(eqaInventario([a, t, u]));
+    expect(eqaFrase(t)).toBe('Cambio de pilas, Calibración');
+    const b = alta({ equipo: 'Tablet', cable: 'Extraviado', adaptador: 'No funciona' });
+    const c = suc({ registro: 'Trabajo', fecha: '2026-01-05', trabajo: 'Cambio de cable · Cambio de adaptador', estado: 'Estable' }, uno([b]));
+    expect([c.cable, c.adaptador]).toEqual(['Bien', 'Bien']);
+    expect(eqaValidar({ registro: 'Trabajo', fecha: '2026-01-05', quien: 'Q', firmo: 'F', eqId: 'A', trabajo: 'Pintura · Reparación' }, uno([a]), HOY, [])).toEqual(['falta el detalle']);
+  });
   it('la calibración cuenta si el punto salió Bien, o por su Trabajo', () => {
     expect(eqaSituacion(rev('2026-01-19'), HOY).calPendiente).toBe(false);
     expect(eqaSituacion(rev('2026-01-19', 'Oxigenómetro', { calibracion: 'Atención' }), HOY).calPendiente).toBe(true);
@@ -147,7 +159,7 @@ describe('Equipos · lo que no deja guardar', () => {
     expect(v({ registro: 'Revisión', res: bien('Tablet'), not: {} })).toBe('');
     expect(v({ registro: 'Revisión', res: { ...bien('Tablet'), wifi: undefined }, not: {} })).toContain('falta marcar «Wifi y conexión»');
     expect(v({ registro: 'Revisión', res: bien('Tablet', { wifi: 'Atención' }), not: {} })).toContain('falta la nota de «Wifi y conexión»');
-    expect(v({ registro: 'Revisión', res: bien('Tablet'), not: {}, firmo: '' })).toContain('quién firma');
+    expect(v({ registro: 'Revisión', res: bien('Tablet'), not: {}, firmo: '' })).toContain('el nombre del encargado');
   });
   it('la comparación: las dos lecturas, con quién, y posibles', () => {
     const o = uno([alta({ equipo: 'Oxigenómetro' })]), r = { registro: 'Revisión', res: bien('Oxigenómetro'), not: {} };

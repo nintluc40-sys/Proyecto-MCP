@@ -479,11 +479,13 @@ volver a abrir esto, esto es lo que ya se midió:
   corrida, el módulo ni el técnico, que se quedan tras «📋 Agregar») y en la supervisión del AsT.
   Y **🧰 Equipos** (2026-12-25): microscopios, tablets y oxigenómetros del laboratorio, una tarjeta por equipo. **Revisión**
   semanal con lista fija por tipo (Bien / Atención / Mal, nota si no está bien; la ficha sugiere el estado), **Trabajo**
-  (pilas, membrana, mica, calibración…), **Traslado** definitivo, **Préstamo** con fecha de devolución (del equipo o sólo de su
+  (pilas, membrana, mica, calibración…; varios a la vez desde el 2026-12-27, en «Trabajo» separados por « · »), **Traslado** definitivo, **Préstamo** con fecha de devolución (del equipo o sólo de su
   cargador), **Devolución** y **Edición** con motivo. En rojo, lo que pasa de 7 días sin revisar o sin calibrar; extraviado, en
   reparación y de baja van aparte. Escribe en **`Equipos AsT`**, UNA FILA POR SUCESO (34 columnas, ID el último, upsert sin
   merge), y **el inventario sale de aplicar los sucesos en orden**: cada uno cambia sólo lo que dice su columna «Cambia», así
-  dos tablets no se pisan. La primera lista se pega en la hoja (el repo es público: ni encargados ni códigos aquí). Firmas y
+  dos tablets no se pisan. La primera lista se pega en la hoja (el repo es público: ni encargados ni códigos aquí; sólo, por decisión del
+  usuario, los tres nombres de «Quién lo registra», `EQA_QUIENES`). El NOMBRE del encargado (y el de quien recibe) es obligatorio
+  y la firma dibujada, opcional (2026-12-27): la columna «Firmó» lleva el nombre, haya o no dibujo. Firmas y
   fotos se quedan en la tablet, para el PDF de la semana; también Excel y Copiar Wsp. El modelo está idéntico en
   `src/views/registros/lib/equipos-ast.model.js` (`equipos-ast.paridad.test.js`).
   Y **🧾 Auditoría** (2026-10-03): las planillas «AUDITORIAS (MES) Cxxx» de una corrida y su módulo como ficha —la

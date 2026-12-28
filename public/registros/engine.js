@@ -17102,7 +17102,7 @@ function _madFinCardHTML(fecha){
     +   '<label style="'+_MAD_ING_LBL+'">Lote<input class="mf-lote" style="'+_MAD_ING_INP+';width:100px;text-transform:uppercase"></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Tipo<select class="mf-tipo" onchange="madFinTipoChange(this)" style="'+_MAD_ING_INP+';width:120px">'+madFinTipoOpts("Parcial")+'</select></label>'
     +   '<label style="'+_MAD_ING_LBL+'">Motivo<select class="mf-motivo" style="'+_MAD_ING_INP+';width:190px">'+madFinMotivoOpts("")+'</select></label>'
-    +   '<label style="'+_MAD_ING_LBL+'">Metabisulfito (kg)<input class="mf-mbs" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:130px"></label>'
+    +   '<label style="'+_MAD_ING_LBL+'">Metabisulfito (kg) *<input class="mf-mbs" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:130px"></label>'
     +   '<label style="'+_MAD_ING_LBL+'" title="Por defecto, la fecha del registro; si la cambias, se queda la tuya">Fecha aplicación<input class="mf-mbsf" type="date"'+(isValidDate(fecha) ? ' value="'+escapeHtml(fecha)+'"' : '')+' oninput="madFinFechaAplFija(this)" style="'+_MAD_ING_INP+';width:145px"></label>'
     +   '<button class="btn" type="button" onclick="madFinDelCard(this)" style="font-size:11px">✕ Quitar</button>'
     + '</div>'
@@ -28297,9 +28297,11 @@ function _eqaAcc(alcance){
   return alcance === "Adaptador" ? ["adaptador"] : alcance === "Cable" ? ["cable"] : alcance === "Adaptador y cable" ? ["adaptador","cable"] : ["equipo"];
 }
 function _eqaFalta(s){ return _eqaLista(s.atencion).concat(_eqaLista(s.mal), _eqaLista(s.noAplica)); }
+/** Los trabajos de un suceso: pueden ser varios a la vez, «Lubricación · Pintura» (2026-12-27, usuario). */
+function eqaTrabajos(s){ return _eqaLista(s && s.trabajo); }
 /** ¿Esta revisión dio por hecha la calibración? */
 function _eqaCalibro(s){
-  if(s.registro === "Trabajo") return s.trabajo === "Calibración";
+  if(s.registro === "Trabajo") return eqaTrabajos(s).indexOf("Calibración") >= 0;
   return s.registro === "Revisión" && eqaGrupo(s.equipo) === "oxi" && _eqaFalta(s).indexOf("Calibración hecha") < 0;
 }
 /** El inventario: los sucesos, aplicados en orden. Uno sin su Alta (se borró de la hoja) toma la foto del primero que haya. */
@@ -28316,7 +28318,7 @@ function eqaInventario(sucesos){
       e[c[0]] = s[c[0]] || "";
     });
     if(s.registro === "Revisión") e.rev = s;
-    if(s.registro === "Trabajo") e.cambios[s.trabajo] = s.fecha;
+    if(s.registro === "Trabajo") eqaTrabajos(s).forEach(function(t){ e.cambios[t] = s.fecha; });
     if(_eqaCalibro(s)) e.calib = s.fecha;
     if(s.registro === "Préstamo") _eqaAcc(s.alcance).forEach(function(k){ e.prestado[k] = s; });
     if(s.registro === "Devolución") _eqaAcc(s.alcance).forEach(function(k){ delete e.prestado[k]; });
@@ -28336,7 +28338,7 @@ function eqaEsenciales(sucesos, desde){
     if(s.registro === "Alta") pon("alta");
     _eqaLista(s.cambia).forEach(function(c){ pon("c" + c); });
     if(s.registro === "Revisión") pon("rev");
-    if(s.registro === "Trabajo") pon("t" + s.trabajo);
+    if(s.registro === "Trabajo") eqaTrabajos(s).forEach(function(t){ pon("t" + t); });
     if(_eqaCalibro(s)) pon("cal");
     if(s.registro === "Préstamo" || s.registro === "Devolución" || s.registro === "Traslado") _eqaAcc(s.alcance).forEach(function(k){ pon("p" + k); });
   });
@@ -28402,7 +28404,7 @@ function eqaValidar(d, e, hoy, inv){
     if((eqaNum(f.lecEquipo) === "") !== (eqaNum(f.lecOtro) === "")) err.push("la comparación lleva las dos lecturas");
     if(eqaNum(f.lecEquipo) !== "" && !eqaTxt(f.compCon)) err.push("falta con qué equipo se comparó");
   }
-  if(f.registro === "Trabajo"){ falta("trabajo", "qué se hizo"); if(f.trabajo === "Otro" || f.trabajo === "Reparación" || f.trabajo === "Recambio de pieza") falta("detalle", "el detalle"); }
+  if(f.registro === "Trabajo"){ falta("trabajo", "qué se hizo"); if(eqaTrabajos(f).some(function(t){ return ["Otro","Reparación","Recambio de pieza"].indexOf(t) >= 0; })) falta("detalle", "el detalle"); }
   if(f.registro === "Traslado" || f.registro === "Préstamo"){
     if(EQA_ALCANCES.indexOf(f.alcance) < 0) err.push("falta qué se entrega");
     falta("destino", "el área de destino"); falta("destinoPersona", "la persona de destino");
@@ -28419,8 +28421,8 @@ function eqaValidar(d, e, hoy, inv){
     if(c && (inv || []).some(function(x){ return x.eqId !== f.eqId && eqaTxt(x.codigo).toLowerCase() === c; })) err.push("ya hay otro equipo con ese código");
   }
   if(f.registro === "Edición"){ falta("detalle", "el motivo"); if(e && !eqaCambios(f, e).length) err.push("no has cambiado nada"); }
-  if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "quién firma");
-  if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "quién recibe");
+  if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "el nombre del encargado");   // el nombre, sí; la firma dibujada es opcional (2026-12-27, usuario)
+  if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "el nombre de quien recibe");
   return err;
 }
 /** Qué campos del equipo cambian con lo tecleado, por su nombre. */
@@ -28458,9 +28460,10 @@ function eqaSuceso(d, e){
   }
   if((f.registro === "Revisión" || f.registro === "Trabajo") && EQA_ESTADOS.indexOf(f.estado) >= 0) s.estado = f.estado;
   if(f.registro === "Trabajo"){
-    s.trabajo = eqaTxt(f.trabajo);
-    if(f.trabajo === "Cambio de cable") s.cable = "Bien";
-    if(f.trabajo === "Cambio de adaptador") s.adaptador = "Bien";
+    const ts = eqaTrabajos(f);
+    s.trabajo = ts.join(" · ");
+    if(ts.indexOf("Cambio de cable") >= 0) s.cable = "Bien";
+    if(ts.indexOf("Cambio de adaptador") >= 0) s.adaptador = "Bien";
   }
   if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) s.alcance = eqaTxt(f.alcance);
   if(f.registro === "Traslado" || f.registro === "Préstamo"){ s.destino = eqaTxt(f.destino); s.destinoPersona = eqaTxt(f.destinoPersona, 160); }
@@ -28481,7 +28484,7 @@ function eqaFrase(s){
     const n = _eqaLista(s.atencion).length, m = _eqaLista(s.mal).length;
     return (n || m ? [m ? m + " en Mal" : "", n ? n + " en Atención" : ""].filter(Boolean).join(" y ") : "todo bien") + " · " + s.estado + (s.notas ? " · " + s.notas : "");
   }
-  if(s.registro === "Trabajo") return s.trabajo + (s.detalle ? ": " + s.detalle : "");
+  if(s.registro === "Trabajo") return eqaTrabajos(s).join(", ") + (s.detalle ? ": " + s.detalle : "");
   if(s.registro === "Traslado" || s.registro === "Préstamo") return s.alcance + " → " + s.destino + (s.destinoPersona ? " (" + s.destinoPersona + ")" : "")
     + (s.devolver ? ", hasta el " + eqaDmy(s.devolver) : "") + (s.detalle ? ". " + s.detalle : "");
   if(s.registro === "Devolución") return s.alcance + " de vuelta" + (s.detalle ? ". " + s.detalle : "");
@@ -28544,6 +28547,7 @@ const EQA_TTL       = 7 * 24 * 60 * 60 * 1000;   // sólo para lo YA enviado
 const EQA_IMG_DIAS  = 21;
 const EQA_FOTOS_MAX = 3;
 const EQA_OTRO      = "Otro…";
+const EQA_QUIENES   = ["Karla Salgado","Lucas González","Scarlett Solano"];   // quienes registran (2026-12-27, usuario); con «Otro…» se escribe un reemplazo
 let _eqaGrupoSel = "mic", _eqaForm = null, _eqaImg = null, _eqaHojaMem = null, _eqaLeyendo = false, _eqaVista = "", _eqaSolo = false, _eqaLeida = 0;
 
 /* ── Persistencia local ─────────────────────────────────── */
@@ -28752,6 +28756,7 @@ function eqaCancelar(){
   if(f && !confirm("¿Salir sin guardar?\nLo anotado en este formulario se pierde.")) return;
   _eqaSoltar(); renderEqa();
 }
+/* Quién pone su NOMBRE en cada registro. La firma dibujada es opcional desde el 2026-12-27 (usuario). */
 const _EQA_FIRMAN = { "Revisión":["firmo"], "Trabajo":["firmo"], "Traslado":["firmo","recibe"], "Préstamo":["firmo","recibe"], "Devolución":["firmo","recibe"] };
 function _eqaRegistrar(){
   const f = _eqaForm; if(!f) return null;
@@ -28759,7 +28764,6 @@ function _eqaRegistrar(){
   const e = _eqaBase(f), est = document.getElementById("eqa-estado");
   if(f.registro === "Revisión" && est) f.estado = est.value;
   const err = eqaValidar(f, e, today(), _eqaInv());
-  (_EQA_FIRMAN[f.registro] || []).forEach(function(k){ if(!_eqaImg[k]) err.push(k === "firmo" ? "falta la firma" : "falta la firma de quien recibe"); });
   if(err.length){ toast("⚠ " + err.slice(0, 4).join(" · ") + (err.length > 4 ? " · y " + (err.length - 4) + " más" : ""), "warn", 9000); return null; }
   f.fotos = (_eqaImg.fotos || []).length;
   const hayImg = Object.keys(_eqaImg).some(function(k){ return k !== "ts" && _eqaImg[k] && _eqaImg[k].length; });
@@ -28834,7 +28838,7 @@ function _eqaPill(txt, c){ return '<span style="display:inline-block;padding:2px
 function _eqaHistHTML(id){
   const l = _eqaSucesos().filter(function(s){ return s.eqId === id; }).reverse(), v = l.slice(0, 40);
   return '<div style="margin-top:8px;border-top:1px dashed var(--bdr);padding-top:6px;font-size:11.5px">' + v.map(function(s){
-    return '<div style="padding:3px 0"><b>' + escapeHtml(eqaDmy(s.fecha)) + ' · ' + escapeHtml(s.registro) + '</b> ' + escapeHtml(eqaFrase(s)) + ' <span style="color:#64748b">— ' + escapeHtml(s.quien || "") + (s.firmo ? ' · firmó ' + escapeHtml(s.firmo) : "") + (s.recibe ? ' · recibió ' + escapeHtml(s.recibe) : "") + '</span></div>';
+    return '<div style="padding:3px 0"><b>' + escapeHtml(eqaDmy(s.fecha)) + ' · ' + escapeHtml(s.registro) + '</b> ' + escapeHtml(eqaFrase(s)) + ' <span style="color:#64748b">— ' + escapeHtml(s.quien || "") + (s.firmo ? ' · encargado: ' + escapeHtml(s.firmo) : "") + (s.recibe ? ' · recibió ' + escapeHtml(s.recibe) : "") + '</span></div>';
   }).join("") + (l.length > v.length ? '<div style="color:#64748b">… y ' + (l.length - v.length) + ' más: salen en el Excel.</div>' : "") + '</div>';
 }
 function _eqaTarjeta(o){
@@ -28880,33 +28884,47 @@ function _eqaInp(k, etq, extra){ return '<div class="mf"><label>' + etq + '</lab
 function _eqaSel(k, etq, l, vacio, extra){ return '<div class="mf"><label>' + etq + '</label><select data-k="' + k + '"' + (extra || "") + ' onchange="eqaCampo(this)">' + _eqaOpciones(l, _eqaForm[k], vacio) + '</select></div>'; }
 function _eqaFirmaHTML(k, etq, nombres){
   return '<div style="flex:1 1 280px;min-width:240px">' + _eqaSelOtro(k, etq, nombres)
-    + '<canvas data-eqa-firma="' + k + '" width="480" height="150" style="display:block;width:100%;max-width:480px;aspect-ratio:480/150;border:1.5px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none;margin-top:6px"></canvas>'
+    + '<div style="font-size:11px;color:#64748b;margin-top:6px">Firma (opcional)</div><canvas data-eqa-firma="' + k + '" width="480" height="150" style="display:block;width:100%;max-width:480px;aspect-ratio:480/150;border:1.5px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none;margin-top:3px"></canvas>'
     + '<button class="btn" type="button" data-k="' + k + '" onclick="eqaFirmaBorrar(this)" style="font-size:11px;margin-top:4px">Borrar la firma</button></div>';
+}
+/* Qué se hizo: uno o varios a la vez, en botones que se marcan y desmarcan. */
+function _eqaTrabajosHTML(l){
+  const ya = eqaTrabajos(_eqaForm);
+  return '<div class="mf" style="grid-column:1/-1"><label>Qué se hizo * (puedes marcar varios)</label><div style="display:flex;flex-wrap:wrap;gap:6px">'
+    + l.map(function(t){ const si = ya.indexOf(t) >= 0; return '<button type="button" data-t="' + escapeHtml(t) + '" aria-pressed="' + si + '" onclick="eqaTrabajoMarcar(this)" style="' + _eqaEstiloTrabajo(si) + '">' + escapeHtml(t) + '</button>'; }).join("") + '</div></div>';
+}
+function _eqaEstiloTrabajo(si){ return "padding:7px 12px;font-size:12.5px;border:1.5px solid #0f766e;border-radius:8px;cursor:pointer;" + (si ? "background:#0f766e;color:#fff;font-weight:700" : "background:transparent;color:#0f766e"); }
+function eqaTrabajoMarcar(el){
+  if(!_eqaForm) return;
+  const si = el.getAttribute("aria-pressed") !== "true";
+  el.setAttribute("aria-pressed", si ? "true" : "false"); el.setAttribute("style", _eqaEstiloTrabajo(si));
+  // En el orden de la lista, no en el de los toques: el mismo trabajo sale siempre escrito igual.
+  _eqaForm.trabajo = Array.prototype.filter.call(el.parentNode.querySelectorAll("button[data-t]"), function(b){ return b.getAttribute("aria-pressed") === "true"; }).map(function(b){ return b.getAttribute("data-t"); }).join(" · ");
+  _eqaGuardarBorrador();
 }
 const _EQA_TIT = { "Alta":"➕ Equipo nuevo", "Revisión":"✅ Revisión semanal", "Trabajo":"🔧 Trabajo", "Traslado":"🔀 Traslado definitivo", "Préstamo":"🤝 Préstamo", "Devolución":"↩ Devolución", "Edición":"✏️ Editar datos" };
 function _eqaFormHTML(){
   const f = _eqaForm, e = _eqaBase(f), inv = _eqaInv(), r = f.registro, uno = function(k){ return inv.map(function(x){ return x[k]; }); };
   const gente = [].concat.apply([], inv.map(function(x){ return eqaPersonas(x.encargado); }));
-  const ast = [].concat.apply([], inv.filter(function(x){ return /asistente/i.test(x.depto || ""); }).map(function(x){ return eqaPersonas(x.encargado); }))
-    .concat(_eqaSucesos().map(function(s){ return s.quien; })).concat([_eqaQuien()]);
   const suyos = e ? eqaPersonas(e.encargado) : [];
   let h = (e ? '<div style="font-size:13px;margin-bottom:8px"><b>' + escapeHtml(eqaNombre(e)) + '</b> · ' + escapeHtml([e.marca, e.depto, e.encargado].filter(Boolean).join(" · ")) + '</div>' : "")
-    + '<div class="meta"><div class="mf"><label>Fecha *</label><input type="date" data-k="fecha" max="' + today() + '" value="' + escapeHtml(f.fecha) + '" oninput="eqaCampo(this)"></div>' + _eqaSelOtro("quien", "Quién lo registra *", ast);
+    + '<div class="meta"><div class="mf"><label>Fecha *</label><input type="date" data-k="fecha" max="' + today() + '" value="' + escapeHtml(f.fecha) + '" oninput="eqaCampo(this)"></div>' + _eqaSelOtro("quien", "Quién lo registra *", EQA_QUIENES);
   if(r === "Alta" || r === "Edición"){
     const g = e ? eqaGrupo(e.equipo) : _eqaGrupoSel, t = EQA_TIPOS[g] || EQA_TIPOS.mic, tab = eqaGrupo(f.equipo) === "tab";
     h += _eqaSel("equipo", "Equipo *", t.equipos) + _eqaSelOtro("marca", "Marca", t.marcas.concat(inv.filter(function(x){ return eqaGrupo(x.equipo) === g; }).map(function(x){ return x.marca; })))
       + _eqaInp("codigo", "Código", ' placeholder="Vacío si no se conoce"') + _eqaSelOtro("depto", "Departamento *", uno("depto")) + _eqaInp("ubicacion", "Ubicación") + _eqaInp("encargado", "Encargado(s)", ' placeholder="Separa dos con /"')
       + _eqaSel("estado", "Estado *", EQA_ESTADOS, f.estado ? "" : "— Selecciona —") + '</div><div class="meta" id="eqa-acc" style="' + (tab ? "" : "display:none") + '">' + _eqaSel("adaptador", "Adaptador", EQA_ACC, "—") + _eqaSel("cable", "Cable", EQA_ACC, "—");
   }
-  if(r === "Trabajo") h += _eqaSel("trabajo", "Qué se hizo *", EQA_TIPOS[eqaGrupo(e.equipo)].trabajos, "— Selecciona —") + _eqaSel("estado", "Estado después", EQA_ESTADOS, e.estado ? "" : "— Sin estado —");
+  if(r === "Trabajo") h += _eqaTrabajosHTML(EQA_TIPOS[eqaGrupo(e.equipo)].trabajos) + _eqaSel("estado", "Estado después", EQA_ESTADOS, e.estado ? "" : "— Sin estado —");
   if(r === "Traslado" || r === "Préstamo" || r === "Devolución"){
     const tab = eqaGrupo(e.equipo) === "tab";
     h += r === "Devolución" ? _eqaSel("alcance", "Qué vuelve *", eqaSituacion(e, today()).prestamos.map(function(p){ return p.s.alcance; })) : _eqaSel("alcance", "Qué se entrega *", tab ? EQA_ALCANCES : EQA_ALCANCES.slice(0, 1), tab ? "— Selecciona —" : "");
     if(r !== "Devolución") h += _eqaSelOtro("destino", "Área de destino *", uno("depto")) + _eqaInp("destinoPersona", r === "Traslado" ? "Nuevo(s) encargado(s) *" : "Persona de destino *", ' list="eqa-gente"');
-    if(r === "Traslado") h += '<div class="mf" id="eqa-ubic" style="' + (f.alcance === "Equipo completo" ? "" : "display:none") + '"><label>Nueva ubicación</label><input data-k="ubicacion" maxlength="160" value="' + escapeHtml(f.ubicacion || "") + '" oninput="eqaCampo(this)"></div>';
+    if(r === "Traslado") h += '<div class="mf" id="eqa-ubic" style="' + (f.alcance === "Equipo completo" ? "" : "display:none") + '"><label>Nueva ubicación</label><input data-k="ubicacion" maxlength="160" autocomplete="off" list="eqa-ubis" value="' + escapeHtml(f.ubicacion || "") + '" oninput="eqaCampo(this)"></div>';
     if(r === "Préstamo") h += '<div class="mf"><label>Devolver hasta *</label><input type="date" data-k="devolver" value="' + escapeHtml(f.devolver) + '" oninput="eqaCampo(this)"></div>';
   }
-  h += '</div><datalist id="eqa-gente">' + _eqaUnicos(gente).map(function(x){ return '<option value="' + escapeHtml(x) + '">'; }).join("") + '</datalist>';
+  const sugiere = function(id, l){ return '<datalist id="' + id + '">' + _eqaUnicos(l).map(function(x){ return '<option value="' + escapeHtml(x) + '">'; }).join("") + '</datalist>'; };
+  h += '</div>' + sugiere("eqa-gente", gente) + sugiere("eqa-ubis", uno("ubicacion"));
   if(r === "Revisión"){
     const na = eqaNoAplica(e);
     h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0"><b>Puntos de la revisión</b><button class="btn" type="button" onclick="eqaTodoBien()" style="font-size:12px">Marcar Bien los que faltan</button></div>'
@@ -28926,7 +28944,7 @@ function _eqaFormHTML(){
   if(r !== "Alta" && r !== "Edición") h += '<div style="margin:10px 0"><b style="font-size:12px">Fotos (opcional; sólo salen en el PDF de esta tablet)</b><div id="eqa-fotos" style="margin-top:5px">' + _eqaFotosHTML() + '</div></div>';
   if(_EQA_FIRMAN[r]){
     const dos = _EQA_FIRMAN[r].length > 1, vuelta = r === "Devolución";
-    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px">' + _eqaFirmaHTML("firmo", dos ? "Entrega *" : "Firma el encargado *", vuelta ? gente : suyos.length ? suyos : gente)
+    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px">' + _eqaFirmaHTML("firmo", dos ? "Entrega *" : "Encargado *", vuelta ? gente : suyos.length ? suyos : gente)
       + (dos ? _eqaFirmaHTML("recibe", "Recibe *", vuelta ? suyos : gente) : "") + '</div>';
   }
   return h + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" type="button" onclick="eqaGuardar()">💾 Guardar en la tablet</button><button class="btn bp" type="button" onclick="eqaEnviar()">☁️ Guardar y enviar</button><button class="btn" type="button" onclick="eqaCancelar()">✕ Salir sin guardar</button></div>';
@@ -29013,7 +29031,7 @@ function eqaPdf(){
       + (mal.length ? tit("Con problemas o fuera de uso") + tabla(["Departamento","Equipo","Encargado","Estado","Lo anotado"], mal.map(function(e){ return [v(e.depto), v(eqaNombre(e)), v(e.encargado), '<b>' + v(e.estado) + '</b> desde el ' + v(eqaDmy(e.desde)), v(e.rev && e.rev.notas)]; })) : "")
       + (falta.length ? tit("Falta revisar") + tabla(["Departamento","Equipo","Encargado","Última revisión"], falta.map(function(e){ return [v(e.depto), v(eqaNombre(e)), v(e.encargado), e.rev ? v(eqaDmy(e.rev.fecha)) : "Ninguna"]; })) : "")
       + (prest.length ? tit("Prestado") + tabla(["Departamento","Equipo","Qué","Destino","Devolver hasta"], prest.map(function(o){ return [v(o.e.depto), v(eqaNombre(o.e)), o.x.prestamos.map(function(p){ return v(p.s.alcance); }).join("<br>"), o.x.prestamos.map(function(p){ return v(p.s.destino + " · " + p.s.destinoPersona); }).join("<br>"), o.x.prestamos.map(function(p){ return v(eqaDmy(p.s.devolver)) + (p.vencido ? " <b>VENCIDO</b>" : ""); }).join("<br>")]; })) : "")
-      + (suc.length ? tit("Detalle de la semana") + tabla(["Fecha","Registro","Departamento","Equipo","Qué","Registró","Firmó","Recibió"], eqaOrdenar(suc).map(function(s){ return [v(eqaDmy(s.fecha)), v(s.registro), v(s.depto), v(eqaNombre(s)), v(eqaFrase(s)), v(s.quien), v(s.firmo), v(s.recibe)]; })) : "")
+      + (suc.length ? tit("Detalle de la semana") + tabla(["Fecha","Registro","Departamento","Equipo","Qué","Registró","Encargado","Recibió"], eqaOrdenar(suc).map(function(s){ return [v(eqaDmy(s.fecha)), v(s.registro), v(s.depto), v(eqaNombre(s)), v(eqaFrase(s)), v(s.quien), v(s.firmo), v(s.recibe)]; })) : "")
       + (pruebas.length ? tit("Firmas y fotos") + pruebas.join("") : "");
   }).join("");
   const nom = "Equipos_semana_" + sem[0], w = window.open("", "_blank", "width=1100,height=720");
@@ -29022,7 +29040,7 @@ function eqaPdf(){
     + '.eq-t{margin-bottom:5px}.eq-t th,.eq-t td{white-space:normal;line-height:1.25;text-align:left}.eq-s{font-size:8pt;font-weight:800;color:#0f766e;text-transform:uppercase;margin:7px 0 2px}.eq-p{font-size:7pt;margin:4px 0;break-inside:avoid}.eq-f{display:inline-block;text-align:center;margin:3px 10px 3px 0;vertical-align:bottom}.eq-f img{height:44px;border-bottom:1px solid #0f172a;display:block;margin:0 auto}.eq-f img.ft{height:120px;border:0}.ppage{height:auto;overflow:visible}</style></head><body><div class="ppage">'
     + '<div class="ph"><div class="ph-brand"><div class="co">OMARSA · As Técnico</div><div class="su">Sistema de Fichas — Equipos</div></div><div class="ph-center"><span class="doc-code">OMR-AST-EQUIPOS</span></div><div class="ph-right"><div class="mod">AsT</div><div class="mods">As Técnico</div></div></div>'
     + '<div class="mgrid"><div class="mf"><label>Semana</label><span>' + eqaDmy(sem[0]) + ' al ' + eqaDmy(sem[1]) + '</span></div><div class="mf"><label>Generado</label><span>' + escapeHtml(new Date().toLocaleString("es-EC")) + '</span></div></div>' + cuerpo
-    + (sinImg ? '<div style="font-size:7pt;margin-top:6px">' + sinImg + ' firma(s) se hicieron en otra tablet o hace más de ' + EQA_IMG_DIAS + ' días: aquí consta el nombre; el dibujo sale en el PDF de esa tablet.</div>' : "")
+    + (sinImg ? '<div style="font-size:7pt;margin-top:6px">' + 'En ' + sinImg + ' registro(s) consta sólo el nombre: se guardaron sin firmar, o se firmaron en otra tablet o hace más de ' + EQA_IMG_DIAS + ' días.</div>' : "")
     + '</div><script>window.addEventListener("load",function(){setTimeout(function(){window.print();},350);});<\/script></body></html>');
   w.document.close();
   toast("📄 PDF: " + nom, "ok", 4000);

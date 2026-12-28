@@ -123,9 +123,11 @@ function _eqaAcc(alcance){
   return alcance === "Adaptador" ? ["adaptador"] : alcance === "Cable" ? ["cable"] : alcance === "Adaptador y cable" ? ["adaptador","cable"] : ["equipo"];
 }
 function _eqaFalta(s){ return _eqaLista(s.atencion).concat(_eqaLista(s.mal), _eqaLista(s.noAplica)); }
+/** Los trabajos de un suceso: pueden ser varios a la vez, «Lubricación · Pintura» (2026-12-27, usuario). */
+function eqaTrabajos(s){ return _eqaLista(s && s.trabajo); }
 /** ¿Esta revisión dio por hecha la calibración? */
 function _eqaCalibro(s){
-  if(s.registro === "Trabajo") return s.trabajo === "Calibración";
+  if(s.registro === "Trabajo") return eqaTrabajos(s).indexOf("Calibración") >= 0;
   return s.registro === "Revisión" && eqaGrupo(s.equipo) === "oxi" && _eqaFalta(s).indexOf("Calibración hecha") < 0;
 }
 /** El inventario: los sucesos, aplicados en orden. Uno sin su Alta (se borró de la hoja) toma la foto del primero que haya. */
@@ -142,7 +144,7 @@ function eqaInventario(sucesos){
       e[c[0]] = s[c[0]] || "";
     });
     if(s.registro === "Revisión") e.rev = s;
-    if(s.registro === "Trabajo") e.cambios[s.trabajo] = s.fecha;
+    if(s.registro === "Trabajo") eqaTrabajos(s).forEach(function(t){ e.cambios[t] = s.fecha; });
     if(_eqaCalibro(s)) e.calib = s.fecha;
     if(s.registro === "Préstamo") _eqaAcc(s.alcance).forEach(function(k){ e.prestado[k] = s; });
     if(s.registro === "Devolución") _eqaAcc(s.alcance).forEach(function(k){ delete e.prestado[k]; });
@@ -162,7 +164,7 @@ function eqaEsenciales(sucesos, desde){
     if(s.registro === "Alta") pon("alta");
     _eqaLista(s.cambia).forEach(function(c){ pon("c" + c); });
     if(s.registro === "Revisión") pon("rev");
-    if(s.registro === "Trabajo") pon("t" + s.trabajo);
+    if(s.registro === "Trabajo") eqaTrabajos(s).forEach(function(t){ pon("t" + t); });
     if(_eqaCalibro(s)) pon("cal");
     if(s.registro === "Préstamo" || s.registro === "Devolución" || s.registro === "Traslado") _eqaAcc(s.alcance).forEach(function(k){ pon("p" + k); });
   });
@@ -228,7 +230,7 @@ function eqaValidar(d, e, hoy, inv){
     if((eqaNum(f.lecEquipo) === "") !== (eqaNum(f.lecOtro) === "")) err.push("la comparación lleva las dos lecturas");
     if(eqaNum(f.lecEquipo) !== "" && !eqaTxt(f.compCon)) err.push("falta con qué equipo se comparó");
   }
-  if(f.registro === "Trabajo"){ falta("trabajo", "qué se hizo"); if(f.trabajo === "Otro" || f.trabajo === "Reparación" || f.trabajo === "Recambio de pieza") falta("detalle", "el detalle"); }
+  if(f.registro === "Trabajo"){ falta("trabajo", "qué se hizo"); if(eqaTrabajos(f).some(function(t){ return ["Otro","Reparación","Recambio de pieza"].indexOf(t) >= 0; })) falta("detalle", "el detalle"); }
   if(f.registro === "Traslado" || f.registro === "Préstamo"){
     if(EQA_ALCANCES.indexOf(f.alcance) < 0) err.push("falta qué se entrega");
     falta("destino", "el área de destino"); falta("destinoPersona", "la persona de destino");
@@ -245,8 +247,8 @@ function eqaValidar(d, e, hoy, inv){
     if(c && (inv || []).some(function(x){ return x.eqId !== f.eqId && eqaTxt(x.codigo).toLowerCase() === c; })) err.push("ya hay otro equipo con ese código");
   }
   if(f.registro === "Edición"){ falta("detalle", "el motivo"); if(e && !eqaCambios(f, e).length) err.push("no has cambiado nada"); }
-  if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "quién firma");
-  if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "quién recibe");
+  if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "el nombre del encargado");   // el nombre, sí; la firma dibujada es opcional (2026-12-27, usuario)
+  if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "el nombre de quien recibe");
   return err;
 }
 /** Qué campos del equipo cambian con lo tecleado, por su nombre. */
@@ -284,9 +286,10 @@ function eqaSuceso(d, e){
   }
   if((f.registro === "Revisión" || f.registro === "Trabajo") && EQA_ESTADOS.indexOf(f.estado) >= 0) s.estado = f.estado;
   if(f.registro === "Trabajo"){
-    s.trabajo = eqaTxt(f.trabajo);
-    if(f.trabajo === "Cambio de cable") s.cable = "Bien";
-    if(f.trabajo === "Cambio de adaptador") s.adaptador = "Bien";
+    const ts = eqaTrabajos(f);
+    s.trabajo = ts.join(" · ");
+    if(ts.indexOf("Cambio de cable") >= 0) s.cable = "Bien";
+    if(ts.indexOf("Cambio de adaptador") >= 0) s.adaptador = "Bien";
   }
   if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) s.alcance = eqaTxt(f.alcance);
   if(f.registro === "Traslado" || f.registro === "Préstamo"){ s.destino = eqaTxt(f.destino); s.destinoPersona = eqaTxt(f.destinoPersona, 160); }
@@ -307,7 +310,7 @@ function eqaFrase(s){
     const n = _eqaLista(s.atencion).length, m = _eqaLista(s.mal).length;
     return (n || m ? [m ? m + " en Mal" : "", n ? n + " en Atención" : ""].filter(Boolean).join(" y ") : "todo bien") + " · " + s.estado + (s.notas ? " · " + s.notas : "");
   }
-  if(s.registro === "Trabajo") return s.trabajo + (s.detalle ? ": " + s.detalle : "");
+  if(s.registro === "Trabajo") return eqaTrabajos(s).join(", ") + (s.detalle ? ": " + s.detalle : "");
   if(s.registro === "Traslado" || s.registro === "Préstamo") return s.alcance + " → " + s.destino + (s.destinoPersona ? " (" + s.destinoPersona + ")" : "")
     + (s.devolver ? ", hasta el " + eqaDmy(s.devolver) : "") + (s.detalle ? ". " + s.detalle : "");
   if(s.registro === "Devolución") return s.alcance + " de vuelta" + (s.detalle ? ". " + s.detalle : "");

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { eqaSuceso, EQA_HEADERS, eqaFila } from './equipos-ast.model.js';
 
-const FNS = ['eqaAccion', 'eqaPunto', 'eqaPuntoMano', 'eqaCampo', 'eqaTodoBien', 'eqaGuardar', 'eqaEnviar', 'eqaCancelar', 'eqaCorregirEl', 'eqaQuitarEl', 'eqaGrupoVer',
+const FNS = ['eqaAccion', 'eqaPunto', 'eqaTrabajoMarcar', 'eqaPuntoMano', 'eqaCampo', 'eqaTodoBien', 'eqaGuardar', 'eqaEnviar', 'eqaCancelar', 'eqaCorregirEl', 'eqaQuitarEl', 'eqaGrupoVer',
   'eqaSoloPend', 'eqaHistorial', 'eqaTraer', 'eqaEntrar', 'eqaPdf', 'eqaWsp', 'eqaExcelBajar', 'renderEqa', 'loadEqa', 'pickMod', 'chkPin', 'enter', 'selTab', 'updateDots', 'today', '_pendientesDelModulo', '_reconcileMark', '_eqaInv', '_eqaImgLimpiar', 'AST_TABS'];
 const H = {};
 let avisos = [], hoja = null, envios = [], entrega = true;
@@ -33,6 +33,7 @@ const llama = (el, ev) => { expect(el, 'no está el control').toBeTruthy(); cons
 const pon = (k, v, i = 0) => { const el = $$(`[data-k="${k}"]`)[i]; el.value = v; llama(el, el.tagName === 'SELECT' ? 'change' : 'input'); };
 const accion = (r, eq = 'A') => llama($(`button[data-r="${r}"][data-eq="${eq}"]`), 'click');
 const punto = (p, v) => llama($(`button[data-p="${p}"][data-v="${v}"]`), 'click');
+const trabajo = (t) => llama($(`button[data-t="${t}"]`), 'click');
 const elegir = (k, v) => { pon(k, 'Otro…'); pon(k, v, 1); };
 const fila = (s) => Object.fromEntries(EQA_HEADERS.map((h, i) => [h, eqaFila(s)[i]]));
 const alta = (d) => eqaSuceso({ registro: 'Alta', fecha: '2026-01-01', id: 'V' + d.eqId, orden: 1, quien: 'Lista', equipo: 'Tablet', codigo: 'T-' + d.eqId, depto: 'Módulo 1', encargado: 'Persona A/ Persona B', estado: 'Estable', adaptador: 'Bien', cable: 'Bien', ...d }, null);
@@ -53,7 +54,7 @@ describe('🧰 Equipos · la pantalla', () => {
     expect($('').textContent).toContain('0 de 2 revisados');
     expect($('[data-eqa-eq="B"]').textContent).toContain('Cable: Extraviado');
   });
-  it('🔴 una revisión entera: sugiere el estado, pide nota y firma, se guarda, sale y queda al día', async () => {
+  it('🔴 una revisión entera: sugiere el estado, pide nota y el nombre del encargado, se guarda, sale y queda al día', async () => {
     accion('Revisión');
     llama($('button[onclick="eqaTodoBien()"]'), 'click');
     expect($('#eqa-estado').value).toBe('Estable');
@@ -63,10 +64,10 @@ describe('🧰 Equipos · la pantalla', () => {
     expect(avisos.at(-1)).toContain('falta la nota de «Golpes y carcasa»');
     const n = $('input[data-nota="golpes"]'); n.value = 'Esquina rota'; llama(n, 'input');
     elegir('quien', 'Asistente Z');
-    pon('firmo', 'Persona A');
     H.eqaGuardar();
-    expect(avisos.at(-1)).toBe('⚠ falta la firma');
+    expect(avisos.at(-1)).toBe('⚠ falta el nombre del encargado');
     expect(H.loadEqa()).toEqual([]);
+    pon('firmo', 'Persona A');
     H.firmar('firmo');
     await H.eqaEnviar();
     expect(envios).toHaveLength(1);
@@ -103,16 +104,16 @@ describe('🧰 Equipos · la pantalla', () => {
     pon('lecOtro', '5,1');
     expect($('button[data-p="comparacion"][data-v="Mal"]').getAttribute('aria-pressed')).toBe('true');
   });
-  it('🔴 préstamo del cable: dos firmas, se ve en la tarjeta y se cierra con la devolución', () => {
+  it('🔴 préstamo del cable: dos nombres, sin firmar, se ve en la tarjeta y se cierra con la devolución', () => {
     accion('Préstamo');
-    pon('alcance', 'Cable'); elegir('destino', 'Cosecha'); pon('destinoPersona', 'Persona C'); elegir('quien', 'Z'); pon('firmo', 'Persona A'); elegir('recibe', 'Persona C');
-    H.firmar('firmo'); H.eqaGuardar();
-    expect(avisos.at(-1)).toContain('falta la firma de quien recibe');
-    H.firmar('recibe'); H.eqaGuardar();
+    pon('alcance', 'Cable'); elegir('destino', 'Cosecha'); pon('destinoPersona', 'Persona C'); elegir('quien', 'Z'); pon('firmo', 'Persona A'); H.eqaGuardar();
+    expect(avisos.at(-1)).toBe('⚠ falta el nombre de quien recibe');
+    elegir('recibe', 'Persona C'); H.eqaGuardar();
+    expect(H.loadEqa()).toHaveLength(1);
     expect($('[data-eqa-eq="A"]').textContent).toContain('Cable en Cosecha');
     expect(H._eqaInv().find((e) => e.eqId === 'A').encargado).toBe('Persona A/ Persona B');
     accion('Devolución');
-    pon('firmo', 'Otro…'); pon('firmo', 'Persona C', 1); pon('recibe', 'Persona A'); H.firmar('firmo'); H.firmar('recibe'); H.eqaGuardar();
+    pon('firmo', 'Otro…'); pon('firmo', 'Persona C', 1); pon('recibe', 'Persona A'); H.eqaGuardar();
     expect($('[data-eqa-eq="A"]').textContent).not.toContain('Cable en Cosecha');
   });
   it('🔴 traslado: cambia de área y de encargado; corregirlo conserva su ID y lo manda otra vez', async () => {
@@ -128,13 +129,51 @@ describe('🧰 Equipos · la pantalla', () => {
     const e = H._eqaInv().find((x) => x.eqId === 'A');
     expect([e.depto, e.encargado]).toEqual(['Módulo 9', 'Persona E']);
   });
+  it('🔴 quién registra: los tres de siempre, y «Otro…» para un reemplazo', () => {
+    accion('Edición');
+    const op = $$('select[data-k="quien"] option').map((o) => o.textContent);
+    expect(op).toEqual(['— Selecciona —', 'Karla Salgado', 'Lucas González', 'Scarlett Solano', 'Otro…']);
+    pon('quien', 'Lucas González'); pon('codigo', 'N1'); pon('detalle', 'm'); H.eqaGuardar();
+    expect(H.loadEqa()[0].data.quien).toBe('Lucas González');
+  });
+  it('🔴 un trabajo lleva varias cosas a la vez, se desmarcan, y corregirlo las trae marcadas', async () => {
+    accion('Trabajo'); pon('quien', 'Karla Salgado'); pon('firmo', 'Persona A'); H.eqaGuardar();
+    expect(avisos.at(-1)).toBe('⚠ falta qué se hizo');
+    trabajo('Limpieza a fondo'); trabajo('Reparación'); trabajo('Cambio de mica'); trabajo('Reparación');
+    await H.eqaEnviar();
+    const de = (i) => Object.fromEntries(EQA_HEADERS.map((h, j) => [h, envios[i].p.rows[0][j]]));
+    expect(de(0).Trabajo).toBe('Cambio de mica · Limpieza a fondo');
+    llama($('button[onclick="eqaCorregirEl(this)"]'), 'click');
+    expect($$('button[data-t][aria-pressed="true"]').map((b) => b.textContent)).toEqual(['Cambio de mica', 'Limpieza a fondo']);
+    trabajo('Cambio de mica'); await H.eqaEnviar();
+    expect(de(1).Trabajo).toBe('Limpieza a fondo');
+  });
+  it('🔴 traslado: la nueva ubicación se escribe o se elige de las que ya hay', () => {
+    hoja = [fila(alta({ eqId: 'A', ubicacion: 'Oficina' })), fila(alta({ eqId: 'B', ubicacion: 'Sala 1' })), fila(alta({ eqId: 'C', ubicacion: 'Oficina' }))];
+    return H.eqaTraer(false).then(() => {
+      accion('Traslado'); pon('alcance', 'Equipo completo');
+      const lista = $('#' + $('input[data-k="ubicacion"]').getAttribute('list'));
+      expect([...lista.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['Oficina', 'Sala 1']);
+      pon('ubicacion', 'Bodega'); elegir('destino', 'Módulo 9'); pon('destinoPersona', 'Persona D'); pon('quien', 'Karla Salgado'); pon('firmo', 'Persona A'); elegir('recibe', 'Persona D'); H.eqaGuardar();
+      expect(H._eqaInv().find((x) => x.eqId === 'A').ubicacion).toBe('Bodega');
+    });
+  });
+  it('🔴 el PDF de algo guardado sin firmar: consta el nombre y no se dice que hubo firma', () => {
+    accion('Trabajo'); trabajo('Cambio de mica'); trabajo('Limpieza a fondo'); pon('quien', 'Karla Salgado'); pon('firmo', 'Persona A'); H.eqaGuardar();
+    let html = ''; window.open = () => ({ document: { write: (t) => { html += t; }, close() {} } });
+    H.eqaPdf();
+    expect(html).toContain('Cambio de mica, Limpieza a fondo');
+    expect(html).toContain('<th>Encargado</th><th>Recibió</th>');
+    expect(html).toContain('En 1 registro(s) consta sólo el nombre');
+    expect(html).not.toContain('Firmas y fotos');
+  });
   it('editar pide motivo y deja dicho qué cambió; un equipo nuevo sin código entra', () => {
-    accion('Edición'); pon('codigo', 'NUEVO'); elegir('quien', 'Z'); H.eqaGuardar();
+    accion('Edición'); pon('codigo', 'NUEVO'); pon('quien', 'Karla Salgado'); H.eqaGuardar();
     expect(avisos.at(-1)).toContain('falta el motivo');
     pon('detalle', 'Mal copiado'); H.eqaGuardar();
     expect(H.loadEqa()[0].data.detalle).toBe('Mal copiado (Código: T-A → NUEVO)');
     llama($('button[data-r="Alta"]'), 'click');
-    elegir('depto', 'Usos'); pon('quien', 'Z'); H.eqaGuardar();
+    elegir('depto', 'Usos'); expect($('select[data-k="quien"]').value, 'recuerda quién').toBe('Karla Salgado'); H.eqaGuardar();
     expect($$('[data-eqa-eq]')).toHaveLength(4);
     expect($('').textContent).toContain('sin código');
   });
@@ -174,7 +213,7 @@ describe('🧰 Equipos · la pantalla', () => {
     expect(['X', 'Y', 'Z'].map((k) => !!localStorage.getItem('larv4_eqa_img_' + k))).toEqual([false, true, true]);
   });
   it('🔴 el PDF de la semana: lo que falta, el detalle y la firma de esta tablet; nada tecleado sale como HTML', () => {
-    accion('Trabajo'); pon('trabajo', 'Otro'); pon('detalle', '<img src=x onerror=1>'); elegir('quien', 'Z'); pon('firmo', 'Persona A'); H.firmar('firmo'); H.eqaGuardar();
+    accion('Trabajo'); trabajo('Otro'); pon('detalle', '<img src=x onerror=1>'); elegir('quien', 'Z'); pon('firmo', 'Persona A'); H.firmar('firmo'); H.eqaGuardar();
     let html = '';
     window.open = () => ({ document: { write: (t) => { html += t; }, close() {} } });
     H.eqaPdf();
@@ -191,7 +230,7 @@ describe('🧰 Equipos · la pantalla', () => {
       let html = ''; window.open = () => ({ document: { write: (t) => { html += t; }, close() {} } });
       H.eqaPdf();
       expect(html).not.toContain('Con problemas');
-      accion('Trabajo'); pon('trabajo', 'Cambio de mica'); elegir('quien', 'Z'); pon('firmo', 'Persona A'); H.firmar('firmo'); H.eqaGuardar();
+      accion('Trabajo'); trabajo('Cambio de mica'); elegir('quien', 'Z'); pon('firmo', 'Persona A'); H.firmar('firmo'); H.eqaGuardar();
       expect(H.loadEqa()[0].data.cambia, 'un trabajo no le inventa estado').toBe('');
       accion('Revisión'); llama($('button[onclick="eqaTodoBien()"]'), 'click'); pon('firmo', 'Persona A'); H.firmar('firmo'); H.eqaGuardar();
       expect(H._eqaInv()[0].estado).toBe('Estable');
