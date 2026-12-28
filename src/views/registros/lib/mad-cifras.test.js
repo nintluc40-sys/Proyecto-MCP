@@ -18,7 +18,7 @@ const des = (o) => ({ fecha: '2026-09-08', desoves: [{ lote: 'BM', codigoGenetic
 const mort = (d, r = {}) => ({ fecha: '2026-09-15', lotes: [{ lote: 'BP', codigoGenetico: 'CG1', piscina: '101', desove: d, recuperacion: r }] });
 const ing = (c, rep) => ({ fecha: '2026-09-08', lote: 'AB', composiciones: [{ codigoGenetico: 'CG01', piscina: 'P', machos: 10, hembras: 20, ...c, reparto: [{ sala: 'Sala 1', tanque: 1, machos: 10, hembras: 20, agua: 'RAS', ...rep }] }] });
 const mov = (o) => ({ fecha: '2026-09-08', tipo: 'Transferencia', motivo: 'Mezcla de lotes', observaciones: '', tramos: [{ salaOrigen: 'Sala 1', tanqueOrigen: 1, salaDestino: 'Sala 2', tanqueDestino: 16, machos: 30, hembras: 20, agua: 'RAS', ...o }] });
-const fin = (o) => ({ fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', machos: 40, hembras: 60, ...o }] });
+const fin = (o) => ({ fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 5, machos: 40, hembras: 60, pesoPromMachos: 45, pesoPromHembras: 55, ...o }] });
 
 describe('`cifraMala`: un conteo es un entero sin signo', () => {
   it.each([['6.5'], ['-3'], [-3], [2.5], ['1e3'], ['12abc'], ['x'], ['1,5'], ['1 000'], ['+4'], ['.5']])('🔴 %s no vale', (v) => expect(cifraMala(v)).toBe(true));
