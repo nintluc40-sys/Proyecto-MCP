@@ -1,0 +1,84 @@
+/* 🔎 Calidad · la vista del MCP (2026-12-28). Sólo tokens del tema (claro y oscuro salen de tokens.css). Los estados llevan su
+   TEXTO dentro: el color nunca es la única señal. */
+.cq { display: flex; flex-direction: column; gap: 14px; }
+.cq-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.cq-tit { font-size: 12.5px; font-weight: 700; color: var(--c-text-soft); }
+.cq-cuerpo { display: flex; flex-direction: column; gap: 14px; }
+.cq-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.cq-h2 { margin: 0; font-size: 20px; color: var(--c-text); }
+.cq-sub { display: block; font-size: 10.5px; font-weight: 500; color: var(--c-text-muted); }
+.cq-h3 { margin: 0 0 6px; font-size: 15px; color: var(--c-text); }
+.cq-nota { margin: 0 0 10px; font-size: 12.5px; color: var(--c-text-soft); }
+.cq-card { overflow: hidden; }
+.cq-aviso { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--c-atencion); background: rgba(245, 185, 66, .12); color: var(--c-text); font-size: 13px; }
+.cq-vacio { padding: 18px; text-align: center; color: var(--c-text-soft); font-size: 13px; }
+
+/* Contadores */
+.cq-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.cq-kpi { background: var(--c-surface); border: 1px solid var(--c-border-soft); border-radius: 10px; padding: 10px 12px; }
+.cq-kpi-v { font-size: 22px; font-weight: 800; color: var(--c-text); font-variant-numeric: tabular-nums; }
+.cq-kpi-l { font-size: 11.5px; color: var(--c-text-soft); }
+
+/* Pestañas */
+.cq-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cq-tab { padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--c-border); background: var(--c-surface); color: var(--c-text-soft);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cq-tab:hover { border-color: var(--c-brand-600); color: var(--c-brand-600-txt); }
+.cq-tab.is-on { background: var(--c-brand-600); border-color: var(--c-brand-600); color: #fff; }
+.cq-tab:focus-visible { outline: 2px solid var(--c-brand-600); outline-offset: 2px; }
+.cq-seccion { display: flex; flex-direction: column; gap: 14px; }
+
+/* Tablas */
+.cq-scroll { overflow-x: auto; }
+.cq-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; white-space: nowrap; }
+.cq-tabla th, .cq-tabla td { padding: 6px 8px; border-bottom: 1px solid var(--c-border-soft); text-align: left; vertical-align: middle; }
+.cq-tabla thead th { background: var(--c-surface-2); color: var(--c-text-soft); font-size: 11.5px; font-weight: 700; }
+.cq-tabla tbody th { color: var(--c-text); font-weight: 600; }
+.cq-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.cq-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.cq-sel { padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--c-border); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 13px; }
+.cq-graf { position: relative; height: 280px; }
+.cq-btn { padding: 6px 14px; border-radius: 8px; border: 1.5px solid var(--c-brand-600); background: var(--c-surface); color: var(--c-brand-600-txt);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cq-btn:hover { background: var(--c-brand-600); color: #fff; }
+.cq-btn:focus-visible { outline: 2px solid var(--c-brand-600); outline-offset: 2px; }
+
+/* Estado de los contadores */
+.cq-kpi--ok { border-color: var(--c-optimo); }
+.cq-kpi--ojo { border-color: var(--c-atencion); }
+.cq-kpi--mal { border-color: var(--c-critico); }
+.cq-kpi--mal .cq-kpi-v { color: var(--c-critico); }
+
+/* Tipo de equipo */
+.cq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cq-chip { padding: 5px 12px; border-radius: 8px; border: 1.5px solid var(--c-border); background: var(--c-surface); color: var(--c-text);
+  font: inherit; font-size: 12.5px; cursor: pointer; }
+.cq-chip.is-on { border-color: var(--c-brand-600); color: var(--c-brand-600-txt); font-weight: 700; }
+.cq-chip:focus-visible, .cq-link:focus-visible, .cq-sel:focus-visible { outline: 2px solid var(--c-brand-600); outline-offset: 2px; }
+
+/* Dentro de las tablas */
+.cq-link { padding: 0; border: 0; background: none; color: var(--c-brand-600-txt); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.cq-link:hover { text-decoration: underline; }
+.cq-txt { white-space: normal; min-width: 200px; }
+.cq-rojo { color: var(--c-critico); font-weight: 700; }
+.cq-tabla tr.is-sel td { background: var(--c-surface-2); }
+.cq-td-barra { min-width: 190px; }
+.cq-barra { display: inline-block; width: 110px; height: 8px; margin-right: 8px; border-radius: 99px; background: var(--c-surface-2); overflow: hidden; vertical-align: middle; }
+.cq-barra i { display: block; height: 100%; }
+.cq-b--ok { background: var(--c-optimo); }
+.cq-b--ojo { background: var(--c-atencion); }
+.cq-b--mal { background: var(--c-critico); }
+.cq-est { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; font-size: 10.5px; font-weight: 800; }
+.cq-est--ok { background: rgba(30, 200, 106, .14); border-color: var(--c-optimo); color: #0f6b3a; }
+.cq-est--ojo { background: rgba(245, 185, 66, .2); border-color: var(--c-atencion); color: #7a4f00; }
+.cq-est--mal { background: rgba(232, 48, 62, .14); border-color: var(--c-critico); color: #a3121f; }
+.cq-est--gris { background: var(--c-surface-2); border-color: var(--c-border); color: var(--c-text-soft); }
+[data-theme="dark"] .cq-est--ok { color: #7be3a8; }
+[data-theme="dark"] .cq-est--ojo { color: #ffd78a; }
+[data-theme="dark"] .cq-est--mal { color: #ff9aa2; }
+
+/* La historia de un equipo */
+.cq-det { border-left: 4px solid var(--c-brand-600); }
+.cq-linea { margin: 0; padding: 0 0 0 18px; font-size: 13px; color: var(--c-text); }
+.cq-linea li { padding: 5px 0; }

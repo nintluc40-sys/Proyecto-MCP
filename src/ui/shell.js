@@ -129,8 +129,8 @@ export function mountShell(appEl) {
   on(EV.DATA, () => { reanclarAtajo(); renderDateBar(); if (viewRepaintsOnData(store.currentView)) renderCurrentView({ conservarPosicion: true }); });
 }
 
-// Vistas principales del sistema. Las 11 están desarrolladas (la décima, 🏭 Planta, desde el 2026-10-04; la undécima, 🔧
-// Mantenimiento, desde el 2026-10-28): aquí ya no queda ninguna
+// Vistas principales del sistema. Las 12 están desarrolladas (la décima, 🏭 Planta, desde el 2026-10-04; la undécima, 🔧
+// Mantenimiento, desde el 2026-10-28; la duodécima, 🔎 Calidad, desde el 2026-12-28): aquí ya no queda ninguna
 // «pendiente», y ninguna entrada declara esa marca. (Dentro de una vista sí puede faltar una pantalla: la de detalle de
 // Microbiología · Patología en fresco espera sus primeros análisis; ver «Pendiente» en el README.)
 // ⚠ Esta línea decía «(las pendientes aún no están desarrolladas)» y llevaba tiempo siendo falsa,
@@ -151,6 +151,8 @@ export const MAIN_VIEWS = [
   { id: 'visitante',    label: 'Visitante',          icon: '🚪' },
   // 🔧 Mantenimiento (2026-10-28): detrás de las de producción; el rol «Mantenimiento» aterriza en ella por su `inicio`.
   { id: 'mantenimiento', label: 'Mantenimiento',     icon: '🔧' },
+  // 🔎 Calidad (2026-12-28): detrás también; nadie aterriza en ella.
+  { id: 'calidad',      label: 'Calidad',            icon: '🔎' },
   // Al FINAL: el orden decide dónde aterriza cada rol, y el Administrativo debe seguir entrando al Supervisor.
   { id: 'planta',       label: 'Planta',             icon: '🏭' },
 ];
@@ -160,15 +162,15 @@ export const MAIN_VIEWS = [
 export const ROLES = {
   administrativo: { label: 'Administrativo', icon: '🗝️', allow: '*' },
   tecnico:        { label: 'Técnico',        icon: '🔧', allow: ['supervisor', 'larvicultura', 'registros'] },
-  supervisor:     { label: 'Supervisor',     icon: '📋', allow: ['supervisor', 'revisiones', 'registros', 'algas', 'microbiologia', 'biomolecular', 'maduracion'] },
+  supervisor:     { label: 'Supervisor',     icon: '📋', allow: ['supervisor', 'revisiones', 'registros', 'algas', 'microbiologia', 'biomolecular', 'maduracion', 'calidad'] },
   // Chequeador (2026-12-18, decisión del usuario: «Darle acceso a Registros en la app»): además de Larvicultura, 📝 Registros,
   // donde está la ficha 🦐 Chequeador (módulo Camaronera, con su PIN); antes sólo se llegaba a ella por `index (8)`. Sigue
   // aterrizando en Larvicultura, que va antes en MAIN_VIEWS.
   chequeador:     { label: 'Chequeador',     icon: '✅', allow: ['larvicultura', 'registros'] },
   visitante:      { label: 'Visitante',      icon: '🚪', allow: ['visitante'] },
-  // Gerencia (2026-10-04, decisión del usuario): SÓLO la vista 🏭 Planta, el tablero de producción sobre la
-  // maqueta 3D; sin clave, como los demás roles.
-  gerencia:       { label: 'Gerencia',       icon: '📈', allow: ['planta'] },
+  // Gerencia (2026-10-04, decisión del usuario): la vista 🏭 Planta, el tablero de producción sobre la maqueta 3D; sin clave,
+  // como los demás roles. Desde el 2026-12-28, también 🔎 Calidad (decisión del 2026-12-11); `inicio`: sigue entrando a Planta.
+  gerencia:       { label: 'Gerencia',       icon: '📈', allow: ['planta', 'calidad'], inicio: 'planta' },
   // Mantenimiento (2026-10-28, decisión del usuario): su vista 🔧 y 📝 Registros, para capturar desde el MCP. `inicio`: aterriza
   // en su vista, no en la primera permitida del orden de MAIN_VIEWS (sería Registros).
   mantenimiento:  { label: 'Mantenimiento',  icon: '🛠️', allow: ['mantenimiento', 'registros'], inicio: 'mantenimiento' },

@@ -37,9 +37,9 @@ describe('shell · permisos por rol', () => {
     expect([...ROLES.tecnico.allow].sort()).toEqual(['larvicultura', 'registros', 'supervisor']);
   });
 
-  it('Supervisor accede a Supervisor, Revisiones, Registros, Algas, Micro, Biomol y Maduración', () => {
+  it('Supervisor accede a Supervisor, Revisiones, Registros, Algas, Micro, Biomol, Maduración y Calidad', () => {
     expect([...ROLES.supervisor.allow].sort()).toEqual(
-      ['algas', 'biomolecular', 'maduracion', 'microbiologia', 'registros', 'revisiones', 'supervisor'],
+      ['algas', 'biomolecular', 'calidad', 'maduracion', 'microbiologia', 'registros', 'revisiones', 'supervisor'],
     );
     expect(allows('supervisor', 'larvicultura')).toBe(false);
     expect(allows('supervisor', 'visitante')).toBe(false);
@@ -56,8 +56,8 @@ describe('shell · permisos por rol', () => {
     expect(ROLES.visitante.allow).toEqual(['visitante']);
   });
 
-  it('gerencia: sólo la vista Planta (el tablero 3D) y aterriza en ella', () => {
-    expect(ROLES.gerencia.allow).toEqual(['planta']);
+  it('gerencia: Planta (el tablero 3D) y, desde el 2026-12-28, Calidad; aterriza en Planta aunque Calidad vaya antes', () => {
+    expect([...ROLES.gerencia.allow].sort()).toEqual(['calidad', 'planta']);
     expect(allows('gerencia', 'supervisor')).toBe(false);
     expect(landing('gerencia')).toBe('planta');
   });
@@ -68,6 +68,10 @@ describe('shell · permisos por rol', () => {
     expect(landing('mantenimiento')).toBe('mantenimiento');
     expect(MAIN_VIEWS.findIndex((v) => v.id === 'registros')).toBeLessThan(MAIN_VIEWS.findIndex((v) => v.id === 'mantenimiento'));
     ['supervisor', 'tecnico', 'chequeador', 'visitante', 'gerencia'].forEach((r) => expect(allows(r, 'mantenimiento'), r).toBe(false));
+  });
+
+  it('🔴 calidad (decisión del 2026-12-11): Supervisor, Gerencia y Administrativo, y nadie más', () => {
+    expect(Object.keys(ROLES).filter((r) => allows(r, 'calidad')).sort()).toEqual(['administrativo', 'gerencia', 'supervisor']);
   });
 
   it('todos los ids permitidos existen en MAIN_VIEWS (sin typos silenciosos)', () => {

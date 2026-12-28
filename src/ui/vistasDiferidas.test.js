@@ -20,10 +20,10 @@ const DIFERIDAS = {
   supervisor: './views/supervisor/index.js', larvicultura: './views/larvicultura/index.js',
   revisiones: './views/revisiones/index.js', visitante: './views/visitante/index.js', algas: './views/algas/index.js',
   microbiologia: './views/microbiologia/index.js', maduracion: './views/maduracion/entrada.js',
-  mantenimiento: './views/mantenimiento/index.js',
+  mantenimiento: './views/mantenimiento/index.js', calidad: './views/calidad/index.js',
 };
 
-describe('main.js · las siete vistas de cada día y la de Mantenimiento son DIFERIDAS', () => {
+describe('main.js · las siete vistas de cada día, la de Mantenimiento y la de Calidad son DIFERIDAS', () => {
   it('🔴 ninguna se importa de forma estática: ninguna vista entra por un `import … from` en el bloque principal', () => {
     const estaticas = [...main.matchAll(/^import\s[^;]*?from\s+'(\.\/views\/[^']+)'/gm)].map((m) => m[1]);
     expect(estaticas).toEqual([]);

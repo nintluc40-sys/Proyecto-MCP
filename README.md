@@ -420,7 +420,7 @@ volver a abrir esto, esto es lo que ya se midió:
   🔄 Actualizar» y se recalcula al tocarlo (o al cambiar de mes), con el desplazamiento y lo abierto en su sitio; al
   abrir con el libro guardado del equipo, su puesta al día se aplica sola si la vista aún no se usó (2026-10-07). Lo
   pedido con ⟳ o la píldora se pinta ya, igual que «Actualizar» (A1, 2026-10-11).
-  Es del **rol Gerencia**, sin clave, que sólo ve esta vista; el
+  Es del **rol Gerencia**, sin clave, que aterriza en ella y desde el 2026-12-28 ve también 🔎 Calidad; el
   enlace `…/?rol=gerencia` entra directo y el equipo lo **recuerda** hasta «Cambiar rol» (`ui/accesoRol.js`), y
   `…/?qr=gerencia` es la página con su **QR de acceso** («🔗 Compartir acceso»). Vive SÓLO en la web: **no va a
   `index (8)`** (excepción expresa a los dos destinos). `three` va FIJO en **0.128.0** y la vista queda **fuera de la
@@ -451,6 +451,13 @@ volver a abrir esto, esto es lo que ya se midió:
   sus últimas 6 corridas despachadas (hacen falta 3), y si su próximo cambio cae antes o después, proyectando el horómetro a 24 h
   por día de cultivo. Sin cultivo: «Ahora». Hoy sólo el aceite tiene intervalo; las demás actividades entran solas cuando el área
   las cargue en `Mantenimiento Plan`.
+- **Calidad** (🔎, 2026-12-28): una entrada del menú con sus secciones, como Maduración; la ven Supervisor, Gerencia y
+  Administrativo. Hoy tiene una, 🧰 **Equipos**: los microscopios, tablets y oxigenómetros que la ficha 🧰 de Registros
+  (As. Técnico) escribe en `Equipos AsT`. 🚦 Resumen (lo que pide atención, la revisión semanal por departamento, préstamos,
+  fuera de uso y lo que más falla) · 🧰 Inventario (con la historia de cada equipo) · 📈 Cumplimiento (semanas de lunes a
+  domingo, sobre los equipos en uso al cerrar cada una) · 📜 Historial, con Excel y texto de WhatsApp. El estado de cada
+  equipo lo calcula el MISMO modelo de la ficha (`registros/lib/equipos-ast.model.js`); aquí sólo se agrupa
+  (`calidad/equipos.data.js`, puro). Una sección nueva es una fila más de `SECCIONES` en `calidad/index.js`.
 - **Registros**: fichas de captura (estrangulamiento gradual del monolito
   `public/registros/engine.js`) que escriben al Sheet vía Google Apps Script.
   Incluye el **registro operativo de Maduración**, que tiene su propia sección aquí abajo
@@ -874,6 +881,7 @@ src/
                            prueba de paridad contra el gemelo inline del monolito
     clima/                 🌦 La pastilla «Hoy» y su modal Día/Mes (clima.js), de las hojas del script de
                            clima (clima.data.js, puro); la pintan Supervisor, Larvicultura, Algas y Maduración
+    calidad/               🔎 Sus secciones (index.js) · 🧰 Equipos: equipos.view.js y equipos.data.js (puro)
     mantenimiento/         🔧 Los blowers: semáforo, lecturas, indicadores e historial (mantenimiento.data.js,
                            puro); su ficha de captura está en engine.js (módulo 16 de 📝 Registros)
   sw.test.js               Ejerce las reglas de enrutado de public/sw.js en un ámbito falso

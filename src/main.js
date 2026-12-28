@@ -100,6 +100,9 @@ function boot() {
   // 🔧 Mantenimiento (2026-10-28, usuario): la vista de los blowers; la ve el rol «Mantenimiento» (y Administrativo).
   registerView('mantenimiento', diferida({ label: 'Mantenimiento', icon: '🔧' }, () => import('./views/mantenimiento/index.js').then((m) => m.mantenimientoView)));
 
+  // 🔎 Calidad (2026-12-28, usuario): hoy, los equipos del As. Técnico; la ven Supervisor, Gerencia y Administrativo.
+  registerView('calidad', diferida({ label: 'Calidad', icon: '🔎' }, () => import('./views/calidad/index.js').then((m) => m.calidadView)));
+
   // Registros (captura) — carga DIFERIDA: la migración de Fichas es pesada y solo
   // se descarga cuando el usuario entra a la vista. `repintaConDatos: false`: un refresco
   // NO la repinta (se llevaba el foco y lo que se estaba tecleando; ver router.js).
