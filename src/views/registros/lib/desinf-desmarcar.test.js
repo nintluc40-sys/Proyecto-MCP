@@ -20,7 +20,7 @@ import { createContext, Script } from 'node:vm';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['saveE', 'syncOneFicha', 'syncAll', '_previasEnviarFichas', 'DX_ENV_KEY', 'PRE', '_invalidateLoadE', '_lastSyncFingerprint',
+const EXPORTAR = ['saveE', 'localSave', 'localSync', 'syncOneFicha', 'syncAll', '_previasEnviarFichas', 'DX_ENV_KEY', 'PRE', '_invalidateLoadE', '_lastSyncFingerprint',
   '_allAppStorageKeys'];
 const H = {};
 const envios = [];
@@ -47,6 +47,7 @@ beforeAll(async () => {
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     + '\ntry{ H.setPostOnce=function(f){_postOnce=f;}; }catch(_){}'
+    + '\ntry{ H.construir=buildDesinfeccionPayload; H.setCollect=function(f){ collect=f; }; }catch(_){}'
     + '\ntry{ H.setGasUrl=function(f){gasUrl=f;}; }catch(_){}'
     + '\ntry{ H.setRate=function(f){syncRateOk=f;}; }catch(_){}'
     + '\ntry{ H.setVista=function(m,t){ curMod=m; curTab=t; }; }catch(_){}\n})();';
@@ -334,5 +335,85 @@ describe('Desinfección: lo borrado se corrige de verdad en la hoja', () => {
     almacen.setItem(H.DX_ENV_KEY, JSON.stringify(o));
     await enviarHoy(ficha({}));
     expect(enHoja('Reservorio').slice(0, 2)).toEqual(['—', '—']);
+  });
+});
+
+/* 28-12 (punto 7; usuario: «Preguntar si es corrección») · la fecha es parte de la llave: al corregirla después de enviar, las filas del
+   día equivocado se quedaban en la hoja y contaban los dos días. */
+describe('punto 7 · Desinfección: la fecha corregida después de enviar', () => {
+  const D3 = iso(new Date(Date.now() - 2 * 864e5));
+  const preguntas = [];
+  let responde;
+  const poner = (data) => { H.setCollect(() => data); H._lastSyncFingerprint.clear(); };
+  const enviar = async (data) => { poner(data); await H.localSync('desinfeccion'); };
+  const guardar = (data) => { poner(data); H.localSave('desinfeccion'); };
+  const de = (env, dia) => env.rows.filter((r) => r[0] === dia).map((r) => [r[5], r[6], r[7]]);
+  beforeEach(() => { preguntas.length = 0; responde = true; globalThis.confirm = window.confirm = (t) => { preguntas.push(String(t)); return responde; }; });
+
+  it('🔴 si es corrección, el envío lleva el día bueno y vacía el equivocado; el siguiente ya no lo repite', async () => {
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí', [BOT + '_obs']: 'Nota' }));
+    await enviar(ficha({ [RES + '_estado']: 'Sí', [BOT + '_obs']: 'Nota' }));
+    expect(preguntas).toHaveLength(1);
+    expect(de(ultimo(), HOY)).toEqual([['Reservorio', 'Sí', ''], ['Botas', '', 'Nota']]);
+    expect(de(ultimo(), AYER).sort()).toEqual([['Botas', '—', '—'], ['Reservorio', '—', '—']]);
+    expect(almacen.getItem(H.DX_ENV_KEY)).not.toContain('_corr');   // cumplida, se olvida
+    await enviar(ficha({ [RES + '_estado']: 'No' }));
+    expect(de(ultimo(), AYER)).toEqual([]);
+    expect(preguntas).toHaveLength(1);
+  });
+
+  it('el envío de OTRO día no lleva la corrección pendiente', async () => {
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    guardar(ficha({ [RES + '_estado']: 'Sí' }));
+    const p = H.construir(MOD, ficha({ fecha: D3, [LIN + '_estado']: 'Sí' }));
+    expect(p.rows.map((r) => r[0])).toEqual([D3]);
+  });
+
+  it('si son dos días distintos, no se toca el anterior', async () => {
+    responde = false;
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    await enviar(ficha({ [RES + '_estado']: 'Sí' }));
+    expect(preguntas).toHaveLength(1);
+    expect(de(ultimo(), AYER)).toEqual([]);
+  });
+
+  it('sin haber enviado, cambiar la fecha no pregunta', () => {
+    guardar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    guardar(ficha({ [RES + '_estado']: 'Sí' }));
+    expect(preguntas).toEqual([]);
+  });
+
+  it('🔴 guardada sin enviar y cambiada otra vez, sigue al último día', async () => {
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    guardar(ficha({ [RES + '_estado']: 'Sí' }));
+    await enviar(ficha({ fecha: D3, [RES + '_estado']: 'Sí' }));
+    expect(preguntas).toHaveLength(1);
+    expect(de(ultimo(), AYER)).toEqual([['Reservorio', '—', '—']]);
+  });
+
+  it('🔴 si se vuelve a la fecha de antes, no se vacía nada', async () => {
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    guardar(ficha({ [RES + '_estado']: 'Sí' }));
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    expect(de(ultimo(), AYER)).toEqual([['Reservorio', 'Sí', '']]);
+  });
+
+  it('🔴 corregida la fecha, si después se registra de verdad aquel día no se vacía al volver al otro', async () => {
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    await enviar(ficha({ [RES + '_estado']: 'Sí' }));
+    responde = false;
+    await enviar(ficha({ fecha: AYER, [LIN + '_estado']: 'Sí' }));
+    await enviar(ficha({ [RES + '_estado']: 'No' }));
+    expect(de(ultimo(), AYER)).toEqual([]);
+  });
+
+  it('🔴 si el envío se rechaza, el día equivocado se vuelve a mandar', async () => {
+    await enviar(ficha({ fecha: AYER, [RES + '_estado']: 'Sí' }));
+    H.setPostOnce(POST_RECHAZO);
+    await enviar(ficha({ [RES + '_estado']: 'Sí' }));
+    H.setPostOnce(POST_OK);
+    await enviar(ficha({ [RES + '_estado']: 'Sí' }));
+    expect(de(ultimo(), AYER)).toEqual([['Reservorio', '—', '—']]);
+    expect(preguntas).toHaveLength(1);
   });
 });

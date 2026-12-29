@@ -3946,6 +3946,7 @@ function localSave(fid){
   // Si el navegador no persiste de verdad (cuota llena / incógnito), NO mentir
   // con "Guardado localmente": avisar y abortar. El guardado local es lo único
   // que hace localSave, así que un fallo aquí debe ser visible.
+  if(fid === "desinfeccion") _dxFechaCorregida(curMod, data);   // 28-12 (punto 7)
   if(!saveE(curMod, fid, data, false)){
     // 2026-11-12 (punto 38) · decía «usa Sincronizar», y el 🔄 de arriba envía lo GUARDADO; el que envía lo de pantalla es el ☁️ de la ficha.
     toast("❌ No se pudo guardar localmente. El almacenamiento del navegador está lleno o no es persistente (modo incógnito / 'borrar datos al salir'). Lo tecleado sigue en pantalla: «☁️ Guardar y sincronizar» lo envía igual a la hoja, sin guardar copia. Lo que ocupa el espacio, en ⚙ Config.","err",9000);
@@ -3993,6 +3994,7 @@ async function localSync(fid){
      Hasta hoy syncOneFicha armaba el envío con lo GUARDADO (loadE): la copia vieja, o ninguna, y la marca de enviada se la
      llevaba esa copia; lo tecleado no llegaba a la hoja y se perdía al recargar, sin aviso. */
   let _sinCopia = null;
+  if(fid === "desinfeccion") _dxFechaCorregida(curMod, data);   // 28-12 (punto 7)
   if(saveE(curMod, fid, data, false)){
     _formDirty = false;          // R3: lo tecleado quedó persistido
     _fichaGuardada(fid);         // punto 13
@@ -5505,7 +5507,34 @@ function _dxAnotarEnviado(m, payload){
   });
   const lim = new Date(Date.now() - DX_ENV_DIAS * 864e5).toISOString().slice(0, 10);
   Object.keys(mm).forEach(function(f){ if(f < lim) delete mm[f]; });
+  // Corregida la fecha y vaciado el día equivocado, se olvida: si ese día se registra después de verdad, nadie lo vacía.
+  if(mm[DX_CORR]){
+    Object.keys(mm[DX_CORR]).forEach(function(f){ if(!mm[f]) delete mm[DX_CORR][f]; });
+    if(!Object.keys(mm[DX_CORR]).length) delete mm[DX_CORR];
+  }
   if(!Object.keys(mm).length) delete o[m];
+  _lsSet(DX_ENV_KEY, JSON.stringify(o));
+}
+
+/* 28-12 (punto 7; usuario: «Preguntar si es corrección») · LA FECHA CORREGIDA DESPUÉS DE ENVIAR. La fecha es parte de la llave: al
+   cambiarla y volver a enviar, las filas del día equivocado se quedaban en la hoja, y contaban los dos días. Al guardar se pregunta; si
+   es una corrección se anota en `_corr` { día equivocado: día bueno } y el envío del día bueno lleva las del equivocado con «—».
+   Se llama ANTES de guardar: compara con lo guardado hoy de esa ficha. */
+const DX_CORR = "_corr";
+function _dxFechaCorregida(m, data){
+  const ex = loadE(m, "desinfeccion"), dia = function(d){ return isValidDate((d || {}).fecha || "") ? d.fecha : today(); };
+  if(!ex || !ex.data) return;
+  const antes = dia(ex.data), ahora = dia(data);
+  if(antes === ahora) return;
+  const o = _dxEnviados(), mm = (o[m] && typeof o[m] === "object") ? o[m] : null;
+  if(!mm) return;
+  const corr = Object.assign({}, mm[DX_CORR]);
+  // Una corrección aún sin enviar sigue al día bueno si éste cambia otra vez, y se olvida si se vuelve al de antes.
+  Object.keys(corr).forEach(function(f){ if(corr[f] === antes) corr[f] = ahora; });
+  if(Array.isArray(mm[antes]) && mm[antes].length
+    && confirm("Esta Desinfección ya se envió con la fecha " + antes + " y ahora lleva " + ahora + ".\n\n¿Es una CORRECCIÓN de la fecha?\n\n· Aceptar: el " + antes + " estaba mal; al enviar, sus filas quedan en «—» en la hoja y no cuentan.\n· Cancelar: son dos días distintos; los dos se quedan.")) corr[antes] = ahora;
+  delete corr[ahora];
+  if(Object.keys(corr).length) mm[DX_CORR] = corr; else delete mm[DX_CORR];
   _lsSet(DX_ENV_KEY, JSON.stringify(o));
 }
 
@@ -5541,7 +5570,12 @@ function buildDesinfeccionPayload(m, dato){
       if(og) rows.push([fecha, mLabel(m), corrida, t.label, "Observaciones generales", "—", "", og, ""]);
     }
   });
-  const ya = (_dxEnviados()[m] || {})[fecha];
+  const enviados = _dxEnviados()[m] || {}, ya = enviados[fecha], corr = enviados[DX_CORR] || {};
+  const vaciar = function(dia, k, antes){   // la fila que ya está en la hoja, con «—»
+    let p = null;
+    try{ p = JSON.parse(k); }catch(_){ p = null; }
+    if(Array.isArray(p) && p.length === 3) rows.push([dia, mLabel(m), corrida, p[0], p[1], p[2], DX_VACIO, DX_VACIO, antes.has("f:" + k) ? DX_VACIO : ""]);
+  };
   if(Array.isArray(ya) && ya.length){
     const hay = new Set(rows.map(_dxClave)), antes = new Set(ya);
     rows.forEach(function(r){
@@ -5549,12 +5583,15 @@ function buildDesinfeccionPayload(m, dato){
       DX_CELDAS.forEach(function(c){ if(r[c[1]] === "" && antes.has(c[0] + k)) r[c[1]] = DX_VACIO; });
     });
     ya.forEach(function(k){
-      if(hay.has(k)) return;
-      let p = null;
-      try{ p = JSON.parse(k); }catch(_){ p = null; }
-      if(Array.isArray(p) && p.length === 3) rows.push([fecha, mLabel(m), corrida, p[0], p[1], p[2], DX_VACIO, DX_VACIO, antes.has("f:" + k) ? DX_VACIO : ""]);
+      if(!hay.has(k)) vaciar(fecha, k, antes);
     });
   }
+  // 28-12 (punto 7) · y las del día equivocado cuya fecha se corrigió a ésta.
+  Object.keys(corr).forEach(function(dia){
+    if(corr[dia] !== fecha || !Array.isArray(enviados[dia])) return;
+    const antes = new Set(enviados[dia]);
+    enviados[dia].forEach(function(k){ vaciar(dia, k, antes); });
+  });
   return { sheetName: DESINF_SHEET, headers, rows };
 }
 
