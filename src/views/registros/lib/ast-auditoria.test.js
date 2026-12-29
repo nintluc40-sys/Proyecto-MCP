@@ -21,7 +21,7 @@ const EXPORTAR = ['AUD_SHEET', 'AUD_HEADERS', 'AUD_SIEMBRAS', 'AUD_DRAFT_KEY', '
   'audAbrirEl', 'audBorrarEl', 'audPegar', 'madGridKey',   // punto 2 (2026-10-04) · pegar y teclado
   'audVaciarTablaEl', 'downloadAudPDF',   // punto 3 (2026-10-04) · 🧹 y 📄
   '_audPegadoFecha', 'today',   // auditoría de los puntos · fechas de las planillas
-  '_audRaw', 'loadAud', '_reconcileMark', 'AST_TABS', 'TAB_META'];
+  '_audRaw', 'loadAud', 'syncAllPendingAud', '_saveSyncQueue', '_reconcileMark', 'AST_TABS', 'TAB_META'];
 const H = {};
 
 beforeAll(async () => {
@@ -44,6 +44,7 @@ beforeAll(async () => {
   const epilogo = '\n;(function(){ var H = globalThis.__ENG;\n'
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
+    + '\nH.poner=function(n,v){ eval(n+"=v"); };'
     + '\ntry{ H.olvidarModelo=function(){ _audModel=null; _audOrigen=null; }; }catch(_){}'
     + '\ntry{ H.olvidarOrigen=function(){ _audOrigen=null; }; }catch(_){}'
     + '\ntry{ H.modelo=function(){ return _audActual(); }; }catch(_){}\n})();';
@@ -753,10 +754,12 @@ describe('A9 · abrir o repetir no pisa lo que no se ha guardado', () => {
     poner({ corrida: '902', siembras: [SI({ tanque: '2' })] });
     H.audGuardar();
     H.modelo().corrida = '901';
-    const no = responder(false);
+    const no = [], resp = [true, false];   // «es una corrección», pero «no» a pisar la de allí
+    window.confirm = (m) => { no.push(m); return resp.shift(); };
     H.audGuardar();
-    expect(no).toHaveLength(1);
-    expect(no[0]).toContain('Se perdería, sin llegar a la hoja: Siembra del TQ 1.');
+    expect(no).toHaveLength(2);
+    expect(no[0]).toContain('CORRECCIÓN');
+    expect(no[1]).toContain('Se perdería, sin llegar a la hoja: Siembra del TQ 1.');
     expect(H._audRaw()).toHaveLength(2);
     expect(guardada().data.siembras[0].tanque).toBe('1');
   });
@@ -777,5 +780,139 @@ describe('A9 · abrir o repetir no pisa lo que no se ha guardado', () => {
     const otra = responder(false);
     H.audGuardar();
     expect(otra[0].split(solo).length - 1, 'dos partidas del mismo tanque, una vez').toBe(1);
+  });
+});
+
+/* 28-12 (punto 4; usuario: «Anularla como en Score») · corregir un dato que va en el ID (corrida, módulo, tanque) de algo ya ENVIADO dejaba
+   la fila vieja y la nueva en la hoja: la cosecha contaba dos veces. */
+describe('Punto 4 · lo corregido de una auditoría enviada queda ANULADO en la hoja', () => {
+  let envios;
+  const enviar = async () => {
+    envios = [];
+    H.poner('gasUrl', () => 'https://script.google.com/macros/s/PRUEBA/exec');
+    H.poner('syncRateOk', () => true);
+    H.poner('postPayload', async (p) => { envios.push(p); return true; });
+    H.audGuardar();
+    await H.syncAllPendingAud();
+    return envios.length ? envios[envios.length - 1].rows : [];
+  };
+  const empezar = async (o) => { Object.assign(H.modelo(), audit({ siembras: [SI({})], cosechas: [CO({ cantidad: '1000' }), CO({ tanque: '2', cantidad: '2000' })], ...o })); return enviar(); };
+  const anuladas = (rows) => rows.filter((f) => String(f[col('Tipo')]).startsWith('⛔ ANULADA'));
+  const ids = (rows) => rows.map((f) => f[col('ID')]);
+
+  it('🔴 cambiar el tanque de una cosecha: viaja la nueva, y la vieja anulada con su mismo ID y sin cantidad', async () => {
+    expect(anuladas(await empezar())).toEqual([]);
+    H.modelo().cosechas[1].tanque = '7';
+    const rows = await enviar(), a = anuladas(rows);
+    expect(ids(a)).toEqual(['AU-C-901-M04-t2-p1']);
+    expect(a[0][col('Tipo')]).toBe('⛔ ANULADA · Cosecha · corregida o quitada en la ficha');
+    expect([a[0][col('Corrida')], a[0][col('Módulo')], a[0][col('Tanque')], a[0][col('Cantidad')], a[0][col('Cantidad facturada')]]).toEqual(['901', 'M04', '2', '', '']);
+    expect(ids(rows)).toContain('AU-C-901-M04-t7-p1');
+    // ya anulada, no vuelve a salir; y si el tanque vuelve a ser el 2, su fila sale viva y se anula la del 7
+    H.modelo().obs = 'x';
+    expect(anuladas(await enviar())).toEqual([]);
+    H.modelo().cosechas[1].tanque = '2';
+    const vuelta = await enviar();
+    expect(ids(anuladas(vuelta))).toEqual(['AU-C-901-M04-t7-p1']);
+    expect(vuelta.filter((f) => f[col('ID')] === 'AU-C-901-M04-t2-p1').map((f) => f[col('Tipo')])).toEqual(['Cosecha']);
+  });
+
+  it('🔴 quitar una fila enviada también la anula; una que nunca salió, no', async () => {
+    await empezar();
+    H.modelo().cosechas.push(CO({ tanque: '9', cantidad: '5' }));
+    H.audGuardar();
+    H.modelo().cosechas.splice(1, 2);
+    expect(ids(anuladas(await enviar()))).toEqual(['AU-C-901-M04-t2-p1']);
+  });
+
+  it('🔴 cambiar la corrida: «es una corrección» anula TODAS las de antes; el aviso al guardar lo dice', async () => {
+    await empezar();
+    H.modelo().corrida = '902';
+    const vistas = []; window.confirm = (m) => { vistas.push(m); return true; };
+    const rows = await enviar();
+    expect(vistas).toHaveLength(1);
+    expect(vistas[0]).toContain('corrida 901 · M04');
+    expect(ids(anuladas(rows)).sort()).toEqual(['AU-C-901-M04-t1-p1', 'AU-C-901-M04-t2-p1', 'AU-S-901-M04-t1-s1']);
+    expect(H._audRaw().map((r) => r.id)).toEqual(['AUE-902-M04']);
+  });
+
+  it('«es OTRA auditoría» no anula nada y conserva la primera; «Cancelar» no guarda nada', async () => {
+    await empezar();
+    H.modelo().corrida = '902';
+    window.confirm = () => false;
+    H.audGuardar();
+    expect(H._audRaw().map((r) => r.id)).toEqual(['AUE-901-M04']);
+    const resp = [false, true]; window.confirm = () => resp.shift();
+    expect(anuladas(await enviar())).toEqual([]);
+    expect(H._audRaw().map((r) => r.id).sort()).toEqual(['AUE-901-M04', 'AUE-902-M04']);
+  });
+
+  it('🔴 recargada la página se sigue sabiendo de cuál venía el borrador', async () => {
+    await empezar();
+    H.renderAud();
+    H.audFila(fp().querySelector('[data-as="cosechas"][data-ai="0"][data-af="guia"]'), false);   // teclear guarda el borrador
+    H.olvidarModelo();   // recargar: el borrador vuelve de su sitio
+    H.modelo().cosechas[1].tanque = '7';
+    expect(ids(anuladas(await enviar()))).toEqual(['AU-C-901-M04-t2-p1']);
+  });
+
+  it('🔴 «Nueva» y recargar: el borrador nuevo ya no viene de la anterior (no pregunta ni anula)', async () => {
+    await empezar();
+    H.audNueva();
+    H.olvidarModelo();
+    Object.assign(H.modelo(), audit({ corrida: '905', cosechas: [CO({ cantidad: '9' })] }));
+    const vistas = []; window.confirm = (m) => { vistas.push(m); return true; };
+    expect(anuladas(await enviar())).toEqual([]);
+    expect(vistas).toEqual([]);
+  });
+
+  it('🔴 lo que espera en la cola llegará: corregirlo antes también lo anula', () => {
+    Object.assign(H.modelo(), audit({ cosechas: [CO({ tanque: '2', cantidad: '2000' })] }));
+    H.audGuardar();
+    const r = H._audRaw()[0];
+    H._saveSyncQueue([{ mark: { kind: 'auditoria', keys: [r.id + '@' + r.ts] }, payload: H.buildAudPayload([r]) }]);
+    H.modelo().cosechas[0].tanque = '7';
+    H.setToast((m) => { H.ultimoAviso = m; });
+    H.audGuardar();
+    expect(H._audRaw()[0].anular.map((a) => a.id)).toEqual(['AU-C-901-M04-t2-p1']);
+    expect(H.ultimoAviso).toContain('1 de antes quedan anuladas');
+  });
+
+  it('una fila que sigue viva en OTRA auditoría del dispositivo no se anula', async () => {
+    await empezar();
+    H.audNueva();
+    await empezar({ modulo: 'M05', siembras: [], cosechas: [CO({ tanque: '2', cantidad: '2000' }), CO({ tanque: '3', cantidad: '1' })] });
+    H.modelo().cosechas.shift();
+    expect(anuladas(await enviar())).toEqual([]);
+  });
+});
+
+describe('Punto 4 · la partida no cambia sola', () => {
+  const teclear = (i, k, v) => { const el = fp().querySelector('[data-as="cosechas"][data-ai="' + i + '"][data-af="' + k + '"]'); el.value = v; H.audFila(el, false); };
+  const partidas = () => H.modelo().cosechas.map((c) => c.partida);
+  beforeEach(() => { Object.assign(H.modelo(), audit({ cosechas: [CO({ cantidad: '1' }), CO({ cantidad: '2', partida: 2 })] })); H.renderAud(); });
+
+  it('🔴 borrar el tanque y volver a escribir el mismo conserva la partida', () => {
+    teclear(0, 'tanque', ''); teclear(0, 'tanque', '1');
+    expect(partidas()).toEqual([1, 2]);
+    teclear(0, 'tanque', '12');
+    expect(partidas(), 'otro tanque: la siguiente libre del suyo').toEqual([1, 2]);
+    teclear(1, 'tanque', '12');
+    expect(partidas()).toEqual([1, 2]);
+  });
+
+  it('si mientras tanto otra ocupó su partida, no la repite', () => {
+    teclear(0, 'tanque', '5');
+    H.modelo().cosechas.push(CO({ cantidad: '3', partida: 1 }));
+    H.renderAud();
+    teclear(0, 'tanque', '1');
+    expect(partidas()).toEqual([3, 2, 1]);
+  });
+
+  it('🔴 pegar sobre filas que ya estaban (mismo tanque) conserva sus partidas', () => {
+    const el = fp().querySelector('[data-as="cosechas"][data-ai="0"][data-af="cantidad"]');
+    H.audPegar({ target: el, clipboardData: { getData: () => '10\t9.5' }, preventDefault() {} });
+    expect(H.modelo().cosechas.map((c) => String(c.cantidad))).toEqual(['10', '2']);
+    expect(partidas()).toEqual([1, 2]);
   });
 });

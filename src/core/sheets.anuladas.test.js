@@ -4,7 +4,7 @@
    Al corregir en Registros la fecha (o la corrida) de un análisis ya enviado —Microbiología, Calidad de Agua, Patología—,
    o al vaciar un tanque del Score o cambiar su evaluación de día, la fila vieja de la hoja se sobrescribe con una que
    lleva «⛔ ANULADA · …» en «Responsable» (laboratorio) o en «Interpretación» (Score). El Apps Script no sabe borrarla, y
-   ninguna vista debe contarla: `applySheets` no la carga. Sólo en esas cuatro hojas y en esa columna. Datos ficticios.
+   ninguna vista debe contarla: `applySheets` no la carga. En la Auditoría, en «Tipo». Sólo en esas hojas y en esa columna. Datos ficticios.
    ============================================================ */
 import { describe, it, expect } from 'vitest';
 import { applySheets, filaAnulada, filaDesinfVacia, MARCA_ANULADA } from './sheets.js';
@@ -34,6 +34,12 @@ describe('A10 · las filas anuladas desde Registros', () => {
     expect(filaAnulada({ _SheetOrigin: 'Registro_Score', Responsable: ANUL, Interpretación: 'Buena calidad' })).toBe(false);
     expect(filaAnulada({ _SheetOrigin: 'Microbiología', Responsable: '  ' + ANUL })).toBe(true);   // con espacios delante
     expect(filaAnulada(null)).toBe(false);
+  });
+
+  it('🔴 28-12 (punto 4) · la Auditoría del AsT, por «Tipo»: la fila anulada no entra y las demás sí', () => {
+    const AU = (tipo, tq) => ({ _SheetOrigin: 'Registro_Auditoria', Tipo: tipo, Corrida: '901', 'Módulo': 'M04', Tanque: tq });
+    applySheets({ Registro_Auditoria: [AU(MARCA_ANULADA + ' · Cosecha · corregida', '2'), AU('Cosecha', '7')] });
+    expect(store.globalData.map((r) => r.Tanque)).toEqual(['7']);
   });
 
   it('un nombre que sólo la contiene más adelante no es una anulación', () => {

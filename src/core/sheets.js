@@ -792,12 +792,13 @@ const FUERA_DEL_RANGO = new Set(['Marea', 'Clima', 'Clima horas',
 /* A10 (2026-11-06, usuario: «Sin tocar el Apps Script») · FILAS ANULADAS. Cuando en Registros se corrige la fecha (o la
    corrida) de un análisis ya enviado, o se vacía un tanque del Score o se cambia su evaluación de día, el Apps Script no
    sabe borrar la fila vieja: el envío la SOBRESCRIBE con una que lleva esta marca —en «Responsable» en Microbiología,
-   Calidad de Agua y Patología; en «Interpretación» en el Score—. Se ve en el Sheet, pero el sistema no la carga: ninguna
+   Calidad de Agua y Patología; en «Interpretación» en el Score; en «Tipo» en la Auditoría—. Se ve en el Sheet, pero el sistema no la carga: ninguna
    vista la cuenta. Sólo en esas hojas y en esa columna; en cualquier otra, la marca no significa nada. */
 export const MARCA_ANULADA = '⛔ ANULADA';
 const ANULABLES = {
   'Microbiología': 'Responsable', 'Calidad de Agua': 'Responsable', 'Patología en Fresco': 'Responsable',
   Registro_Score: 'Interpretación',
+  Registro_Auditoria: 'Tipo',   // 2026-12-28 (usuario: «Anularla como en Score»)
 };
 /** ¿Es una fila anulada desde Registros (ver MARCA_ANULADA)? */
 export function filaAnulada(row) {

@@ -29086,6 +29086,7 @@ const AUD_SHEET      = "Registro_Auditoria";
 const AUD_REC_KEY    = "larv4_aud_records";
 const AUD_DRAFT_KEY  = "larv4_aud_draft";
 const AUD_ULT_KEY    = "larv4_aud_ultimos";
+const AUD_ORIGEN_KEY = "larv4_aud_origen";        // de qué guardada es el borrador: sin él, tras recargar no se sabía qué anular
 const AUD_TTL        = 7 * 24 * 60 * 60 * 1000;   // sólo para lo YA enviado
 const AUD_SIEMBRAS   = ["1ª","2ª","3ª"];
 const AUD_ORIGENES   = ["Omarsa","Texcumar"];
@@ -29179,6 +29180,19 @@ function audSiguientePartida(cosechas, mod, tq, sin){
   });
   return max + 1;
 }
+/* 28-12 (punto 4) · la partida va en el ID de la fila: reteclear el MISMO tanque (borrarlo y escribirlo) la cambiaba —la 1 pasaba a ser la
+   3— y la cosecha enviada quedaba dos veces en la hoja. Se recuerda la que tuvo cada fila en cada tanque y, si sigue libre, vuelve. */
+const _audPartidas = new WeakMap();
+function _audPartidaAlMover(L, i, antes){
+  const f = L[i], ahora = _audLlaveTq(f.modulo, f.tanque);
+  if(ahora === antes) return;
+  const suyas = _audPartidas.get(f) || {};
+  _audPartidas.set(f, suyas);
+  if(audEntero(f.partida) > 0) suyas[antes] = audEntero(f.partida);
+  const p = suyas[ahora];
+  f.partida = p && !L.some(function(c, j){ return j !== i && c && _audLlaveTq(c.modulo, c.tanque) === ahora && (audEntero(c.partida) || 1) === p; })
+    ? p : audSiguientePartida(L, f.modulo, f.tanque, i);
+}
 /** Lo que falta o está mal, en palabras; [] si se puede guardar. */
 function audValidar(d){
   const m = d || {}, err = [];
@@ -29243,7 +29257,10 @@ function audFilas(d){
 }
 function buildAudPayload(records){
   const rows = [];
-  (records || []).forEach(function(r){ if(r && r.data) audFilas(r.data).forEach(function(f){ rows.push(f); }); });
+  (records || []).forEach(function(r){
+    if(r && r.data) audFilas(r.data).forEach(function(f){ rows.push(f); });
+    if(r && Array.isArray(r.anular)) r.anular.forEach(function(a){ if(a && a.id) rows.push(_audFilaAnulada(a)); });   // punto 4 (28-12)
+  });
   return { sheetName: AUD_SHEET, headers: AUD_HEADERS.slice(), rows: rows };
 }
 const _audDias = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
@@ -29361,10 +29378,11 @@ function _audActual(){
     const raw = localStorage.getItem(AUD_DRAFT_KEY);
     const d = raw ? JSON.parse(raw) : null;
     _audModel = (d && typeof d === "object" && Array.isArray(d.siembras) && Array.isArray(d.transferencias) && Array.isArray(d.cosechas)) ? d : _audNueva();
+    if(_audModel === d) _audOrigen = localStorage.getItem(AUD_ORIGEN_KEY) || null;
   }catch(_){ _audModel = _audNueva(); }
   return _audModel;
 }
-function _audGuardarBorrador(){ if(!_lsSet(AUD_DRAFT_KEY, JSON.stringify(_audActual()))) _avisoSinSitio("el borrador de la Auditoría"); }   // T6.9
+function _audGuardarBorrador(){ if(!_lsSet(AUD_DRAFT_KEY, JSON.stringify(_audActual()))) _avisoSinSitio("el borrador de la Auditoría"); _lsSet(AUD_ORIGEN_KEY, _audOrigen || ""); }   // T6.9
 // Los campos de la cabecera (corrida, módulo, registrado por): guardan sin repintar (perderían el foco).
 function audCampo(el){
   const k = el && el.getAttribute("data-ak");
@@ -29379,9 +29397,10 @@ function audFila(el, recalcular){
   const sec = el.getAttribute("data-as"), i = Number(el.getAttribute("data-ai")), k = el.getAttribute("data-af");
   const m = _audActual(), f = (m[sec] || [])[i];
   if(!f || !k) return;
+  const _tqAntes = _audLlaveTq(f.modulo, f.tanque);
   f[k] = el.value;
-  // Un tanque o módulo nuevo en una cosecha: su partida es la siguiente libre de ESE tanque.
-  if(sec === "cosechas" && (k === "tanque" || k === "modulo")) f.partida = audSiguientePartida(m.cosechas, f.modulo, f.tanque, i);
+  // Un tanque o módulo nuevo en una cosecha: su partida es la siguiente libre de ESE tanque; si vuelve al que tenía, la suya.
+  if(sec === "cosechas" && (k === "tanque" || k === "modulo")) _audPartidaAlMover(m.cosechas, i, _tqAntes);
   _audGuardarBorrador();
   if(recalcular) _audRefrescarCalculos(sec, i);
 }
@@ -29450,7 +29469,7 @@ function audQuitarEl(el){
   const sec = el && el.getAttribute("data-as"), i = Number(el && el.getAttribute("data-ai"));
   const L = _audActual()[sec];
   if(!Array.isArray(L) || !L[i]) return;
-  if(!confirm("¿Quitar esta fila de la auditoría? (Si ya se envió, su fila sigue en la hoja: se corrige allí.)")) return;
+  if(!confirm("¿Quitar esta fila de la auditoría? (Si ya se envió, al guardar y enviar su fila queda anulada en la hoja.)")) return;
   L.splice(i, 1);
   _audGuardarBorrador();
   renderAud();
@@ -29686,6 +29705,7 @@ function audPegar(ev){
   }
   if(!filas.length){ toast("Nada de lo pegado es de la tabla de " + AUD_TIPO[sec] + ".", "warn", 5000); return; }
   const m = _audActual(), L = m[sec], malas = [];
+  const antes = sec === "cosechas" ? L.map(function(c){ return _audLlaveTq(c.modulo, c.tanque); }) : [];
   filas.forEach(function(f, dr){
     const i = i0 + dr;
     while(L.length <= i) L.push(_audFilaVacia(sec));
@@ -29697,10 +29717,12 @@ function audPegar(ev){
       else L[i][x.col[0]] = val;
     });
   });
-  // Las partidas de las cosechas tocadas, en orden: la siguiente libre de su tanque.
+  // Las partidas de las cosechas tocadas, en orden: la siguiente libre de su tanque. La que ya estaba y sigue en su tanque conserva la suya.
   if(sec === "cosechas"){
-    for(let i = i0; i < i0 + filas.length; i++) L[i].partida = "";
-    for(let i = i0; i < i0 + filas.length; i++) L[i].partida = audSiguientePartida(L, L[i].modulo, L[i].tanque, i);
+    const mueve = [];
+    for(let i = i0; i < i0 + filas.length; i++) if(!(antes[i] === _audLlaveTq(L[i].modulo, L[i].tanque) && audEntero(L[i].partida) > 0)) mueve.push(i);
+    mueve.forEach(function(i){ L[i].partida = ""; });
+    mueve.forEach(function(i){ L[i].partida = audSiguientePartida(L, L[i].modulo, L[i].tanque, i); });
   }
   _audGuardarBorrador();
   renderAud();
@@ -29715,7 +29737,7 @@ function audVaciarTablaEl(el){
   const sec = el && el.getAttribute("data-as"), L = _audActual()[sec];
   if(!Array.isArray(L)) return;
   if(!L.length){ toast("La tabla de " + AUD_TIPO[sec] + " ya está vacía.", "info", 2500); return; }
-  if(!confirm("¿Vaciar la tabla de " + AUD_TIPO[sec] + " (" + L.length + " fila(s))?\nEl resto de la auditoría no cambia. (Si ya se envió, sus filas siguen en la hoja: se corrigen allí.)")) return;
+  if(!confirm("¿Vaciar la tabla de " + AUD_TIPO[sec] + " (" + L.length + " fila(s))?\nEl resto de la auditoría no cambia. (Si ya se envió, al guardar y enviar sus filas quedan anuladas en la hoja.)")) return;
   _audActual()[sec] = [];
   _audGuardarBorrador();
   renderAud();
@@ -29800,6 +29822,34 @@ function _audLoQuePisa(previa, m){
   });
   return _llaveCamposPisa(previa, m, [["obs","Observaciones"], ["registrado","Registrado por"]], { faltan: faltan, cambian: cambian });
 }
+/* 28-12 (punto 4; usuario: «Anularla como en Score») · LO QUE SE QUITA O CAMBIA DE ID EN UNA AUDITORÍA YA ENVIADA. La hoja se escribe por
+   el ID de cada fila (corrida·módulo·tanque·partida…) y el Apps Script no borra: al corregir uno de esos datos quedaban la vieja y la
+   nueva, y la cosecha contaba dos veces. La vieja viaja ANULADA: su mismo ID, sin cantidades y «⛔ ANULADA · …» en Tipo (el sistema no
+   la carga: filaAnulada, src/core/sheets.js). `enviados`: las filas de ESTA auditoría que llegaron a la hoja; `anular`: lo que espera.
+   El mismo método que el Score (ver _scoreEnviados). */
+function _audRefs(filas){
+  const c = function(h){ return AUD_HEADERS.indexOf(h); };
+  return (filas || []).filter(function(f){ return f && f[c("ID")] && String(f[c("Tipo")]).indexOf("⛔") !== 0; }).map(function(f){
+    return { id: f[c("ID")], que: f[c("Tipo")], corrida: f[c("Corrida")], modulo: f[c("Módulo")], tanque: f[c("Tanque")] };
+  });
+}
+function _audEnviadas(rec){
+  if(!rec) return [];
+  const ya = Array.isArray(rec.enviados) ? rec.enviados.slice() : [];
+  const suma = function(l){ l.forEach(function(x){ if(!ya.some(function(y){ return y.id === x.id; })) ya.push(x); }); };
+  if((rec.synced || rec.syncedAt) && rec.data) suma(_audRefs(audFilas(rec.data)));
+  const pre = String(rec.id) + "@";   // y lo que espera en la cola (cualquier versión suya): llegará
+  _loadSyncQueue().forEach(function(it){
+    const k = it && it.mark;
+    if(k && k.kind === "auditoria" && Array.isArray(k.keys) && k.keys.some(function(x){ return String(x).indexOf(pre) === 0; })) suma(_audRefs(it.payload && it.payload.rows));
+  });
+  return ya;
+}
+function _audFilaAnulada(a){
+  const v = { "Tipo": "⛔ ANULADA · " + a.que + " · " + a.motivo, "Corrida": a.corrida, "Módulo": a.modulo, "Tanque": a.tanque, "ID": a.id };
+  return AUD_HEADERS.map(function(h){ return Object.prototype.hasOwnProperty.call(v, h) ? v[h] : ""; });
+}
+const _audDescribir = (d) => "corrida " + _audCorr(d) + " · " + _audTxt(d && d.modulo, 10);
 // Valida y guarda la auditoría en el dispositivo como PENDIENTE (la misma corrida · módulo la sustituye).
 function _audRegistrar(){
   const m = _audActual();
@@ -29813,21 +29863,42 @@ function _audRegistrar(){
   if(_futAud.length){ toast("⚠ " + _futAud.join(" · ") + ": no se guarda ni se envía.", "warn", 9000); return null; }
   const id = _audEvalId(m);
   // A9 · Otra auditoría con esta llave: lo suyo no se pisa sin preguntar. Seguir con la misma no pregunta.
-  const previa = _audOrigen === id ? null : _audRaw().find(function(r){ return r && r.id === id; });
+  const raw0 = _audRaw();
+  // Punto 4 (28-12) · la abierta cambió de corrida o módulo: ¿corrección u otra auditoría?
+  const orig = (_audOrigen && _audOrigen !== id) ? raw0.find(function(r){ return r && r.id === _audOrigen; }) : null;
+  let moverDe = null;
+  if(orig){
+    const viejo = _audDescribir(orig.data), nuevo = _audDescribir(m);
+    if(confirm("Esta auditoría estaba guardada como la de " + viejo + ".\n\n¿Es una CORRECCIÓN y pasa a ser la de " + nuevo + "?\n"
+      + "(Aceptar: se corrige; en la hoja, las filas de antes quedan anuladas.)")) moverDe = orig;
+    else if(!confirm("¿La guardas como OTRA auditoría, la de " + nuevo + ", aparte de la de " + viejo + "?\n(Cancelar: no se guarda nada.)")) return null;
+  }
+  const previa = _audOrigen === id ? null : raw0.find(function(r){ return r && r.id === id; });
   const pregunta = previa ? _preguntaPorLlave("una auditoría de esta corrida y módulo", previa, _audLoQuePisa(previa.data, m)) : "";
   if(pregunta && !confirm(pregunta)) return null;
-  const list = _audRaw().filter(function(r){ return r && r.id !== id; });
-  const rec = { id: id, ts: Date.now(), synced: false, data: JSON.parse(JSON.stringify(m)) };
+  const continua = _audOrigen === id ? raw0.find(function(r){ return r && r.id === id; }) : null;
+  const fuera = moverDe ? moverDe.id : null;
+  const list = raw0.filter(function(r){ return r && r.id !== id && r.id !== fuera; });
+  // No se anula lo que sigue vivo: en ésta o en otra auditoría del dispositivo (una fila puede ser de otro módulo que el de la planilla).
+  const vivos = new Set(), anular = [];
+  [m].concat(list.map(function(r){ return r.data; })).forEach(function(d){ _audRefs(audFilas(d)).forEach(function(x){ vivos.add(x.id); }); });
+  const poner = function(a){ if(!a || !a.id || vivos.has(a.id) || anular.some(function(y){ return y.id === a.id; })) return; anular.push(a); };
+  [continua, previa, moverDe].forEach(function(r){ if(r && Array.isArray(r.anular)) r.anular.forEach(poner); });
+  [[continua, "corregida o quitada en la ficha"], [moverDe, "pasó a la " + _audDescribir(m)]].forEach(function(p){
+    _audEnviadas(p[0]).forEach(function(x){ poner(Object.assign({}, x, { motivo: p[1] })); });
+  });
+  const rec = { id: id, ts: Date.now(), synced: false, data: JSON.parse(JSON.stringify(m)), enviados: _audEnviadas(continua), anular: anular };
   list.push(rec);
   if(!_audSave(list)) return null;
   _audOrigen = id;
+  _lsSet(AUD_ORIGEN_KEY, id);
   _lsSet(AUD_ULT_KEY, JSON.stringify({ registrado: m.registrado || "" }));
   return rec;
 }
 function audGuardar(){
   const rec = _audRegistrar();
   if(!rec) return;
-  toast("💾 Auditoría guardada en este dispositivo (" + audFilas(rec.data).length + " fila(s)): pendiente de enviar", "ok");
+  toast("💾 Auditoría guardada en este dispositivo (" + audFilas(rec.data).length + " fila(s)" + (rec.anular.length ? "; al enviar, " + rec.anular.length + " de antes quedan anuladas en la hoja" : "") + "): pendiente de enviar", "ok");
   renderAud(); updateDots(); updateSyncUI();
 }
 async function audEnviar(){
@@ -29894,7 +29965,14 @@ async function syncAllPendingAud(){
     if(!entregado){ fallo = opts; break; }
     const l2 = _audRaw();
     const j = l2.findIndex(function(x){ return x && x.id === rec.id && x.ts === rec.ts; });
-    if(j >= 0){ l2[j].synced = true; l2[j].syncedAt = Date.now(); _audSave(l2); }
+    if(j >= 0){
+      // Lo que ya está en la hoja: lo de antes y lo de ahora, menos lo que salió anulado.
+      const fuera = new Set((rec.anular || []).map(function(a){ return a.id; }));
+      l2[j].synced = true; l2[j].syncedAt = Date.now();
+      l2[j].enviados = _audEnviadas(l2[j]).filter(function(x){ return !fuera.has(x.id); });
+      l2[j].anular = [];
+      _audSave(l2);
+    }
     enviados++;
   }
   if(!fallo){
