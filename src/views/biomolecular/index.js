@@ -301,7 +301,12 @@ function parseLab(v) {
   const num = Number(s);
   return isFinite(num) && num > 0 ? num : null;
 }
-export const parseCopias = parseLab;
+/** Las copias: además, «1.500» y «15.000» (punto de miles) son 1500 y 15000, como en la ficha y su PDF (`bioNivelCopias`,
+ *  T6.12; punto 15, 2026-12-28, usuario). Sólo las copias: un Ct «22.500» es 22,5. */
+export function parseCopias(v) {
+  const s = String(v == null ? '' : v).trim();
+  return parseLab(/^\d{1,3}(?:\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
+}
 /** Ciclo de amplificación como número. Mismo criterio: "N/A", "Undet" o ">40" no son un Ct. */
 export const parseCt = parseLab;
 /** Nivel de carga (Bajo/Medio/Alto), derivado del EXPONENTE. Cadena vacía si no cuantifica. */

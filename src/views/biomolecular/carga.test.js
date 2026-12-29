@@ -50,7 +50,7 @@ globalThis.window.d3 = new Proxy(function () {}, {
 globalThis.requestAnimationFrame = (cb) => { cb(); return 0; };
 
 import { store } from '../../core/store.js';
-import { biomolecularView, cargaPuntos, qpcrResumen, nivelCopias, parseCopias, fmtSci, ajusteCt } from './index.js';
+import { biomolecularView, cargaPuntos, qpcrResumen, nivelCopias, parseCopias, parseCt, fmtSci, ajusteCt } from './index.js';
 
 const ENGINE = readFileSync(join(process.cwd(), 'public/registros/engine.js'), 'utf8');
 
@@ -170,6 +170,18 @@ describe('Carga viral · el nivel NO puede divergir del informe en PDF', () => {
     expect(parseCopias('1.00E+05')).toBe(100000); // como lo escribe el laboratorio
     expect(parseCopias('34000')).toBe(34000);     // número llano
     expect(parseCopias('1,2E+04')).toBe(12000);   // coma decimal
+  });
+
+  it('🔴 punto 15 · el punto de miles, como la ficha; y un Ct no lo tiene', () => {
+    expect(parseCopias('1.500')).toBe(1500);
+    expect(parseCopias(' 15.000 ')).toBe(15000);
+    expect(parseCopias('1.250.000')).toBe(1250000);
+    expect([nivelCopias('1.500'), nivelCopias('15.000')]).toEqual(['Medio', 'Alto']);
+    // lo que no es un punto de miles se lee como antes
+    expect(parseCopias('1.50')).toBe(1.5);
+    expect(parseCopias('1500.250')).toBe(1500.25);
+    expect(parseCopias('1.500E+03')).toBe(1500);
+    expect(parseCt('22.500')).toBe(22.5);
   });
 });
 
