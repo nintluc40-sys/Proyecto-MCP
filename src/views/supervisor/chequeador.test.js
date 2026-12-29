@@ -8,7 +8,7 @@ vi.mock('../../core/charts.js', () => ({ makeChart: () => null, destroyChart: ()
 
 import { store } from '../../core/store.js';
 import { supervisorView } from './index.js';
-import { chequeadorDelModulo, chequeadorSeguimiento, chequeadorCuerpoHTML } from './chequeador.js';
+import { chequeadorDelModulo, chequeadorSeguimiento, chequeadorCuerpoHTML, calendarioHTML } from './chequeador.js';
 import { CAM_ENC_HEADERS, CAM_ITEMS, camEncuestaVacia, camEncuestaFila } from '../registros/lib/camaronera.model.js';
 
 globalThis.requestAnimationFrame = (cb) => { cb(); return 0; };
@@ -59,6 +59,26 @@ describe('Chequeador · la capa pura', () => {
     div.innerHTML = chequeadorCuerpoHTML(s, sel);
     return div;
   };
+  /* 🔴 Punto 9 (2026-12-28): con una «Fecha» vacía junto a una válida, el recorrido de los meses no terminaba y colgaba la página. */
+  it('🔴 punto 9 · una encuesta sin fecha legible no cuelga el calendario: se avisa y sigue en la tabla', () => {
+    const conFecha = (...fs) => {
+      const s = chequeadorSeguimiento(chequeadorDelModulo([RES(1, 'Laura Conde'), ...fs.map((f) => ({ ...ENC(1, '2026-06-03', 'Laura Conde'), Fecha: f }))], 'M01', '573'));
+      const div = document.createElement('div');
+      div.innerHTML = chequeadorCuerpoHTML(s, {});
+      return div;
+    };
+    const div = conFecha('2026-06-03', '', 'ayer');
+    expect(div.querySelectorAll('[data-cheq-mes]').length).toBe(1);
+    expect(div.querySelectorAll('[data-cheq-dia]').length).toBe(1);
+    expect(div.querySelector('[data-cheq-sinfecha]').textContent).toContain('2 encuesta(s) sin fecha legible: están en la tabla');
+    expect(div.querySelectorAll('[data-cheq-tabla] tbody tr').length).toBe(3);
+    const solas = conFecha('');
+    expect(solas.querySelector('[data-cheq-sinfecha]').textContent).toContain('1 encuesta(s)');
+    expect(solas.textContent).not.toContain('Sin encuestas todavía');
+    expect(conFecha('2026-06-03').querySelector('[data-cheq-sinfecha]')).toBe(null);
+    // un mes que no existe tampoco se recorre
+    expect(calendarioHTML([{ tanque: 1, corrida: '573', encuestas: [{ fecha: '2026-13-01' }] }])).toContain('1 encuesta(s)');
+  });
   it('🔴 el calendario: un mes en cuadrícula de lunes a domingo; cada día, cuántas encuestas y el «Sí/contestadas» de cada tanque', () => {
     const div = cuerpo();
     const mes = div.querySelector('[data-cheq-mes="2026-06"]');

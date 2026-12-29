@@ -77,15 +77,20 @@ const leyendaHTML = () => `<span class="cheq-sem-ley" style="display:inline-flex
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const pad = (n) => String(n).padStart(2, '0');
 /** El calendario: un mes por cuadrícula (lunes a domingo); cada día, cuántas encuestas y el «2/10» de cada tanque.
- *  Tocar un día lo escoge (filtra la tabla de abajo); tocarlo otra vez, lo suelta. */
+ *  Tocar un día lo escoge (filtra la tabla de abajo); tocarlo otra vez, lo suelta. Una encuesta con la «Fecha» vacía o
+ *  ilegible no tiene día: se dice cuántas hay (punto 9, 2026-12-28, usuario). Antes, junto a una válida, el recorrido de los
+ *  meses no terminaba nunca y colgaba la página. */
 export function calendarioHTML(tanques, fechaSel = '') {
   const porDia = new Map();
+  let sinFecha = 0;
   tanques.forEach((t) => t.encuestas.forEach((e) => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(e.fecha || '')) { sinFecha++; return; }
     if (!porDia.has(e.fecha)) porDia.set(e.fecha, []);
     porDia.get(e.fecha).push({ t, e });
   }));
   const fechas = [...porDia.keys()].sort();
-  if (!fechas.length) return '<div class="muted" style="font-size:12px">Sin encuestas todavía.</div>';
+  const nota = sinFecha ? `<div class="sv-modal-note" data-cheq-sinfecha>⚠ ${sinFecha} encuesta(s) sin fecha legible: están en la tabla.</div>` : '';
+  if (!fechas.length) return nota || '<div class="muted" style="font-size:12px">Sin encuestas todavía.</div>';
   const meses = [];
   let [y, m] = fechas[0].split('-').map(Number);
   const [yz, mz] = fechas[fechas.length - 1].split('-').map(Number);
@@ -107,7 +112,7 @@ export function calendarioHTML(tanques, fechaSel = '') {
     }
     return `<div style="margin-bottom:10px"><div style="font-weight:700;font-size:12px;color:#0f766e;margin-bottom:4px">${MESES[mm - 1]} ${yy}</div>
       <div data-cheq-mes="${yy}-${pad(mm)}" style="display:grid;grid-template-columns:repeat(7,minmax(70px,1fr));gap:3px;overflow-x:auto">${cab}${celdas}</div></div>`;
-  }).join('') + '<div class="sv-modal-note">Cada día: cuántas encuestas se llenaron y, por tanque, cuántas preguntas salieron «Sí» sobre las contestadas. Toca un día para ver sólo sus encuestas.</div>';
+  }).join('') + '<div class="sv-modal-note">Cada día: cuántas encuestas se llenaron y, por tanque, cuántas preguntas salieron «Sí» sobre las contestadas. Toca un día para ver sólo sus encuestas.</div>' + nota;
 }
 /** La tabla de encuestas (de la más nueva a la más vieja): cada pregunta, «Resp.» y «%» bajo su encabezado. */
 export function encuestasTablaHTML(filas, conTanque = false) {
