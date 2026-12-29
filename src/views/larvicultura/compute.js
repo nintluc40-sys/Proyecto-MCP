@@ -6,7 +6,7 @@
 import { store } from '../../core/store.js';
 import { avg as mean } from '../../core/util.js';
 import { getField, parseNum, F, isLarviculturaRow, isTanqueRow } from '../../core/fields.js';
-import { parseAnyDate } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy } from '../../core/dates.js';
 import { odLevel, tmpLevel } from '../../core/format.js';
 import { THRESHOLDS } from '../../config.js';
 import { svPopByDay } from '../supervisor/params.js';
@@ -109,14 +109,15 @@ export function moduleEnv(modulo, corrida, monthCorridas) {
 /** Filtra filas a los últimos `days` días relativos a la fecha MÁS reciente
  *  presente en el conjunto. days=null/0 → sin recorte (devuelve las mismas filas).
  *  Con ventana activa, las filas SIN fecha parseable se excluyen (no pertenecen a
- *  ningún "últimos N días"); si NINGUNA fila tiene fecha, se devuelven todas. */
+ *  ningún "últimos N días"), y las posteriores a hoy también (`finDeHoy`); si NINGUNA fila tiene fecha, se devuelven todas. */
 export function windowRows(rows, days) {
   if (!days || !rows.length) return rows;
+  const hoy = finDeHoy();
   let maxMs = 0;
-  rows.forEach((r) => { const dt = parseAnyDate(getField(r, F.fecha)); if (dt) maxMs = Math.max(maxMs, dt.getTime()); });
+  rows.forEach((r) => { const dt = parseAnyDate(getField(r, F.fecha)); if (dt && dt.getTime() <= hoy) maxMs = Math.max(maxMs, dt.getTime()); });
   if (!maxMs) return rows;
   const cutoff = maxMs - (days - 1) * 86400000;
-  return rows.filter((r) => { const dt = parseAnyDate(getField(r, F.fecha)); return dt != null && dt.getTime() >= cutoff; });
+  return rows.filter((r) => { const dt = parseAnyDate(getField(r, F.fecha)); return dt != null && dt.getTime() >= cutoff && dt.getTime() <= hoy; });
 }
 
 /** El tanque de una fila, distinguiendo módulo y corrida: «TQ1» existe en todos. '' sin tanque. */

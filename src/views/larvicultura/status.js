@@ -4,7 +4,7 @@
    Escala de calidad 0–100, MENOR = MEJOR (larviZone); la Deformidad, con la de su histograma (larviZoneOf, 03-12).
    ============================================================ */
 import { getField, F } from '../../core/fields.js';
-import { parseAnyDate } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy } from '../../core/dates.js';
 import { larviZoneOf, larviLabel } from '../../core/format.js';
 import { tankColorInfo } from '../../core/aguaColor.js';
 
@@ -118,11 +118,12 @@ export function stageRank(s) {
   return -1;
 }
 
-/** DOC (días de cultivo), estadío actual y esperado, y si va adelantado/atrasado. */
+/** DOC (días de cultivo), estadío actual y esperado, y si va adelantado/atrasado. Sin las fechas posteriores a hoy. */
 export function cultivoInfo(rows) {
+  const hoy = finDeHoy();
   let min = null, max = null;
   rows.forEach((r) => {
-    const d = parseAnyDate(getField(r, F.fecha)); if (!d) return;
+    const d = parseAnyDate(getField(r, F.fecha)); if (!d || d.getTime() > hoy) return;
     if (min === null || d < min) min = d;
     if (max === null || d > max) max = d;
   });

@@ -69,6 +69,11 @@ export function parseAnyDate(raw) {
   return result;
 }
 
+/** El último instante de HOY, en ms. Una fecha posterior es un error de tecleo (un año mal puesto en una fila): no cuenta
+ *  como «la más reciente» en las ventanas de días, la edad del cultivo ni la frescura. La fila se sigue viendo, para poder
+ *  corregirla (punto 11, 2026-12-28, usuario; `latestDateMs`, en sheets.js, ya lo hacía). */
+export const finDeHoy = () => new Date().setHours(23, 59, 59, 999);
+
 export function fmtShort(d) {
   return d ? d.toLocaleDateString('es-EC', { day: '2-digit', month: 'short', year: '2-digit' }) : '';
 }

@@ -9,7 +9,7 @@ import { store } from '../../core/store.js';
 import {
   getField, parseNum, F, isTanqueRow, isLarviculturaRow, hasValidCorrida, hasValidModulo, getLatestStage, dedupeTecnicos, PLG_KEYS, PLGM_KEYS,
 } from '../../core/fields.js';
-import { parseAnyDate } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy } from '../../core/dates.js';
 import { avg, natCmp } from '../../core/util.js';
 
 const gMod = (r) => getField(r, F.modulo);
@@ -141,10 +141,11 @@ export function buildContext(vState) {
 
 
 /** Días transcurridos del proceso = span (primera→última fecha con registro) + 1.
- *  Refleja la edad real aunque haya días sin muestreo. */
+ *  Refleja la edad real aunque haya días sin muestreo. Las fechas posteriores a hoy no cuentan (`finDeHoy`). */
 function dateSpanDays(rows) {
+  const hoy = finDeHoy();
   let min = null, max = null;
-  rows.forEach((r) => { const d = parseAnyDate(gFec(r)); if (!d || isNaN(d)) return; if (min === null || d < min) min = d; if (max === null || d > max) max = d; });
+  rows.forEach((r) => { const d = parseAnyDate(gFec(r)); if (!d || isNaN(d) || d.getTime() > hoy) return; if (min === null || d < min) min = d; if (max === null || d > max) max = d; });
   if (min === null) return 0;
   return Math.round((max - min) / 86400000) + 1;
 }
@@ -245,9 +246,11 @@ function modStatsCompute(ctx, mod, corrida) {
   const tanks = [...new Set(base.map(gTnq).filter(Boolean))];
   const { sv, mort, pop, popFirst } = survival(win, base, tanks);
 
-  // Frescura: fecha más reciente con dato (larvicultura o tanque).
+  // Frescura: fecha más reciente con dato (larvicultura o tanque), sin pasar de hoy: con una futura, un módulo sin
+  // registros desde hace días decía «hoy».
+  const hoy = finDeHoy();
   let lastDate = null;
-  [...win, ...tWin].forEach((r) => { const d = parseAnyDate(gFec(r)); if (d && !isNaN(d) && (lastDate === null || d > lastDate)) lastDate = d; });
+  [...win, ...tWin].forEach((r) => { const d = parseAnyDate(gFec(r)); if (d && !isNaN(d) && d.getTime() <= hoy && (lastDate === null || d > lastDate)) lastDate = d; });
 
   // Resumen por tanque (OD/Temp/SV) para detectar tanques en alerta.
   // Las filas SIN tanque asignado (gTnq === '') NO entran aquí: `survival` vuelve a

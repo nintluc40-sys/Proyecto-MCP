@@ -7,7 +7,7 @@
    cultivo. Funciones puras, testeables.
    ============================================================ */
 import { getField, parseNum, F, isLarviculturaRow } from '../../core/fields.js';
-import { parseAnyDate } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy } from '../../core/dates.js';
 
 /** Corridas·módulo que tienen que haber llegado a un día para que ese día sirva de referencia. */
 export const REF_MIN_CORRIDAS = 10;
@@ -19,13 +19,15 @@ export const claveCorrida = (corrida, modulo) => `${corrida} · ${modulo}`;
  *  Día 1 = la primera fecha de la corrida en el módulo (como el DOC de `cultivoInfo`). Cada día, con
  *  las lecturas hasta ese día y la regla de `popStats`: cada tanque aporta su primera lectura > 0 y
  *  su última lectura (un 0 al final es real: vaciado o agrupado). Sin ningún tanque con base, el día
- *  no tiene cifra. */
+ *  no tiene cifra. Una fila con fecha posterior a hoy no entra: alargaba la curva cientos de días, también en la
+ *  referencia de las otras corridas. */
 export function curvasDePerdida(rows) {
+  const hoy = finDeHoy();
   const grupos = new Map();
   (rows || []).forEach((r) => {
     const cor = getField(r, F.corrida), mod = getField(r, F.modulo);
     const d = parseAnyDate(getField(r, F.fecha));
-    if (!cor || !mod || !d) return;
+    if (!cor || !mod || !d || d.getTime() > hoy) return;
     const k = claveCorrida(cor, mod);
     let g = grupos.get(k);
     if (!g) grupos.set(k, (g = { d0: d, d1: d, lect: [] }));

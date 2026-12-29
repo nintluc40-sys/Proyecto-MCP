@@ -13,7 +13,7 @@
 import { store } from '../../core/store.js';
 import { destroyAllCharts, destroyChart, makeChart } from '../../core/charts.js';
 import { getField, parseNum, F, obsFindings } from '../../core/fields.js';
-import { parseAnyDate, fmtShort, dayNum, rangeLabel } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy, fmtShort, dayNum, rangeLabel } from '../../core/dates.js';
 import { esc } from '../../core/format.js';
 import { fmtPct } from '../../core/util.js';
 import { monthIndexOfCorrida, monthLabelAt, numeroDeCorrida } from '../../core/prodCalendar.js';
@@ -701,10 +701,11 @@ function periodSection(rows, todas = rows) {
   return `<div class="card rv-mt">${head}${body}</div>`;
 }
 
-/** `rows`: las del mes (fijan el último día); `todas`: el registro entero con los demás filtros, del que salen los DOS periodos. */
+/** `rows`: las del mes (fijan el último día, sin pasar de hoy); `todas`: el registro entero con los demás filtros, del que salen los DOS periodos. */
 function periodCompare(rows, days, todas = rows) {
+  const hoy = finDeHoy();
   let maxMs = 0;
-  rows.forEach((r) => { const d = parseAnyDate(gFec(r)); if (d) maxMs = Math.max(maxMs, d.getTime()); });
+  rows.forEach((r) => { const d = parseAnyDate(gFec(r)); if (d && d.getTime() <= hoy) maxMs = Math.max(maxMs, d.getTime()); });
   if (!maxMs) return null;
   const dayMs = 86400000;
   const curStart = maxMs - (days - 1) * dayMs;
