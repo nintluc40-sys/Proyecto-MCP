@@ -59,8 +59,8 @@ function listaDePrecache() {
    2026-10-05— o una exclusión quedara mal escrita, el bloque de esa vista saldría de la lista sin ningún rojo, y tras un
    despliegue un equipo sin señal no podría abrirla. Por eso, con la lista ya hecha, cada `import('./views/…')` de
    src/main.js que no sea de ENTRADAS_FUERA_DE_PRECACHE (Planta y el QR) tiene que estar en un bloque de la lista: si no
-   está en ninguno, o el suyo no entra, la build FALLA. Hoy son diez: las siete de cada día, Mantenimiento, Biología
-   Molecular y Registros. */
+   está en ninguno, o el suyo no entra, la build FALLA. Hoy son once: las siete de cada día, Mantenimiento, Calidad,
+   Biología Molecular y Registros. */
 /** Las rutas de los `import('./views/…')` de un main.js (sin contar los comentarios), en su orden. */
 export function importsDeVistas(src) {
   const codigo = String(src).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

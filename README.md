@@ -494,7 +494,8 @@ volver a abrir esto, esto es lo que ya se midió:
   usuario, los tres nombres de «Quién lo registra», `EQA_QUIENES`). El NOMBRE del encargado (y el de quien recibe) es obligatorio
   y la firma dibujada, opcional (2026-12-27): la columna «Firmó» lleva el nombre, haya o no dibujo. Firmas y
   fotos se quedan en la tablet, para el PDF de la semana; también Excel y Copiar Wsp. El modelo está idéntico en
-  `src/views/registros/lib/equipos-ast.model.js` (`equipos-ast.paridad.test.js`).
+  `src/views/registros/lib/equipos-ast.model.js` (`equipos-ast.paridad.test.js`). Lo que pasaría de las 500 letras que caben en
+  una celda (las notas de los puntos, o el motivo con los cambios) no se guarda, y la ficha dice cuántas sobran (2026-12-28).
   Y **🧾 Auditoría** (2026-10-03): las planillas «AUDITORIAS (MES) Cxxx» de una corrida y su módulo como ficha —la
   **siembra** (origen, guía, cantidad, toneladas del tanque, lote, código genético y el ingreso de reproductores: su
   fecha y sus guías, tecleados), la **transferencia** origen → destino (cantidad, estadío, PL/g y % de larvas pequeñas)
@@ -785,7 +786,7 @@ lo dice `estado-maduracion.mjs`. 🔑 La cifra de esta línea es la del código:
 
 🛡 **Y como se escriben por posición, el GAS comprueba el esquema antes de escribir.** En las
 hojas del registro operativo y en las dos de 🔧 Mantenimiento que escribe la app (`MAD_ESQUEMA_VIGILADO`; éstas, desde el
-2026-10-29, porque pueden nacer de pegar a mano los `.tsv` de la importación; y Zonas y Broodstock desde el 2026-11-08,
+2026-10-29, porque pueden nacer de pegar a mano los `.tsv` de la importación; también en `Insumos Algas` y `Equipos AsT`, desde que nacieron; y Zonas y Broodstock desde el 2026-11-08,
 GAS `a1873bf5f9c9`, que hasta entonces sólo tenían su firma de dos columnas), si una cabecera del envío no coincide con la de la hoja en
 su misma posición, `doPost` responde «Esquema desactualizado» y **no toca nada**. Existe porque
 estas hojas cambiaron de columnas y siguen vivos clientes con el esquema anterior: sin la
@@ -1327,7 +1328,7 @@ Desde el 2026-09-24 (punto 2a, correcciones A y B, decisiones del usuario):
   sin marca)— no sale directo: entra DETRÁS y se vacía la cola, esperando como mucho 45 s; si no sale, queda «en cola».
   Al vaciarse, lo que se pisaría con un envío trabado tampoco se intenta antes que él (`_colaSolapa`, `_colaSePisan`).
 - **🗑 no quita lo que espera en la cola** (2026-11-14, usuario: «No dejar quitarlo»; antes, desde el 08-11, se preguntaba
-  e invitaba a quitarlo). En Score, Auditoría, Mantenimiento y Traslado, si espera en la cola la versión de AHORA o una
+  e invitaba a quitarlo). En Score, Auditoría, Mantenimiento, 🧰 Equipos y Traslado (y en el historial de Lab. Algas), si espera en la cola la versión de AHORA o una
   ANTERIOR (corregida después de encolarse), 🗑 no la quita, no pregunta y dice por qué (`_quitarNoEnviado`,
   `QUITAR_EN_COLA`): la cola aún descarta —por su tope, o si la hoja lo rechaza— y entonces no quedaría otra copia, y con
   una versión anterior lo cambiado después se perdería. Si no espera nada, pregunta, porque se perdería. Score, Auditoría y
@@ -1351,8 +1352,8 @@ sin avisar**:
   o queda en la cola, se quita la copia de HOY de esa ficha y se avisa; si no, se queda como estaba. La ficha sigue en
   pantalla. Desde el 2026-11-12 (punto 38, usuario: «Enviar en siete») hacen lo mismo 🏠 Salas y 🌡️ Zonas, Biomol, Mareas
   y As Técnico (el registro que no se pudo guardar conserva su ID para que reintentar ☁️ corrija su fila y no añada otra;
-  tras enviarse, el formulario queda en blanco). En cambio, Microbiología, Calidad, Patología, Traslado, Score, Auditoría
-  y Mantenimiento **no envían** sin guardar: su envío se apoya en lo guardado (la sesión del análisis —sin espacio, la que
+  tras enviarse, el formulario queda en blanco). En cambio, Microbiología, Calidad, Patología, Traslado, Score, Auditoría,
+  Mantenimiento y 🧰 Equipos **no envían** sin guardar: su envío se apoya en lo guardado (la sesión del análisis —sin espacio, la que
   se lee es la del análisis ANTERIOR y enviar lo sustituiría en la hoja; usuario: «Sólo el aviso»—, qué camiones o filas
   ya llegaron, qué hay que anular). Su aviso (`SIN_ESPACIO_NO_ENVIA`) lo dice —«NO se guardó ni se envió»— y lleva a
   «🧹 Liberar espacio» en ⚙ Config; antes, cinco avisos mandaban a un ☁️ que se detenía por lo mismo.
@@ -1475,6 +1476,8 @@ sin avisar**:
   cuando el envío **llega o queda en la cola**: si se rechaza, el siguiente lo vuelve a llevar. El MCP no carga
   esas filas sin contenido (`filaDesinfVacia`, `src/core/sheets.js`): un módulo con todo desmarcado no sale «en
   desinfección» ni imprime páginas de «—» (revisión del 07-11).
+  Y al cambiar la **fecha** de una ficha ya enviada pregunta si es una corrección (2026-12-28): si lo es, el envío del día bueno
+  lleva también las filas del día equivocado, en «—»; si no, se quedan los dos días.
   **Microbiología, Calidad de Agua y Patología:** guardar OTRA fecha o corrida de una sesión ya guardada pregunta
   (usuario: «Preguntar cada vez»): **corrección** —lo viejo sale del historial y, si llegó a la hoja, su sesión se
   sustituye allí, en el mismo envío, por UNA fila con «⛔ ANULADA · pasó al …» en Responsable, con su clave exacta—,
@@ -1491,12 +1494,16 @@ sin avisar**:
   también con sus claves, para que la cola no lo deje adelantar a la sesión vieja. Y 🗑 de una corrección que no salió
   retira su anulación pendiente: la hoja conserva la fecha vieja, como promete el aviso (usuario: «Se queda como estaba»).
   Lo vigilan `lab-correccion-llego.test.js` y el banco `mutar-lab-correccion-llego`.
+  En esas tres fichas (2026-12-28), un resultado que no es un número («Incontable») se marca en rojo y no se guarda ni se envía;
+  y con la tabla vaciada no se envía nada de ese análisis, y se avisa (también en Biomol): antes salía lo viejo.
   **🎯 Score:** un tanque ya enviado que se vacía (🧹, siguiendo con la misma evaluación) viaja **anulado**: el mismo ID,
   sin puntos y «⛔ ANULADA · tanque vaciado» en Interpretación. Cambiar la fecha, el módulo o la corrida de la evaluación
   abierta pregunta: **corrección** (sus filas enviadas viajan anuladas, «pasó al …», y la de antes sale del dispositivo),
   **otra evaluación** (se queda) o **cancelar**. Sólo se anula lo que llegó a la hoja (`enviados` de cada evaluación; lo
   que espera, en `anular`). Una evaluación NUEVA que cae sobre una enviada no la toca (A9: lo que falta sigue en la
   hoja). Tras recargar la página, la app no sabe qué evaluación se continúa (A9): para anular, ábrela con ✏️.
+  **🧾 Auditoría** (2026-12-28, usuario: «Anularla como en Score»): las filas de una auditoría enviada que se corrigen o se quitan
+  viajan **anuladas**, con su mismo ID y «⛔ ANULADA · …» en Tipo; al cambiar su corrida o su módulo pregunta como el Score.
 - **Reproductivo · elegir la hembra:** si el envío falla de verdad, los microchips elegidos **siguen** en la lista
   para reintentar (entregado o en cola, salen como antes).
 
@@ -1714,6 +1721,7 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
   Cada registro lleva **Código genético y Piscina Broodstock** detrás del lote (usuario, 2026-09-24),
   con el mismo «📥 Cargar» de Desoves. El código es parte de la **llave**, como en Desoves —un pool es
   lote + código—: el mismo lote con otro código es otro registro, y sin código no se guarda.
+  Un registro con sólo una observación pide el lote (2026-12-28); antes se descartaba sin decirlo.
   En «Tanques de desove», junto a las hembras, la **temperatura del tanque de desove** (usuario, 2026-10-04): va en su
   columna PROPIA, **«Temperatura tanque desove», la 22, DETRÁS del ID** —como la «Guía de ingreso»—, así que la hoja no
   se migra y el GAS no cambia (la añade `ensureHeaders`, el ID se localiza por su cabecera y la guarda de esquema sólo
@@ -1849,7 +1857,7 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
    `estado-maduracion.mjs`. Falta que lo desplegado se use de verdad:
    - Las hojas que aún no existen nacen con su primer envío y tienen que nacer con la cabecera actual.
      Cuáles existen ya, y con cuántas columnas, lo dice `estado-maduracion.mjs` para las de Maduración, no esta
-     lista; `Mantenimiento Trabajos` y `Lecturas`, `Registro_Score`, `Patología en Fresco`, `Insumos Algas` y las dos de
+     lista; `Mantenimiento Trabajos` y `Lecturas`, `Registro_Score`, `Patología en Fresco`, `Insumos Algas`, `Equipos AsT` y las dos de
      Camaronera (`Camaronera Reservas` y `Encuestas`) no las mira: se ven con `?p=rows` del GAS (`Mantenimiento Equipos`
      y `Plan` no: no están en `ALLOWED`, se editan a mano y se leen por la exportación).
    - En cada dispositivo, recargar la app y pasar ⚙ Config → «🔗 Probar conexión»: tiene que mostrar

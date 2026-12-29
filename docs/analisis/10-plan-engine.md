@@ -19,12 +19,12 @@ MISMO cambio** (`CLAUDE.md`, regla 2; lo vigila el pre-push con `verificar-todo 
 
 ## 1. Por qué los dos planes anteriores ya no sirven
 
-| | 04 (2026-06) | artifact (2026-08-11) | 2026-10-28 (`977a722`) | 2026-10-29 (`ec06f65`) | hoy (2026-12-21, `4df7a83`) |
-|---|---|---|---|---|---|
-| Líneas de `engine.js` | 13 149 | 13 971 | 31 278 | 31 987 | **38 825** — `wc -l public/registros/engine.js` |
-| Pruebas que cargan el motor | 0 | 0 | 132 archivos | 135 archivos | **209 archivos** — `grep -rl "registros/engine.js" src --include=*.test.js \| wc -l` |
-| `index (8)` | sin versionar | sin versionar | versionado (repo propio en `Music`) y vigilado función a función y por comportamiento | igual | igual |
-| El GAS desplegado | — | por re-desplegar | el del repo | el del repo (`0c019e78e429`) | **el del repo** (`2fcb0862c21c`, desplegado el 18-12; sin Evidencias) |
+| | 04 (2026-06) | artifact (2026-08-11) | 2026-10-28 (`977a722`) | 2026-10-29 (`ec06f65`) | 2026-12-21 (`4df7a83`) | hoy (2026-12-28, `df2002e`) |
+|---|---|---|---|---|---|---|
+| Líneas de `engine.js` | 13 149 | 13 971 | 31 278 | 31 987 | 38 825 | **40 304** — `wc -l public/registros/engine.js` |
+| Pruebas que cargan el motor | 0 | 0 | 132 archivos | 135 archivos | 209 archivos | **214 archivos** — `grep -rl "registros/engine.js" src --include=*.test.js \| wc -l` |
+| `index (8)` | sin versionar | sin versionar | versionado (repo propio en `Music`) y vigilado función a función y por comportamiento | igual | igual | igual |
+| El GAS desplegado | — | por re-desplegar | el del repo | el del repo (`0c019e78e429`) | el del repo (`2fcb0862c21c`, desplegado el 18-12; sin Evidencias) | **el del repo** (`5ba30586f8b6`, medido el 27-12) |
 
 El GAS desplegado no es una cifra del motor sino un estado del día: se comprueba con `?p=ver` (su sello es la huella de
 `Code.gs`) frente a `GAS_VERSION`, o con ⚙ Config → Probar conexión.
