@@ -307,16 +307,18 @@ export function waterSemaforo(esp, suc, colorLevel) {
   return { level: 'verde', label: 'Normal', icon: '✅' };
 }
 
-/** Semáforo genérico de un grupo: nivel según nº de variables fuera de rango + detalle. */
-function groupSemaforo(vars, lastVal) {
+/** Semáforo genérico de un grupo: nivel según nº de variables fuera de rango + detalle. `valDe` da el valor que se juzga; sin
+ *  ninguno evaluable no hay juicio (gris «Sin datos»; era «✅ Normal»). */
+function groupSemaforo(vars, valDe) {
   let inRange = 0, evaluable = 0;
   const out = [];
   vars.forEach((v) => {
-    const ev = evalRef(v, lastVal(v.key));
+    const ev = evalRef(v, valDe(v.key));
     if (ev.ok === null) return; // sin umbral o sin dato
     evaluable++;
     if (ev.ok) inRange++; else out.push(v.label);
   });
+  if (!evaluable) return { level: 'sin', icon: '⚪', label: 'Sin datos', inRange, evaluable, out };
   const level = out.length >= 2 ? 'rojo' : out.length === 1 ? 'ambar' : 'verde';
   const icon = level === 'rojo' ? '🔴' : level === 'ambar' ? '⚠️' : '✅';
   const label = level === 'rojo' ? 'Alerta' : level === 'ambar' ? 'Revisar' : 'Normal';
@@ -343,7 +345,8 @@ export function morphHeatmap(rows, stageClass) {
 
 /** Construye la sección (html + draw). `stageClass` = 'larv' | 'postl'.
  *  `modRows` (opcional) = filas de TODO el módulo, para el overlay de promedio
- *  del módulo en el fullscreen de cada variable (TQ1). */
+ *  del módulo en el fullscreen de cada variable (TQ1).
+ *  `waterColor` = `tankColorInfo` + `fecha`, el día en que se anotó: sólo se juzga si es el último con registro. */
 export function buildParamSection(rows, stageClass, modRows, waterColor) {
   const { days, stages, series } = lvDaily(rows);
 
@@ -370,6 +373,11 @@ export function buildParamSection(rows, stageClass, modRows, waterColor) {
   const ult = days.length - 1;
   let outCount = 0, evalCount = 0;
   groups.forEach((g) => g.vars.forEach((v) => { const ev = evalRef(v, series[v.key][ult]); if (ev.ok !== null) { evalCount++; if (!ev.ok) outCount++; } }));
+
+  // Punto 12 (2026-12-28, usuario: «Sólo el último día») · el semáforo de cada grupo, igual: con el último valor medido decía
+  // «Alerta» por un dato de días antes, junto a un «0 fuera de rango». La tarjeta sigue mostrando ese valor, con su fecha.
+  const valUlt = (key) => { const x = series[key] ? series[key][ult] : null; return x === undefined ? null : x; };
+  const colorUlt = waterColor && waterColor.fecha === days[ult] ? waterColor : null;
 
   /** El día de un valor que NO es del último día con registro: '' si lo es. */
   const diaDe = (key) => {
@@ -409,15 +417,16 @@ export function buildParamSection(rows, stageClass, modRows, waterColor) {
     }).join('');
     let sem, detail;
     if (g.id === 'agua') {
-      sem = waterSemaforo(lastVal('esp'), lastVal('suc'), waterColor ? waterColor.level : null);
-      const fmtP = (k) => { const x = lastVal(k); return x == null ? '—' : fmtVal('pct', x); };
-      detail = `Espuma ${fmtP('esp')} · Suciedad ${fmtP('suc')} · Recambio ${fmtP('rec')}${waterColor ? ' · Color: ' + esc(waterColor.name) : ''}`;
+      sem = waterSemaforo(valUlt('esp'), valUlt('suc'), colorUlt ? colorUlt.level : null);
+      const fmtP = (k) => { const x = valUlt(k); return x == null ? '—' : fmtVal('pct', x); };
+      detail = sem.level === 'sin' ? `Sin espuma, suciedad ni color el último día · Recambio ${fmtP('rec')}`
+        : `Espuma ${fmtP('esp')} · Suciedad ${fmtP('suc')} · Recambio ${fmtP('rec')}${colorUlt ? ' · Color: ' + esc(colorUlt.name) : ''}`;
     } else {
-      const gs = groupSemaforo(g.vars, lastVal);
+      const gs = groupSemaforo(g.vars, valUlt);
       sem = gs;
       detail = gs.evaluable
         ? `${gs.inRange}/${gs.evaluable} en rango${gs.out.length ? ' · ⚠ Fuera: ' + gs.out.join(', ') : ''}`
-        : 'Sin variables con umbral evaluable';
+        : 'Sin parámetros medidos el último día';
     }
     const groupHead = `<div class="lv-grp-sem lv-grp-${sem.level}">
       <span class="lv-grp-sem-status">${g.icon} ${esc(g.label)} · ${sem.icon} <b>${esc(sem.label)}</b> <span class="lv-grp-count">${g.vars.length} var.</span></span>

@@ -158,10 +158,10 @@ export function renderTank(ctx, mod, tq) {
   // los mismos datos daba otra cifra. Ahora, las del tanque (`ownRows`), como allí.
   const ownRows = s.lRows.filter((r) => getField(r, F.tanque) === tq);
 
-  // Color del agua del tanque (último valor con dato).
+  // Color del agua del tanque (último valor con dato), con su día: el semáforo de Agua sólo juzga el del último (punto 12).
   const colorInfo = (() => {
     const rs = [...s.lRows].sort((a, b) => (parseAnyDate(gFec(a)) || 0) - (parseAnyDate(gFec(b)) || 0));
-    for (let i = rs.length - 1; i >= 0; i--) { const c = gColor(rs[i]); if (c) return tankColorInfo(c); }
+    for (let i = rs.length - 1; i >= 0; i--) { const c = gColor(rs[i]); if (c) return { ...tankColorInfo(c), fecha: gFec(rs[i]) }; }
     return null;
   })();
 
