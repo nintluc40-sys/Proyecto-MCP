@@ -21,7 +21,8 @@ const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['SCORE_HEADERS', 'SCORE_CRITERIOS', 'renderScore', 'scorePick', 'scoreTanque', 'scoreGuardar', 'scoreEnviar', 'scoreNueva',
   'scoreAbrir', 'scoreCampo', 'scoreVaciarTanque', '_scoreRaw', '_lastSyncFingerprint',
-  '_saveSyncQueue', '_loadSyncQueue', 'flushSyncQueue', 'buildScorePayload', '_colaClaveCubierta', '_colaMarcaDe'];
+  '_saveSyncQueue', '_loadSyncQueue', 'flushSyncQueue', 'buildScorePayload', '_colaClaveCubierta', '_colaMarcaDe', '_colaCubre', '_scoreEnviados',
+  '_colaVersionEnCola', '_colaSolapa', '_colaSePisan'];
 const H = {};
 const envios = [];
 let respuesta = 'ok';
@@ -47,6 +48,7 @@ beforeAll(async () => {
   const epilogo = '\n;(function(){ var H = globalThis.__ENG;\n'
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
+    + '\ntry{ H.encolar=_enqueueSync; }catch(_){}'
     + '\ntry{ H.setPostOnce=function(f){_postOnce=f;}; }catch(_){}'
     + '\ntry{ H.setGasUrl=function(f){gasUrl=f;}; }catch(_){}'
     + '\ntry{ H.setRate=function(f){syncRateOk=f;}; }catch(_){}'
@@ -238,10 +240,31 @@ describe('punto 9 · Score: la de antes seguía en la cola al corregir la fecha'
     expect(hoja().filter((r) => !String(r[col('Interpretación')]).startsWith('⛔ ANULADA')).map((r) => r[col('Fecha')])).toEqual(['2026-11-04']);
   });
 
+  it('🔴 auditoría de B · una nueva con el id de antes no toma como suyas las filas de la corregida que espera en la cola', () => {
+    evaluar({ 1: 2 });
+    H.scoreGuardar();
+    campo('fecha', '2026-11-04');
+    H.scoreTanque(5); marcarTodo(2);
+    H.scoreGuardar();
+    const corregida = H._scoreRaw()[0], mark = H._colaMarcaDe('score', corregida);
+    H._saveSyncQueue([{ reqId: 'q2', ts: 1, url: '', payload: H.buildScorePayload([corregida]), mark }]);
+    const nueva = { id: mark.cubre[0].split('@')[0], ts: corregida.ts + 10, synced: false, data: { ...corregida.data, fecha: '2026-11-03' } };
+    expect(nueva.id).not.toBe(corregida.id);
+    expect(H._scoreEnviados(nueva)).toEqual([]);
+    expect(H._colaVersionEnCola('score', nueva)).toBeNull();
+    // …pero se pisan (la corregida anula filas de ese id): la nueva espera su turno y no la saca de la cola.
+    const suya = H._colaMarcaDe('score', nueva);
+    expect(H._colaSolapa(suya, 'Registro_Score')).toBe(true);
+    const it = (m) => ({ payload: { sheetName: 'Registro_Score' }, mark: m });
+    expect(H._colaSePisan(it(mark), it(suya))).toBe(true);
+    H.encolar(H.buildScorePayload([nueva]), 'q3', '', suya);
+    expect(H._loadSyncQueue().map((x) => x.reqId)).toEqual(['q2', 'q3']);
+  });
+
   it('no cubre una versión POSTERIOR del id de antes', () => {
     const m = H._colaMarcaDe('score', { id: 'B', ts: 50, vieneDe: ['A@10'] });
-    expect(m.keys).toEqual(['B@50', 'A@10']);
-    const s = new Set(m.keys);
+    expect([m.keys, m.cubre]).toEqual([['B@50'], ['A@10']]);
+    const s = H._colaCubre(m);
     expect([H._colaClaveCubierta('score', s, 'A@10'), H._colaClaveCubierta('score', s, 'A@20')]).toEqual([true, false]);
   });
 });

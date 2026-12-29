@@ -49,7 +49,7 @@ const COLA_CON_VERSION = JSON.parse(/const _COLA_CON_VERSION = (\[[^\]]*\]);/.ex
 /** Caja con una cola en memoria. `escrituras` cuenta las veces que se persistió. */
 function caja(inicial, fn = ['_purgeQueueMark']) {
   const est = { cola: inicial.slice(), escrituras: 0 };
-  const api = fnDelMotor(fn.concat('_colaClaveCubierta'), {
+  const api = fnDelMotor(fn.concat('_colaClaveCubierta', '_colaCubre'), {
     _loadSyncQueue: () => est.cola.slice(),
     _saveSyncQueue: (x) => { est.cola = x; est.escrituras++; },
     SYNCQ_MAX: 50,
@@ -161,5 +161,32 @@ describe('C · la regla no puede divergir entre los dos sitios', () => {
   it('los dos exigen cobertura TOTAL y guardan la longitud', () => {
     const estrictos = engine.split('\n').filter((l) => /it\.mark\.keys\.length && it\.mark\.keys\.every\(/.test(l));
     expect(estrictos).toHaveLength(2);
+  });
+});
+
+/* 28-12 (punto 9) · un registro que pasó a OTRO id lleva en `cubre` la versión de la que viene, aparte de sus `keys`. */
+describe('C · lo que un envío reemplaza (`cubre`)', () => {
+  const nueva = { kind: 'score', keys: ['B@20'], cubre: ['A@10'] };
+
+  it('🔴 un éxito directo saca de la cola la versión reemplazada, no una posterior de ese id', () => {
+    const c = caja([ent('q1', 'score', ['A@10']), ent('q2', 'score', ['A@30'])]);
+    c._purgeQueueMark(nueva);
+    expect(ids(c.est)).toEqual(['q2']);
+  });
+
+  it('🔴 encolarlo, igual', () => {
+    const c = caja([ent('q1', 'score', ['A@10']), ent('q2', 'score', ['A@30'])], ['_enqueueSync']);
+    c._enqueueSync({ rows: [[1]] }, 'r', '', nueva);
+    expect(c.est.cola.map((x) => x.id || x.reqId)).toEqual(['q2', 'r']);
+  });
+
+  it('🔴 se pisa con la versión reemplazada que espera, en los dos órdenes', () => {
+    const enCola = (mark) => ({ payload: { sheetName: 'Registro_Score', rows: [[1]] }, mark });
+    const vieja = { kind: 'score', keys: ['A@10'] };
+    const api = (cola) => caja(cola, ['_colaSolapa', '_colaSePisan', '_colaSinLlaves']);
+    expect(api([enCola(vieja)])._colaSolapa(nueva, 'Registro_Score')).toBe(true);
+    expect(api([])._colaSePisan(enCola(vieja), enCola(nueva))).toBe(true);
+    expect(api([])._colaSePisan(enCola(nueva), enCola({ kind: 'score', keys: ['A@30'] }))).toBe(true);
+    expect(api([])._colaSePisan(enCola(nueva), enCola({ kind: 'score', keys: ['C@30'] }))).toBe(false);
   });
 });

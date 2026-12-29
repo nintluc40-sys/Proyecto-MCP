@@ -1978,7 +1978,7 @@ function _enqueueSync(payload, reqId, url, mark){
   // es FIFO y esto empuja al final, así que si una versión más nueva del mismo registro
   // entra después, se escribe la última y gana.
   if(mark && mark.kind && Array.isArray(mark.keys) && mark.keys.length){
-    const supKeys = new Set(mark.keys);
+    const supKeys = _colaCubre(mark);
     q = q.filter(it => !(it && it.mark && it.mark.kind === mark.kind &&
       Array.isArray(it.mark.keys) && it.mark.keys.length && it.mark.keys.every(k => _colaClaveCubierta(mark.kind, supKeys, k))));
   }
@@ -2019,7 +2019,7 @@ function _colaAvisaDescartes(items, motivo){
 function _purgeQueueMark(mark){
   if(!mark || !mark.kind || !Array.isArray(mark.keys) || !mark.keys.length) return;
   try{
-    const supKeys = new Set(mark.keys);
+    const supKeys = _colaCubre(mark);
     const q  = _loadSyncQueue();
     const q2 = q.filter(it => !(it && it.mark && it.mark.kind === mark.kind &&
       Array.isArray(it.mark.keys) && it.mark.keys.length && it.mark.keys.every(k => _colaClaveCubierta(mark.kind, supKeys, k))));
@@ -2097,11 +2097,11 @@ function _quitarNoEnviado(enCola, que, femenino, borrar){
 function _colaSolapa(mark, hoja){
   if(hoja && _loadSyncQueue().some(it => it && it.payload && it.payload.sheetName === hoja && _colaSinLlaves(it.mark, mark))) return true;
   if(!mark || !mark.kind || !Array.isArray(mark.keys) || !mark.keys.length) return false;
-  const supKeys = new Set(mark.keys);
+  const supKeys = _colaCubre(mark);
   const cubre = (k) => _colaClaveCubierta(mark.kind, supKeys, k);
   return _loadSyncQueue().some(it => {
     if(!it || !it.mark || it.mark.kind !== mark.kind || !Array.isArray(it.mark.keys)) return false;
-    return it.mark.keys.filter(cubre).length > 0;
+    return [..._colaCubre(it.mark)].filter(cubre).length > 0;   // también lo que él reemplaza: anula filas de ese id
   });
 }
 /* 2026-11-04 (pauta A1) · Dos envíos de una hoja cuyas marcas no dicen si tocan los mismos registros: un formulario de Maduración marca
@@ -2117,8 +2117,8 @@ function _colaSePisan(previo, it){
   if(!previo || !it || !previo.payload || !it.payload || previo.payload.sheetName !== it.payload.sheetName) return false;
   if(_colaSinLlaves(previo.mark, it.mark)) return true;
   if(previo.mark.kind !== it.mark.kind) return false;
-  const supKeys = new Set(it.mark.keys);
-  return previo.mark.keys.filter(k => _colaClaveCubierta(previo.mark.kind, supKeys, k)).length > 0;
+  const supKeys = _colaCubre(it.mark);
+  return [..._colaCubre(previo.mark)].filter(k => _colaClaveCubierta(previo.mark.kind, supKeys, k)).length > 0;
 }
 /* 2026-11-04 (pauta A15) · Vaciar para que salga lo que espera, sin quedarse colgado del vaciado entero: con la cola llena y el GAS lento dura
    hasta ~43 min, y quien envía retenía su hoja y su ficha todo ese rato. Pasado el tope, lo suyo sigue a salvo en la cola y el vaciado sigue
@@ -2134,9 +2134,17 @@ const _colaRechazos = new Map();   // reqId → motivo: lo que el último vaciad
 // "rejected" (rechazo permanente: el dato NO se escribió).
 /* 28-12 (punto 9) · Un registro que PASÓ A OTRO id (corregida la fecha, la corrida o el módulo) lleva en su marca la versión de la que
    viene: si ésa seguía en la cola, el envío nuevo la cubre y sale de ella. Con sólo el id nuevo, la vieja se entregaba DESPUÉS y volvía a
-   escribir en la hoja las filas que ésta acababa de anular. Con su hora fija: no cubre una versión posterior del id viejo. */
+   escribir en la hoja las filas que ésta acababa de anular. Con su hora fija: no cubre una versión posterior del id viejo.
+   Va en `cubre`, aparte de `keys` (auditoría de la B): `keys` dice de QUIÉN es el envío, y con el id viejo ahí una evaluación nueva con
+   ese id tomaba por suyas las filas de la corregida y acababa anulándolas. */
 function _colaMarcaDe(kind, rec){
-  return { kind: kind, keys: [rec.id + "@" + rec.ts].concat(Array.isArray(rec.vieneDe) ? rec.vieneDe : []) };
+  const m = { kind: kind, keys: [rec.id + "@" + rec.ts] };
+  if(Array.isArray(rec.vieneDe) && rec.vieneDe.length) m.cubre = rec.vieneDe.slice();
+  return m;
+}
+/** Las claves que un envío cubre: las suyas y las de las versiones que reemplaza. */
+function _colaCubre(mark){
+  return new Set(mark.keys.concat(Array.isArray(mark.cubre) ? mark.cubre : []));
 }
 function _colaVieneDe(rec, anteriores, moverDe){
   const de = [];

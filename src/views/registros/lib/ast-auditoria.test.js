@@ -16,7 +16,7 @@ import { join } from 'node:path';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['AUD_SHEET', 'AUD_HEADERS', 'AUD_SIEMBRAS', 'AUD_DRAFT_KEY', 'audEntero', 'audDecimal', 'audFacturadaPropuesta',
-  'audFacturada', 'audFacturadaEsExcepcion', 'audRowId', 'audSiguientePartida', 'audValidar', 'audFilas', 'buildAudPayload',
+  '_colaMarcaDe', 'audFacturada', 'audFacturadaEsExcepcion', 'audRowId', 'audSiguientePartida', 'audValidar', 'audFilas', 'buildAudPayload',
   'audResumen', 'renderAud', 'audCampo', 'audFila', 'audAgregarEl', 'audOtraPartidaEl', 'audQuitarEl', 'audGuardar', 'audNueva',
   'audAbrirEl', 'audBorrarEl', 'audPegar', 'madGridKey',   // punto 2 (2026-10-04) · pegar y teclado
   'audVaciarTablaEl', 'downloadAudPDF',   // punto 3 (2026-10-04) · 🧹 y 📄
@@ -899,9 +899,29 @@ describe('Punto 4 · lo corregido de una auditoría enviada queda ANULADO en la 
     await H.syncAllPendingAud();
     expect(marcas).toHaveLength(1);
     expect(marcas[0].kind).toBe('auditoria');
-    expect(marcas[0].keys).toHaveLength(2);
+    expect(marcas[0].keys).toHaveLength(1);
     expect(marcas[0].keys[0]).toMatch(/^AUE-902-M04@/);
-    expect(marcas[0].keys[1]).toBe(r.id + '@' + r.ts);
+    expect(marcas[0].cubre).toEqual([r.id + '@' + r.ts]);
+  });
+
+  it('🔴 auditoría de B · la corregida espera en la cola: una 901 nueva no la toma por suya ni anula después sus filas', async () => {
+    await empezar();
+    H.modelo().corrida = '902';
+    H.audGuardar();
+    const c = H._audRaw()[0];
+    H._saveSyncQueue([{ mark: H._colaMarcaDe('auditoria', c), payload: H.buildAudPayload([c]) }]);
+    expect(c.vieneDe).toHaveLength(1);
+    H.audNueva();
+    Object.assign(H.modelo(), audit({ cosechas: [CO({ tanque: '5', cantidad: '7' })] }));
+    H.audGuardar();
+    H.modelo().obs = 'x';
+    H.audGuardar();   // con la cola aún sin vaciar
+    expect(H._audRaw().find((r) => r.id === 'AUE-901-M04').enviados.map((x) => x.id)).toEqual([]);
+    H._saveSyncQueue([]);
+    globalThis.localStorage.setItem('larv4_aud_records', JSON.stringify(H._audRaw().filter((r) => r.id !== 'AUE-902-M04')));   // quitada o caducada
+    H.modelo().obs = 'y';
+    H.audGuardar();
+    expect(H._audRaw()[0].anular).toEqual([]);
   });
 
   it('una fila que sigue viva en OTRA auditoría del dispositivo no se anula', async () => {
