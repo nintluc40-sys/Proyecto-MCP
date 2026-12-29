@@ -64,6 +64,8 @@ beforeAll(async () => {
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     // El envío se SIMULA: nada sale a la red.
     + '\ntry{ H.setPost=function(f){postPayload=f;}; }catch(_){}'
+    + '\ntry{ H.trasSinGuardar=function(){ return _trasSinGuardar(); }; }catch(_){}'
+    + '\ntry{ H.sucia=function(){ return _trasFormDirty; }; }catch(_){}'
     + '\ntry{ H.setGasUrl=function(f){gasUrl=f;}; }catch(_){}'
     + '\ntry{ H.setRate=function(f){syncRateOk=f;}; }catch(_){}'
     + '\ntry{ H.setMod=function(m){curMod=m;}; }catch(_){}'
@@ -87,7 +89,7 @@ beforeAll(async () => {
     .forEach((n) => {
       const orig = H[n];
       if (typeof orig !== 'function') throw new Error('no se exportó ' + n);
-      H[n] = function envuelta(...a) { const r = orig.apply(null, a); repararSelects(); return r; };
+      H[n] = function envuelta(...a) { const r = orig.apply(null, a); if (r && typeof r.then === 'function') return r.finally(repararSelects); repararSelects(); return r; };
     });
 });
 
@@ -524,5 +526,31 @@ describe('Traslado · la cola sin conexión frente a un rechazo del GAS (T4a)', 
     expect(H._loadSyncQueue(), "el envío se quedó en la cola tras entregarse").toHaveLength(0);
     expect(H._trasRaw()[0].synced, "se entregó pero el registro sigue pendiente").toBe(true);
     expect(toasts.join(" | ")).toContain("completados");
+  });
+});
+
+describe('28-12 · punto 1 · lo tecleado mientras se envía no se pierde al terminar', () => {
+  const recepcion = () => panel().querySelector('.mad-form > .meta [data-k="recepcion"]').value;
+  /** Envía y, a mitad del envío, corre `enLaEspera`. */
+  const enviarCon = async (enLaEspera) => {
+    viajeGuardable();
+    H.trasGuardarLocal();
+    H.setPost(async (payload) => { enviados.push(payload); enLaEspera(); return true; });
+    try { await H.syncAllPendingTras(); } finally { H.setPost(async (payload) => { enviados.push(payload); return H.__envioOk; }); }
+  };
+
+  it('🔴 teclear y pasar de parada (que apaga la bandera) conserva lo tecleado, y sigue sin guardar', async () => {
+    await enviarCon(() => { cab('recepcion', 'Persona Ficticia'); H.trasIrRevision(1); });
+    expect(recepcion()).toBe('Persona Ficticia');
+    expect(H.trasSinGuardar(), 'debe seguir constando como sin guardar').toBe(true);
+    expect(H._trasRaw()[0].data.recepcion || '', 'no se guardó solo').toBe('');
+  });
+
+  it('sin tocar nada en la espera, la ficha NO queda como «sin guardar»', async () => {
+    await enviarCon(() => { H.trasIrRevision(1); });
+    repararSelects();   // happy-dom: la ficha la repinta el envío, no una función envuelta
+    expect(H.sucia()).toBe(false);
+    expect(H.trasSinGuardar(), 'ni al comparar con lo guardado: al entregarse queda _quitados []').toBe(false);
+    expect(H._trasRaw()[0].synced).toBe(true);
   });
 });

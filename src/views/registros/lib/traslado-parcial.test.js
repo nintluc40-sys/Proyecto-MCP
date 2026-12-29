@@ -102,6 +102,7 @@ beforeAll(async () => {
     if (typeof orig !== 'function') throw new Error('no se exportó ' + n);
     H[n] = function envuelta(...args) {
       const r = orig.apply(null, args);
+      if (r && typeof r.then === 'function') return r.finally(repararSelects);   // al terminar el envío, no en mitad
       repararSelects();
       return r;
     };

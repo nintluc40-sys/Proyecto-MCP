@@ -31573,6 +31573,13 @@ function _jsonOrdenado(v){
   const ord = (x) => Array.isArray(x) ? x.map(ord) : (x && typeof x === "object") ? Object.keys(x).sort().reduce((o, k) => { o[k] = ord(x[k]); return o; }, {}) : x;
   return JSON.stringify(ord(v));
 }
+// ¿Lo de pantalla no está guardado? La bandera, o la comparación con lo guardado (ver T7.2 en trasHistRevisar).
+function _trasSinGuardar(){
+  if(_trasFormDirty) return true;
+  // _quitados no cuenta: es contabilidad del envío (al entregarse queda [] en lo guardado y la pantalla no lo trae).
+  try{ const p = collectTraslado(), g = _trasClonar((trasRegistroActivo() || {}).data); delete p._quitados; delete g._quitados; return trasTieneDatos(p) && _jsonOrdenado(p) !== _jsonOrdenado(g); }catch(_){}   // con las claves ORDENADAS: la pantalla y lo guardado no las traen en el mismo orden (auditoría de B)
+  return false;
+}
 function trasHistRevisar(id){
   const list = loadTras();
   const rec = list.find(r => r && String(r.id) === String(id));
@@ -31581,11 +31588,7 @@ function trasHistRevisar(id){
   /* T7.2 (revisión del 15-11; pauta del 24-11) · _trasFormDirty se apaga en cada repintado interno (añadir camión, pasar de
      parada, marcar un insumo…): tras uno de ellos, «Revisar» cambiaba de viaje en silencio y lo tecleado se perdía. Se mira
      también si lo de pantalla difiere de lo GUARDADO (como trasRevSinGuardar). */
-  let _trasSucio = _trasFormDirty;
-  if(!_trasSucio){
-    try{ const p = collectTraslado(), g = (trasRegistroActivo() || {}).data || null; _trasSucio = trasTieneDatos(p) && _jsonOrdenado(p) !== _jsonOrdenado(g); }catch(_){}   // con las claves ORDENADAS: la pantalla y lo guardado no las traen en el mismo orden (auditoría de B)
-  }
-  if(_trasSucio){
+  if(_trasSinGuardar()){
     const seguir = confirm("El traslado abierto tiene cambios SIN guardar.\n\n"
       + "Aceptar = guardarlos y abrir el otro.\nCancelar = quedarse donde estás.");
     if(!seguir) return;
@@ -32354,9 +32357,10 @@ async function syncAllPendingTras(){
   }
   /* T7.1 (revisión del 15-11; pauta del 24-11) · el envío puede tardar más de un minuto en ruta, y el chequeador sigue anotando:
      repintar desde lo guardado borraba lo tecleado en la espera. Si hay algo tecleado, la ficha vuelve con lo de pantalla
-     (como al cambiar de pestaña, punto 1: _trasPintarAlVolver), y sigue marcada como sin guardar. */
+     (como al cambiar de pestaña, punto 1: _trasPintarAlVolver), y sigue marcada como sin guardar.
+     28-12 (punto 1) · con _trasSinGuardar, no sólo la bandera: pasar de parada en la espera la apagaba y se perdía igual. */
   if(curTab === "traslado"){
-    if(_trasFormDirty){ try{ _trasAlVolver = { data: collectTraslado(), sucio: true }; }catch(_){ _trasAlVolver = null; } }
+    if(_trasSinGuardar()){ try{ _trasAlVolver = { data: collectTraslado(), sucio: true }; }catch(_){ _trasAlVolver = null; } }
     _trasPintarAlVolver();
   }
   updateDots(); updateSyncUI();
