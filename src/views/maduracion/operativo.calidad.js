@@ -23,7 +23,7 @@
    export completo del libro, que no se recorta; el recorte es de `?p=rows`, y ése ya lo avisa el ⚖️ Saldo.
    ============================================================ */
 import { MAD_OP_HOJAS } from './operativo.fuentes.js';
-import { fechaDeFila } from './operativo.data.js';
+import { fechaDeFila, cubreHasta } from './operativo.data.js';
 import { cociente } from './operativo.indicadores.js';
 import { ETIQUETA_HOJA, ESPERA_DIAS, TIPOS_AVISO, avisoEnFiltro, ultimosRegistros, filtrosNoAplicados, hayCodigo, salaElegida, tanqueElegido } from './operativo.tablero.js';
 import { sumarDias, ubicKey } from '../registros/lib/mad-libro.js';
@@ -76,7 +76,9 @@ export function estadoDeHojas(M) {
 /**
  * Cuántas filas tiene cada hoja cada día del período; `null` el día que no tiene ninguna (un cero diría «se
  * registró y no había nada», y no es lo mismo). En las hojas DIARIAS —Sala y Tanques— se cuentan además los
- * `huecos`: días sin ninguna fila desde que la hoja empezó a registrarse, sin contar el día en curso.
+ * `huecos`: días sin ninguna fila desde que la hoja empezó a registrarse, sin contar el día en curso ni los `diasCubiertos`:
+ * los que no tienen fila propia pero caen dentro de un registro de varios días (la «Fecha hasta» de Insumos, con la misma
+ * regla que `frescura`; punto 14, 2026-12-28, usuario).
  */
 export function calendarioDeRegistros(M, periodo, F) {
   const dias = diasDe(periodo);
@@ -87,10 +89,13 @@ export function calendarioDeRegistros(M, periodo, F) {
     const celdas = dias.map(() => null);
     let primera = '';
     let total = 0;
+    const cubiertos = new Set();
     for (const r of fuentes[clave] || []) {
       const f = fechaDeFila(clave, r);
       if (!esIso(f)) continue;
       if (!primera || f < primera) primera = f;
+      const fin = cubreHasta(clave, r, f, hoy);
+      if (fin > f) dias.forEach((d) => { if (d > f && d <= fin) cubiertos.add(d); });
       const i = idx.get(f);
       if (i === undefined) continue;
       celdas[i] = (celdas[i] || 0) + 1;
@@ -98,10 +103,11 @@ export function calendarioDeRegistros(M, periodo, F) {
     }
     const diaria = ESPERA_DIAS[clave] !== undefined;
     /* Los días del hueco, y no sólo cuántos: la vista los marca en el calendario sin repetir aquí la regla. */
+    const diasCubiertos = dias.filter((d, i) => celdas[i] === null && cubiertos.has(d));
     const diasHueco = diaria && primera
-      ? dias.filter((d, i) => celdas[i] === null && d >= primera && !enCurso(d, hoy, clave)) : [];
+      ? dias.filter((d, i) => celdas[i] === null && !cubiertos.has(d) && d >= primera && !enCurso(d, hoy, clave)) : [];
     return { clave, hoja, etiqueta: ETIQUETA_HOJA[clave] || hoja, diaria, celdas, total,
-      diasConRegistro: celdas.filter((c) => c !== null).length, huecos: diaria && primera ? diasHueco.length : '', diasHueco };
+      diasConRegistro: celdas.filter((c) => c !== null).length, huecos: diaria && primera ? diasHueco.length : '', diasHueco, diasCubiertos };
   });
   return { dias, enCurso: dias.filter((d) => enCurso(d, hoy, 'tanques')), hojas, ignora: ignoraDeCalidad(F, []) };
 }

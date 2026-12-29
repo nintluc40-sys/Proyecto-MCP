@@ -2101,6 +2101,16 @@ describe('Maduración · operativo · 🩺 Calidad del dato', () => {
     expect(hoy.classList.contains('is-curso')).toBe(true);
   });
 
+  it('🔴 punto 14 · los días que cubre un Insumo con «Fecha hasta» salen con «↔», no como huecos', async () => {
+    const ins = (f, hasta) => ({ _SheetOrigin: O, Fecha: f, 'Fecha hasta': hasta, Turno: 'Día', Tipo: 'Otros', Producto: 'X', Unidad: 'kg', Cantidad: 1, Uso: '' });
+    await montar([...PLANTA_F6C, ins('15/09/2026', '17/09/2026')]);
+    abrirCalidad();
+    const c = (d) => celdaDelDia('.mop-cal-hojas', 'Insumos', d);
+    expect([c('15/09'), c('16/09'), c('17/09'), c('18/09')].map((x) => [x.textContent, x.className])).toEqual([['1', 'is-reg'], ['↔', 'is-reg'], ['↔', 'is-reg'], ['', 'is-hueco']]);
+    expect(c('16/09').getAttribute('title')).toContain('cubierto por un registro de varios días');
+    expect(plano(filaDe('.mop-cal-hojas', 'Insumos').cells[0])).toContain('1 hueco(s)');
+  });
+
   it('🔑 los partes: un tanque ocupado sin parte se ve en su día, con la sala sin registro marcada; hoy no se cuenta', async () => {
     await montar(PLANTA_F6C);
     abrirCalidad();

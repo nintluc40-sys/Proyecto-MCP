@@ -131,6 +131,25 @@ describe('Maduración · calidad del dato · el calendario hoja × día', () => 
     expect(c.enCurso).toEqual(['2026-09-19']);
   });
 
+  /* Punto 14 (2026-12-28, usuario: «Cubiertos, con una marca») · un registro de Insumos de varios días sólo contaba el primero,
+     y los demás salían como huecos, con «Último registro» diciendo que la hoja estaba al día. Datos ficticios. */
+  it('🔴 los días que cubre un registro con «Fecha hasta» no son huecos: van aparte, y la cuenta de filas no cambia', () => {
+    const INS = (Fecha, hasta) => ({ Fecha, 'Fecha hasta': hasta, Turno: 'Día', Producto: 'X', Cantidad: 1 });
+    const cal = (...insumos) => hoja(calendarioDeRegistros({ hoy: FOTO, fuentes: { insumos } }, P7, SIN), 'insumos');
+    const c = cal(INS('2026-09-14', ''), INS('2026-09-14', '2026-09-16'), INS('2026-09-16', ''));
+    expect(c).toMatchObject({ celdas: [null, 2, null, 1, null, null, null], total: 3, diasConRegistro: 2, huecos: 2 });
+    expect(c.diasCubiertos).toEqual(['2026-09-15']);   // el 16 tiene su fila
+    expect(c.diasHueco).toEqual(['2026-09-17', '2026-09-18']);
+    // empieza ANTES del período; y uno que sigue abierto cubre hasta hoy, no más allá
+    expect(cal(INS('2026-09-10', '2026-09-14')).diasCubiertos).toEqual(['2026-09-13', '2026-09-14']);
+    const largo = { desde: '2026-09-18', hasta: '2026-09-21' };
+    const abierto = hoja(calendarioDeRegistros({ hoy: FOTO, fuentes: { insumos: [INS('2026-09-17', '2026-09-30')] } }, largo, SIN), 'insumos');
+    expect(abierto.diasCubiertos).toEqual(['2026-09-18', '2026-09-19']);
+    // una «Fecha hasta» anterior o ilegible, y la de una hoja sin periodo, no cubren nada
+    expect(cal(INS('2026-09-14', '2026-09-13'), INS('2026-09-14', 'x')).diasCubiertos).toEqual([]);
+    expect(hoja(calendarioDeRegistros({ hoy: FOTO, fuentes: { sala: [{ Fecha: '2026-09-14', 'Fecha hasta': '2026-09-17' }] } }, P7, SIN), 'sala').diasCubiertos).toEqual([]);
+  });
+
   it('el calendario es de la planta entera: cualquier filtro se DICE', () => {
     const c = calendarioDeRegistros(M, P7, F({ sala: 'Sala 1', lote: 'QA' }));
     expect(c.ignora).toEqual(['sala', 'lote']);

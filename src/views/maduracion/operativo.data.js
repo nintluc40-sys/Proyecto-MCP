@@ -83,6 +83,11 @@ export function soloSalasVisibles(fuentes) {
  *  «Fecha hasta» opcional (desde el 10-12). Un registro del 15 al 20 deja la hoja al día hasta el 20, como ya lo cuenta
  *  el resumen de 🔄 Manejo (`insumosDelPeriodo`); antes se marcaba atrasada al día siguiente del 15. */
 export const COLUMNA_HASTA = { insumos: 'Fecha hasta' };
+/** Hasta qué día cubre una fila que empieza el `f`: su «Fecha hasta» si es posterior (sin pasar de `hoy`), o el mismo `f`. */
+export function cubreHasta(clave, r, f, hoy) {
+  const hasta = COLUMNA_HASTA[clave] ? txt((r || {})[COLUMNA_HASTA[clave]]) : '';
+  return esIso(hasta) && hasta > f ? (hasta > hoy ? hoy : hasta) : f;
+}
 
 /** Por hoja: cuántas filas tiene, la última fecha registrada (en una fila con periodo, hasta dónde cubre, sin pasar de
  *  `hoy`) y cuántos días han pasado hasta `hoy`; y cuántas llevan una fecha POSTERIOR a hoy, que sólo puede ser una
@@ -96,8 +101,7 @@ export function frescura(fuentes, hoy) {
       const f = fechaDeFila(clave, r);
       if (!esIso(f)) continue;
       if (f > hoy) { futuras++; continue; }
-      const hasta = COLUMNA_HASTA[clave] ? txt((r || {})[COLUMNA_HASTA[clave]]) : '';
-      const cubre = esIso(hasta) && hasta > f ? (hasta > hoy ? hoy : hasta) : f;
+      const cubre = cubreHasta(clave, r, f, hoy);
       if (cubre > ultima) ultima = cubre;
     }
     return { clave, hoja, filas: filas.length, ultima, dias: ultima ? diasEntre(ultima, hoy) : '', futuras };

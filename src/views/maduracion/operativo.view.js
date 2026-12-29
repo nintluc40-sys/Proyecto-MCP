@@ -3453,10 +3453,10 @@ function hojasHTML(e, cal, p) {
   const curso = new Set(cal.enCurso);
   const celda = (h, v, i) => {
     const d = cal.dias[i];
-    const hueco = h.diasHueco.includes(d);
-    const clase = v !== null ? 'is-reg' : hueco ? 'is-hueco' : curso.has(d) && h.diaria ? 'is-curso' : '';
-    const t = h.etiqueta + ' · ' + dma(d) + ' · ' + (v !== null ? nf(v) + ' fila(s)' : hueco ? 'HUECO: ningún registro' : curso.has(d) && h.diaria ? 'en curso' : 'ningún registro');
-    return `<td class="${clase}" title="${esc(t)}">${v !== null ? nf(v) : ''}</td>`;
+    const hueco = h.diasHueco.includes(d), cubierto = h.diasCubiertos.includes(d);   // punto 14 · un registro de varios días
+    const clase = v !== null || cubierto ? 'is-reg' : hueco ? 'is-hueco' : curso.has(d) && h.diaria ? 'is-curso' : '';
+    const t = h.etiqueta + ' · ' + dma(d) + ' · ' + (v !== null ? nf(v) + ' fila(s)' : cubierto ? 'cubierto por un registro de varios días' : hueco ? 'HUECO: ningún registro' : curso.has(d) && h.diaria ? 'en curso' : 'ningún registro');
+    return `<td class="${clase}" title="${esc(t)}">${v !== null ? nf(v) : cubierto ? '↔' : ''}</td>`;
   };
   const calendario = `<div class="mop-calor-wrap"><table class="mop-calor mop-cal-hojas">
       <thead><tr><th></th>${cal.dias.map((d) => `<th class="${curso.has(d) ? 'is-curso' : ''}">${esc(dm(d))}</th>`).join('')}</tr></thead>
@@ -3470,8 +3470,9 @@ function hojasHTML(e, cal, p) {
       <tbody>${e.hojas.map(fila).join('')}</tbody></table></div>
     ${e.salasExcluidas ? `<p class="mc-note">${nf(e.salasExcluidas)} registro(s) de Sala de las Salas 4A y 4B no se muestran (decisión del usuario).</p>` : ''}
     <h5 class="mop-h5">Calendario hoja × día</h5>${calendario}
-    <p class="mc-note">Una celda VACÍA es «ningún registro ese día». En las hojas DIARIAS (Salas y Tanques) se marca como HUECO desde el
-      día en que la hoja empezó; el de hoy no, porque su registro puede no haber llegado. Las demás hojas registran sucesos: un día
+    <p class="mc-note">Una celda VACÍA es «ningún registro ese día». En las hojas marcadas «diaria» es un HUECO desde el
+      día en que la hoja empezó; el de hoy no, porque su registro puede no haber llegado. «↔» es un día cubierto por un registro de
+      varios días (la «Fecha hasta» de Insumos). Las demás hojas registran sucesos: un día
       sin ellos no es un hueco.</p>
     ${ignoraHTML(cal.ignora, 'El estado de las hojas y su calendario', PORQUE_HOJAS)}
   </div>`;
