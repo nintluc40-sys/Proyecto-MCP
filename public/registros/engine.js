@@ -27359,7 +27359,11 @@ function _scoreRegistrar(){
   // evaluación que ahora están vacíos (sólo siguiendo con ella: una NUEVA sobre una enviada no la toca, A9) y, en una corrección,
   // lo enviado de la de antes.
   const continua = _scoreOrigen === id ? raw0.find(function(r){ return r && r.id === id; }) : null;
-  const vivos = new Set(scoreFilas(m).map(function(f){ return f[f.length - 1]; }));
+  // 28-12 (usuario: «Sí, arreglarlo ahora») · ni lo que sigue vivo en OTRA evaluación del dispositivo, como en Auditoría: corregida la fecha y
+  // hecha después otra con la de antes, retocar la corregida anulaba en la hoja la buena.
+  const vivos = new Set();
+  [m].concat(raw0.filter(function(r){ return r && r.data && r.id !== id && !(moverDe && r.id === moverDe.id); }).map(function(r){ return r.data; }))
+    .forEach(function(d){ scoreFilas(d).forEach(function(f){ vivos.add(f[f.length - 1]); }); });
   const anular = [], vistos = new Set();
   const poner = function(a){ if(!a || !a.id || vivos.has(a.id) || vistos.has(a.id)) return; vistos.add(a.id); anular.push(a); };
   [continua, previa, moverDe].forEach(function(r){ if(r && Array.isArray(r.anular)) r.anular.forEach(poner); });

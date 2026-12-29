@@ -48,6 +48,7 @@ beforeAll(async () => {
   const epilogo = '\n;(function(){ var H = globalThis.__ENG;\n'
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
+    + '\ntry{ H.syncScore=syncAllPendingScore; }catch(_){}'
     + '\ntry{ H.encolar=_enqueueSync; }catch(_){}'
     + '\ntry{ H.setPostOnce=function(f){_postOnce=f;}; }catch(_){}'
     + '\ntry{ H.setGasUrl=function(f){gasUrl=f;}; }catch(_){}'
@@ -266,5 +267,31 @@ describe('punto 9 · Score: la de antes seguía en la cola al corregir la fecha'
     expect([m.keys, m.cubre]).toEqual([['B@50'], ['A@10']]);
     const s = H._colaCubre(m);
     expect([H._colaClaveCubierta('score', s, 'A@10'), H._colaClaveCubierta('score', s, 'A@20')]).toEqual([true, false]);
+  });
+});
+
+/* 28-12 (auditoría de B; defecto de antes de la ronda) · `vivos` sólo miraba la evaluación que se guardaba. */
+describe('Score: no se anula lo que sigue vivo en otra evaluación del dispositivo', () => {
+  it('🔴 corregida la fecha y hecha otra con la de antes, retocar la corregida no anula la buena', async () => {
+    evaluar({ 1: 2 });
+    await enviar();
+    const buena = ultimo().rows[0][col('ID')];
+    campo('fecha', '2026-11-04');
+    H.scoreGuardar();                               // corregida, SIN enviar
+    const corregida = H._scoreRaw()[0].id;
+    expect(H._scoreRaw()[0].anular.map((a) => a.id)).toEqual([buena]);
+    H.scoreNueva();
+    evaluar({ 1: 3 });                              // otra del 03/11, con el mismo tanque
+    H.scoreGuardar();
+    H.scoreAbrir(corregida);
+    campo('observaciones', 'retoque');
+    H.scoreGuardar();
+    expect(H._scoreRaw().find((r) => r.id === corregida).anular).toEqual([]);
+    envios.length = 0;
+    H._lastSyncFingerprint.clear();
+    await H.syncScore();
+    const hoja = new Map(); envios.forEach((e) => e.rows.forEach((r) => hoja.set(r[col('ID')], r)));
+    expect(String(hoja.get(buena)[col('Interpretación')])).not.toContain('ANULADA');
+    expect(hoja.size).toBe(2);
   });
 });
