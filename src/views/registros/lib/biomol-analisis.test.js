@@ -67,6 +67,7 @@ beforeAll(async () => {
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     + '\ntry{ H.setPost=function(f){postPayload=f;}; }catch(_){}'
+    + '\ntry{ H.bioVaciada=_bioVaciada; }catch(_){}'
     + '\ntry{ H.setGasUrl=function(f){gasUrl=f;}; }catch(_){}'
     + '\ntry{ H.setRate=function(f){syncRateOk=f;}; }catch(_){}'
     + '\ntry{ var _bioSaveReal=_bioSave; H.setBioSave=function(f){ _bioSave = f || _bioSaveReal; }; }catch(_){}'
@@ -576,5 +577,40 @@ describe('Biomol · la etiqueta de la hoja se congela al sincronizar', () => {
     expect(H.bioSesEtiqueta(dos)).toBe(dos);
     expect(H.bioSesNombre(uno, '2026-08-02')).toBe('Análisis 1');
     expect(H.bioSesNombre(dos, '2026-08-02')).toBe('Análisis 2');
+  });
+});
+
+describe('28-12 (punto 5) · con la grilla vaciada no sale lo que el equipo guardaba', () => {
+  const vaciar = () => fp().querySelectorAll('[name^="bg_"]').forEach((el) => { el.value = ''; });
+
+  it('🔴 vaciar la grilla y sincronizar no envía nada, lo dice y conserva lo guardado', async () => {
+    ponDia('2026-08-18'); H.renderBiomol();
+    const sid = analisisCon('2026-08-18', 'Uno', { codigo: 'PRB-1' });
+    H.renderBiomol(); vaciar();
+    await H.syncBioGrid();
+    expect(enviados).toEqual([]);
+    expect(toasts.join(' ')).toContain('La grilla está vacía');
+    expect(filasDe(sid)).toHaveLength(1);
+  });
+
+  it('🔴 con 🔄 (todos): los demás pendientes salen; el vaciado, no', async () => {
+    ponDia('2026-08-18'); H.renderBiomol();
+    const a = analisisCon('2026-08-18', 'Otro', { codigo: 'PRB-A' });
+    const b = analisisCon('2026-08-18', 'Pantalla', { codigo: 'PRB-B' });
+    H.renderBiomol(); vaciar();
+    await H.syncAllPendingBio();
+    expect(enviados.map((p) => p.rows.length)).toEqual([1]);
+    expect(JSON.stringify(enviados)).toContain('PRB-A');
+    expect(JSON.stringify(enviados)).not.toContain('PRB-B');
+    expect([filasDe(a)[0].synced, filasDe(b)[0].synced]).toEqual([true, false]);
+    expect(toasts.join(' ')).toContain('La grilla está vacía');
+  });
+
+  it('con la grilla sin montar (otra pestaña) lo pendiente sí se envía', async () => {
+    ponDia('2026-08-18'); H.renderBiomol();
+    const sid = analisisCon('2026-08-18', 'Uno', { codigo: 'PRB-1' });
+    expect(H.bioVaciada('2026-08-18', sid)).toBe(0);
+    fp().innerHTML = '';
+    expect(H.bioVaciada('2026-08-18', sid)).toBe(0);
   });
 });

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['micDispatchNuevo', 'saveMicLocal', 'saveCalLocal', 'savePatLocal', '_micRaw', '_calRaw', '_patRaw', 'micTypeSet',
-  'syncCal', 'MIC_MOD', 'today'];
+  'syncCal', 'syncMic', 'syncPat', '_labEnviarPendiente', 'MIC_MOD', 'today'];
 const H = {};
 const avisos = [];
 
@@ -92,4 +92,45 @@ it('🔴 al enviar tampoco sale nada a la red', async () => {
   H.poner('postPayload', async () => { envios += 1; return true; });
   await H.syncCal();
   expect(envios).toBe(0);
+});
+
+/* 28-12 (punto 5; usuario: «No enviar y avisar») · con la tabla vaciada salía lo que el equipo guardaba de ese análisis, sin decirlo. */
+describe.each([['Microbiología', 'mic', '[id^="mic-tb-"]', 'saveMicLocal', '_micRaw', 'syncMic'], ['Calidad de Agua', 'cal', '[id^="cal-tb-"]', 'saveCalLocal', '_calRaw', 'syncCal'],
+  ['Patología', 'pat', '#pat-tb', 'savePatLocal', '_patRaw', 'syncPat']])('punto 5 · %s con la tabla vaciada', (_n, pre, tb, guardar, crudo, enviar) => {
+  const celda = () => document.querySelector(tb).querySelector('input[inputmode="decimal"]:not([readonly])');
+  let sesiones;
+  beforeEach(() => {
+    globalThis.localStorage.clear(); avisos.length = 0; sesiones = [];
+    H.micTypeSet(pre); H.micDispatchNuevo();
+    document.getElementById(pre + '-fm').value = H.today();
+    document.getElementById(pre + '-resp').value = 'Persona Ficticia';
+    const co = document.getElementById(pre + '-corr'); if (co) co.value = '999';
+    H.poner('gasUrl', () => 'https://script.google.com/macros/s/PRUEBA/exec');
+    H.poner('syncRateOk', () => true);
+    H.poner('_labEnviarPendiente', async (o) => { sesiones.push(...o.toSend.map((r) => r.data.sid)); });
+    celda().value = '7,5';
+    expect(H[guardar](), avisos.join(' ')).toBe(1);
+  });
+
+  it('🔴 no se envía, se dice y lo guardado sigue', async () => {
+    celda().value = '';
+    await H[enviar]();
+    expect(sesiones).toEqual([]);
+    expect(avisos.join(' ')).toContain('La tabla está vacía');
+    expect(H[crudo]()).toHaveLength(1);
+  });
+
+  it('los demás análisis pendientes salen igual', async () => {
+    const l = H[crudo](), otra = JSON.parse(JSON.stringify(l[0]));
+    otra.id = 'OTRO'; otra.data.sid = 'sid-otro';
+    H.poner(crudo, () => l.concat([otra]));
+    try { celda().value = ''; await H[enviar](); } finally { H.poner(crudo, H[crudo]); }
+    expect(sesiones).toEqual(['sid-otro']);
+  });
+
+  it('con datos en la tabla se envía como siempre', async () => {
+    await H[enviar]();
+    expect(sesiones).toHaveLength(1);
+    expect(avisos.join(' ')).not.toContain('vacía');
+  });
 });

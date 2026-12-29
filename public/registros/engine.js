@@ -24632,7 +24632,17 @@ function buildBioPayload(fecha, records, porFecha){
    comportamiento antiguo, que para ese día era el correcto porque sólo había un
    análisis— y arrastra a todos los análisis de esa fecha para no dejar fuera
    ninguno. A partir de ahí, cada uno va por su cuenta. */
+/* 28-12 (punto 5; usuario: «No enviar y avisar») · cuántas muestras guarda el equipo de un análisis cuya grilla está en pantalla y se vació:
+   sin filas no se guarda nada y salía lo viejo. 0 si no es el caso (con la grilla sin montar no se sabe: no cuenta). */
+function _bioVaciada(fecha, sid){
+  if(!document.querySelector('#fp-biomol [name^="bg_1_"]') || _collectBioGrid(fecha, sid).length) return 0;
+  return _bioRaw().filter(function(r){ return r && r.data && r.data.fecha === fecha && r.data.sid === sid; }).length;
+}
+function _bioAvisoVaciada(n){
+  toast("La grilla está vacía: no se envió nada de este análisis. Las " + n + " muestra(s) que tenía guardadas siguen en el equipo; ábrelas desde el historial (👁) para enviarlas o quitarlas.", "warn", 9000);
+}
 async function syncBioGrid(sopts){
+  { const _d = bioGridFecha(), _v = _bioVaciada(_d, bioSidActivo(_d)); if(_v){ _bioAvisoVaciada(_v); return; } }
   /* 2026-11-12 (punto 38; usuario: «Enviar en siete») · sin espacio para guardar, se envía igual lo que hay en pantalla, como en Tanques
      (A6): viaja la lista que no se pudo guardar, sin marca de enviado, y si llega (o queda en la cola) se retira lo que el equipo
      guardaba de ese análisis, o un 🔄 posterior mandaría lo viejo encima. */
@@ -24724,6 +24734,7 @@ async function syncAllPendingBio(){
   const tienePend = (sid) => _bioRaw().some(r => r && r.data && r.data.sid === sid && !r.synced);
   /* 2026-11-05 (pauta A12, usuario: «Enviar todo») · También los de OTROS días, de la fecha más vieja a la más nueva: el punto naranja los
      cuenta, y 🔄 sólo recorría la fecha de la grilla, así que no había forma de apagarlo desde aquí. */
+  const _vacia = _bioVaciada(fecha, activo);   // antes de ir a los otros: al volver, la grilla se repinta con lo guardado
   const _ses = _bioSesAll();
   const otros = Object.keys(_ses)
     .filter(sid => sid !== activo && _ses[sid] && isValidDate(_ses[sid].fecha) && tienePend(sid))
@@ -24751,7 +24762,8 @@ async function syncAllPendingBio(){
     _bioSid = activo; renderBiomol();
   }
   // El de pantalla va el último y SÍ rota: es lo que el analista espera al terminar.
-  if(_collectBioGrid().length || tienePend(activo)){
+  if(_vacia && tienePend(activo)) _bioAvisoVaciada(_vacia);
+  else if(!_vacia && (_collectBioGrid().length || tienePend(activo))){
     if(_syncRateQueda() < 1) _sinTurno++;
     else await syncBioGrid();
   }
@@ -34033,6 +34045,20 @@ function micGuardarLocal(){
     if(ind) ind.textContent = "⏳ Guardado local · "+new Date().toLocaleString("es-EC");
   }
 }
+/* 28-12 (punto 5; usuario: «No enviar y avisar») · con la tabla vaciada, el análisis de pantalla no se guarda (no hay filas) y salía lo que
+   el equipo guardaba de él, lo viejo, sin decirlo. Se quita del envío y se dice; los demás pendientes salen igual. */
+function _labTablaVaciada(pendKeys, list, draft, clave){
+  const m = (draft && draft.meta) || {}, sid = m.sid || "", fmt = draft && draft.activeFmt;
+  const suyas = list.filter(function(r){
+    const d = r && r.data;
+    return d && !r.synced && (d.sid || "") === sid && (!d.formato || !fmt || d.formato === fmt)
+      && (sid !== "" || (d.fechaMuestreo === m.fechaMuestreo && String(d.corrida || "") === String(m.corrida || "")));   // heredada, sin sid
+  });
+  if(!suyas.length) return false;
+  suyas.forEach(function(r){ pendKeys.delete(clave(r.data)); });
+  toast("La tabla está vacía: de este análisis no se envió nada. Las " + suyas.length + " muestra(s) que tenía guardadas siguen en el equipo; ábrelas desde el historial para enviarlas o quitarlas.", "warn", 9000);
+  return true;
+}
 async function syncMic(){
   const n = saveMicLocal();
   if(n < 0) return;                    // validación (-1) o almacenamiento lleno (-2): ya avisó
@@ -34043,6 +34069,7 @@ async function syncMic(){
   const list = _micRaw();
   const pendKeys = new Set();
   list.forEach(r=>{ if(!r.synced && r.data) pendKeys.add(micSessionKey(r.data)); });
+  if(n === 0 && _labTablaVaciada(pendKeys, list, loadMicDraft(), micSessionKey) && pendKeys.size === 0) return;
   if(pendKeys.size === 0){ toast("No hay muestras pendientes","info",2500); return; }
   // Envía TODAS las filas de cada sesión con pendientes (la hoja reemplaza la sesión completa).
   const toSend = list.filter(r=> r.data && pendKeys.has(micSessionKey(r.data)));
@@ -35507,6 +35534,7 @@ async function syncCal(){
   const list=_calRaw();
   const pendKeys=new Set();
   list.forEach(r=>{ if(!r.synced && r.data) pendKeys.add(calSessionKey(r.data)); });
+  if(n === 0 && _labTablaVaciada(pendKeys, list, loadCalDraft(), calSessionKey) && pendKeys.size === 0) return;
   if(pendKeys.size===0){ toast("No hay muestras pendientes","info",2500); return; }
   const toSend=list.filter(r=> r.data && pendKeys.has(calSessionKey(r.data)));
   // Rescate del atasco (ver Bacteriología): completa el Analista en lo pendiente sin él.
@@ -36179,6 +36207,7 @@ async function syncPat(){
   const list=_patRaw();
   const pendKeys=new Set();
   list.forEach(r=>{ if(!r.synced && r.data) pendKeys.add(patSessionKey(r.data)); });
+  if(n === 0 && _labTablaVaciada(pendKeys, list, loadPatDraft(), patSessionKey) && pendKeys.size === 0) return;
   if(pendKeys.size===0){ toast("No hay muestras pendientes","info",2500); return; }
   const toSend=list.filter(r=> r.data && pendKeys.has(patSessionKey(r.data)));
   // Rescate del atasco (ver Bacteriología): completa el Analista en lo pendiente sin él.
