@@ -1803,7 +1803,7 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
   tanque entra sólo con un conteo POSTERIOR al de su siembra (no se da por 100 % lo no medido; «Pob. actual» sí lo
   cuenta). La aplican el KPI del Supervisor (`survival`), la curva (`moduleSvPopSeries`), el relleno del ICL
   (`svPopByDay`), la tarjeta «Supervivencia» y Comparar corridas de Larvicultura (desde el 2026-12-25; promediaban la
-  columna de la hoja), su Score por tanque y la curva de OM vs Tex (desde el 2026-12-28) y la columna «Superv.» de cada módulo en Producción Omarsa (`modCorStats`; el «% Superv. corrida», el
+  columna de la hoja), su Score por tanque y la curva de OM vs Tex (desde el 2026-12-28), Visitante y Comparar Tanques del Supervisor (desde el 2026-12-29) y la columna «Superv.» de cada módulo en Producción Omarsa (`modCorStats`; el «% Superv. corrida», el
   Subtotal y el Total, no: dividen la cosecha entre la siembra de todos los tanques); lo vigila `supervisor/supervivencia-regla.test.js` con los
   mismos datos. Antes, con los mismos datos, daban cifras distintas. La tabla de Siembras
   mide otra cosa a propósito, hasta el TRASLADO (sin el despacho, para «A cosechar»): «Superv. al traslado».

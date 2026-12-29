@@ -15,10 +15,12 @@ import { compareTanksButtonHTML, compareTanksModalHTML, setupCompareTanks } from
 
 const L = (o) => ({ _SheetOrigin: 'Larvicultura', ...o });
 const con570 = () => [
-  L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: '01/03/2026', Supervivencia: '90' }),
-  L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: '02/03/2026', Supervivencia: '80' }),
-  L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: '10/05/2026', Supervivencia: '95' }),
-  L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: '11/05/2026', Supervivencia: '88' }),
+  L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: '28/02/2026', 'Población': '1000' }),   // la siembra
+  L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: '09/05/2026', 'Población': '1000' }),
+  L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: '01/03/2026', 'Población': '900' }),
+  L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: '02/03/2026', 'Población': '800' }),
+  L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: '10/05/2026', 'Población': '950' }),
+  L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: '11/05/2026', 'Población': '880' }),
 ];
 const sin570 = () => con570().filter((r) => r.Corrida !== '570');
 

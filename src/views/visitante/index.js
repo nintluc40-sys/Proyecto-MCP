@@ -87,6 +87,13 @@ function memo(key, compute) {
   return _vtMemo.map.get(key);
 }
 
+/** Σ último conteo ÷ Σ siembra de los tanques con un conteo POSTERIOR a su siembra, tope 100: la regla oficial (A22). Antes
+ *  era cosecha ÷ siembra de todos, y un tanque recién sembrado contaba como 100 % (2026-12-29, usuario). */
+const supervDe = (xs) => {
+  const den = xs.reduce((a, x) => a + x.svDen, 0);
+  return den > 0 ? Math.min(xs.reduce((a, x) => a + x.svNum, 0) / den * 100, 100) : null;
+};
+
 /** Estadísticas por corrida del mes + totales del mes. */
 function monthData(mIdx) {
   return memo(JSON.stringify(['monthData', mIdx]), () => monthDataCompute(mIdx));
@@ -99,13 +106,12 @@ function monthDataCompute(mIdx) {
     const st = mods.map((m) => modCorStats(m, cor));
     const sie = st.reduce((a, s) => a + (s.siembra || 0), 0);
     const cos = st.reduce((a, s) => a + (s.cosecha || 0), 0);
-    const sup = sie > 0 ? Math.min(cos / sie * 100, 100) : null;
     st.forEach((s) => { if (s.plg !== null && s.plg !== undefined) plgAll.push(s.plg); });
-    return { cor, mods, sie, cos, sup };
+    return { cor, mods, sie, cos, st, sup: supervDe(st) };
   });
   const sumSie = rows.reduce((a, r) => a + r.sie, 0);
   const sumCos = rows.reduce((a, r) => a + r.cos, 0);
-  const monthSup = sumSie > 0 ? Math.min(sumCos / sumSie * 100, 100) : null;
+  const monthSup = supervDe(rows.flatMap((r) => r.st));
   const plgAvg = plgAll.length ? plgAll.reduce((a, b) => a + b, 0) / plgAll.length : null; // promedio del mes (por módulo·corrida)
   return { rows, sumSie, sumCos, monthSup, plgAvg, nCorridas: corridas.length };
 }
@@ -499,7 +505,7 @@ function summaryBlock(mIdx, monthSup, label) {
     <div class="vt-card-title">📊 Resumen del mes · ${esc(label)} <span class="muted" style="font-weight:600;font-size:12px">· panorama general</span></div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
       ${sumCard('🦐', 'Calidad de las larvas', semChip(s.calTier, s.calText), s.enCurso ? 'sus corridas aún no terminan' : 'Según la supervivencia promedio', 'calidad')}
-      ${sumCard('📈', 'Supervivencia promedio', fmtPct(monthSup), s.enCurso ? 'Parcial: cosecha ÷ siembra hasta hoy' : 'Cosecha ÷ siembra del mes', 'superv')}
+      ${sumCard('📈', 'Supervivencia promedio', fmtPct(monthSup), s.enCurso ? 'Parcial: hasta hoy, de los tanques con 2 conteos o más' : 'Cosecha ÷ siembra del mes', 'superv')}
       ${sumCard('🔍', 'Cobertura de supervisión', covVal, s.covY ? (s.enCurso ? 'módulos revisados hasta hoy' : 'módulos revisados') : 'no hay cobertura que medir', 'cobertura')}
       ${sumCard('⚠️', 'Estado de revisiones', semChip(s.revTier, s.revText), s.revCtx, 'revisiones')}
       ${sumCard('🧬', 'Sanidad (laboratorio)', semChip(s.bioTier, s.bioText), s.bioCtx, 'sanidad')}
@@ -616,7 +622,7 @@ function sumDetail(key, mIdx, monthSup) {
     const d = monthData(mIdx);
     const body = d.rows.map((r) => `<tr><td><b>C${esc(r.cor)}</b></td><td>${fmtPop(r.sie || null)}</td><td>${fmtPop(r.cos || null)}</td><td><b>${fmtPct(r.sup)}</b></td></tr>`).join('');
     return { title: '📈 Supervivencia por corrida', html: d.rows.length
-      ? `<p style="font-size:12px;color:var(--c-text-soft);margin:0 0 10px">Desglose por corrida del mes (supervivencia general: <b>${fmtPct(monthSup)}</b>).</p>${detailTable(['Corrida', 'Siembra', 'Cosecha', 'Supervivencia'], body)}`
+      ? `<p style="font-size:12px;color:var(--c-text-soft);margin:0 0 10px">Desglose por corrida del mes (supervivencia general: <b>${fmtPct(monthSup)}</b>). Siembra y cosecha suman todos los tanques; la supervivencia, sólo los que ya tienen al menos dos conteos.</p>${detailTable(['Corrida', 'Siembra', 'Cosecha', 'Supervivencia'], body)}`
       : '<p style="color:var(--c-text-muted)">Sin corridas este mes.</p>' };
   }
 
@@ -983,7 +989,7 @@ export function visitanteView(root) {
           <button class="vt-pill ${isPop ? 'is-active' : ''}" data-vtmetric="pop">👥 Población</button>
         </div>
         <div class="vt-chart-host"><canvas id="vtChart"></canvas></div>
-        <div class="vt-note">${isPop ? 'Población (cosecha) = Σ última población registrada por tanque.' : 'Supervivencia = Σ última población / Σ primera población × 100.'} Una barra por corrida del mes.</div>
+        <div class="vt-note">${isPop ? 'Población (cosecha) = Σ última población registrada por tanque.' : 'Supervivencia = Σ última población / Σ primera población × 100, de los tanques con al menos dos conteos.'} Una barra por corrida del mes.</div>
       </div>
 
       <div class="card vt-card">

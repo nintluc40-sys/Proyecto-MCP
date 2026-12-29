@@ -13,17 +13,17 @@ import { store } from '../../core/store.js';
 import { getField, parseNum, F, isLarviculturaRow, isTanqueRow } from '../../core/fields.js';
 import { parseAnyDate } from '../../core/dates.js';
 import { makeChart, destroyChart } from '../../core/charts.js';
-import { iclSeries } from './params.js';
+import { iclSeries, svPopByDay } from './params.js';
 import { esc } from '../../core/format.js';
 import { natCmp, pearson } from '../../core/util.js';
 import { bindModal } from './ui.js';
 
-// src: 'larv' (Larvicultura) · 'tanque' (Control_Tanque) · 'icl' (compuesto)
+// src: 'larv' (Larvicultura) · 'tanque' (Control_Tanque) · 'icl' (compuesto) · 'sv' (derivada de la población)
 // dir: 'up' (mayor = mejor) · 'down' (menor = mejor) · ausente = sin dirección de mejora
 //      (variables con rango óptimo o de manejo: el veredicto NO corona ganador, solo compara).
 const CMP_VARS = [
   // Ambiente y población
-  { key: 'sv',  label: '% Supervivencia', group: 'Ambiente y población', src: 'larv',   keys: F.supervivencia, unit: '%', dec: 1, dir: 'up' },
+  { key: 'sv',  label: '% Supervivencia', group: 'Ambiente y población', src: 'sv',     unit: '%', dec: 1, dir: 'up' },
   { key: 'od',  label: 'OD (mg/L)',       group: 'Ambiente y población', src: 'tanque', keys: F.od, unit: ' mg/L', dec: 2 },
   { key: 'tmp', label: 'Temperatura (°C)', group: 'Ambiente y población', src: 'tanque', keys: F.temp, unit: ' °C', dec: 1 },
   { key: 'sal', label: 'Salinidad (ppt)', group: 'Ambiente y población', src: 'larv',   keys: F.salinidad, unit: ' ppt', dec: 1 },
@@ -84,8 +84,24 @@ const tanksOf = (mod, cor) => distinct(larvRows().filter((r) => getField(r, F.mo
 const allLotes = () => distinct(larvRows().map((r) => getField(r, F.lote))).sort(natCmp);
 const allCorridasList = () => distinct(larvRows().map((r) => getField(r, F.corrida))).sort(natCmp);
 
+/** El tanque de una fila, distinguiendo módulo y corrida: «TQ1» existe en todos. '' sin tanque. */
+const claveTanque = (r) => { const t = getField(r, F.tanque); return t ? [getField(r, F.modulo), getField(r, F.corrida), t].join('|') : ''; };
+
+/** % Supervivencia por día con la regla oficial (A22, `svPopByDay`), no la columna de la hoja (2026-12-29, usuario): los días
+ *  con conteo de lo elegido; el de la siembra no aporta. Cada tanque se mide desde SU siembra aunque después cambie de lote. */
+function serieSuperv(match) {
+  const todas = larvRows(), rows = todas.filter(match);
+  const dias = [...new Set(rows.filter((r) => parseNum(r, F.poblacion) !== null).map((r) => getField(r, F.fecha)).filter(Boolean))];
+  const tanques = new Set(rows.map(claveTanque).filter(Boolean));
+  const base = tanques.size ? todas.filter((r) => tanques.has(claveTanque(r))) : rows;
+  const out = new Map();
+  svPopByDay(base, dias, claveTanque).forEach((v, i) => { if (v !== null) out.set(dias[i], v); });
+  return out;
+}
+
 /** Serie diaria (Map fecha→valor) de la variable, sobre las filas que cumplen `match`. */
 function buildSeries(vdef, match) {
+  if (vdef.src === 'sv') return serieSuperv(match);
   if (vdef.src === 'icl') {
     const s = iclSeries(store.globalData.filter((r) => isLarviculturaRow(r) && match(r)));
     const m = new Map(); s.days.forEach((d, i) => { if (s.values[i] !== null && s.values[i] !== undefined) m.set(d, s.values[i]); });

@@ -19,14 +19,17 @@ import { compareTanksButtonHTML, compareTanksModalHTML, setupCompareTanks, compa
 const L = (o) => ({ _SheetOrigin: 'Larvicultura', ...o });
 
 // M01: C570 (3 días) y C571 (4 días) · M02: C900 (2 días) → no debe colarse.
+// La supervivencia sale de la población (29-12): siembra de 1000 el día antes y, cada día, sv × 10.
 function synthData() {
   const rows = [];
+  [['M01', '570', 'TQ1', '28/02/2026'], ['M01', '571', 'TQ2', '09/05/2026'], ['M02', '900', 'TQ9', '19/06/2026']].forEach(([m, c, t, f]) =>
+    rows.push(L({ 'Módulo': m, Corrida: c, Tanque: t, Fecha: f, 'Población': '1000' })));
   const days570 = [['01/03/2026', '90'], ['02/03/2026', '80'], ['03/03/2026', '70']];
   const days571 = [['10/05/2026', '95'], ['11/05/2026', '88'], ['12/05/2026', '84'], ['13/05/2026', '80']];
-  days570.forEach(([f, sv]) => rows.push(L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: f, Supervivencia: sv })));
-  days571.forEach(([f, sv]) => rows.push(L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: f, Supervivencia: sv })));
+  days570.forEach(([f, sv]) => rows.push(L({ 'Módulo': 'M01', Corrida: '570', Tanque: 'TQ1', Fecha: f, 'Población': String(sv * 10) })));
+  days571.forEach(([f, sv]) => rows.push(L({ 'Módulo': 'M01', Corrida: '571', Tanque: 'TQ2', Fecha: f, 'Población': String(sv * 10) })));
   [['20/06/2026', '60'], ['21/06/2026', '55']].forEach(([f, sv]) =>
-    rows.push(L({ 'Módulo': 'M02', Corrida: '900', Tanque: 'TQ9', Fecha: f, Supervivencia: sv })));
+    rows.push(L({ 'Módulo': 'M02', Corrida: '900', Tanque: 'TQ9', Fecha: f, 'Población': String(sv * 10) })));
   return rows;
 }
 

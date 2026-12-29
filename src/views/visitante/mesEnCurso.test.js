@@ -66,7 +66,7 @@ describe('Visitante · C5 · el mes en curso se dice', () => {
     pintar(datos());
     expect(tarjeta(root, 'calidad')).toEqual({ valor: '⏳ Mes en curso', ctx: 'sus corridas aún no terminan' });
     expect(tarjeta(root, 'superv').valor).toBe('80.0%');
-    expect(tarjeta(root, 'superv').ctx).toBe('Parcial: cosecha ÷ siembra hasta hoy');
+    expect(tarjeta(root, 'superv').ctx).toBe('Parcial: hasta hoy, de los tanques con 2 conteos o más');
     expect(tarjeta(root, 'cobertura').ctx).toBe('módulos revisados hasta hoy');
     // lo que ya llegó se sigue juzgando: una revisión y un positivo son información
     expect(tarjeta(root, 'revisiones').valor).toBe('🟡 Con observaciones');   // «Continuar» cuenta como hallazgo

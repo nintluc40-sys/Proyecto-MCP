@@ -369,5 +369,6 @@ function modCorStatsCompute(mod, cor) {
   // nSie = nº de tanques con siembra. tonSum = m³ registrados de esos tanques; tonSin = los
   // que no traían tonelaje. Se cumple siempre `tonSin ≤ nSie`, y con la columna vacía
   // `tonSin === nSie`, que es lo que devuelve la densidad al volumen fijo de antes.
-  return { siembra, cosecha, plg, plgLarvia, superv, nSie, tonSum, tonSin, siembraFecha, despachado, despachadoFull };
+  // svNum/svDen, los sumandos de `superv`: quien junte módulos (Visitante) suma estos, no los porcentajes.
+  return { siembra, cosecha, plg, plgLarvia, superv, svNum, svDen, nSie, tonSum, tonSin, siembraFecha, despachado, despachadoFull };
 }
