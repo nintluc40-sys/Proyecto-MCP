@@ -32975,6 +32975,23 @@ function _labNum(v){
   const n = Number(t);
   return isFinite(n) ? n : NaN;
 }
+/* 28-12 (punto 2; usuario: «Marcar y no guardar») · una celda de número con algo que no lo es («<0,02», «Incontable», «++») llegaba VACÍA
+   a la hoja sin aviso. Se marca en rojo y no se guarda ni se envía hasta poner un número o vaciarla. Una raya suelta («-») es un vacío:
+   no se pierde nada. Mira sólo la grilla que está en pantalla. */
+function _labAvisoNoNumeros(sel){
+  const malos = [];
+  document.querySelectorAll(sel).forEach(function(tb){
+    tb.querySelectorAll('input[inputmode="decimal"]:not([readonly])').forEach(function(i){
+      const v = i.value.trim(), mal = v !== "" && !/^[-–—]+$/.test(v) && !isFinite(_labNum(v));
+      i.classList.toggle("inp-bad", mal);
+      if(mal) malos.push("«" + _nombreDeCampo(i) + "» dice «" + v.slice(0, 20) + "»");
+    });
+  });
+  if(!malos.length) return false;
+  toast("⚠ No se guardó: " + malos[0] + (malos.length > 1 ? " (y " + (malos.length - 1) + " celda(s) más)" : "")
+    + " y ahí va un número. Corrígelo o déjalo vacío (marcado en rojo); si hace falta, anótalo en Observaciones.", "err", 9000);
+  return true;
+}
 function micToSci(v){
   const n = _labNum(v);
   if(!isFinite(n) || v === "" || v === null) return "—";
@@ -33832,6 +33849,7 @@ function saveMicLocal(){
   const draft = collectMicDraft(); saveMicDraft(draft);
   if(!isValidDate(draft.meta.fechaMuestreo)){ toast("⚠️ Ingresa una Fecha de muestreo válida","warn",3500); return -1; }
   { const _fe=_labFechasError(draft.meta.fechaMuestreo, draft.meta.fechaResultados); if(_fe){ toast(_fe,"err",7000); return -1; } }   // punto 9
+  if(_labAvisoNoNumeros('[id^="mic-tb-"]')) return -1;
   // Corrida requerida SOLO si el formato ACTIVO es de Larvicultura · Muestra y
   // tiene datos (Maduración y Otras no usan corrida). Como solo se guarda el
   // formato activo, la validación también mira solo ese formato.
@@ -35314,6 +35332,7 @@ function saveCalLocal(){
   const draft=collectCalDraft(); saveCalDraft(draft);
   if(!isValidDate(draft.meta.fechaMuestreo)){ toast("⚠️ Ingresa una Fecha de muestreo válida","warn",3500); return -1; }
   { const _fe=_labFechasError(draft.meta.fechaMuestreo, draft.meta.fechaResultados); if(_fe){ toast(_fe,"err",7000); return -1; } }   // punto 9
+  if(_labAvisoNoNumeros('[id^="cal-tb-"]')) return -1;
   // Identidad de sesión: cada "Nuevo análisis" tiene un sid estable (ver Bacteriología).
   // Analista obligatorio para CREAR el registro (mismo motivo que en Bacteriología: si no,
   // el registro queda con una clave de sesión que el formulario ya no puede alcanzar).
@@ -35990,6 +36009,7 @@ function savePatLocal(){
   const draft=collectPatDraft(); savePatDraft(draft);
   if(!isValidDate(draft.meta.fechaMuestreo)){ toast("⚠️ Ingresa una Fecha de muestreo válida","warn",3500); return -1; }
   { const _fe=_labFechasError(draft.meta.fechaMuestreo, draft.meta.fechaResultados); if(_fe){ toast(_fe,"err",7000); return -1; } }   // punto 9
+  if(_labAvisoNoNumeros('#pat-tb')) return -1;
   // Identidad de sesión: cada "Nuevo análisis" tiene un sid estable (ver Bacteriología).
   // Analista obligatorio para CREAR el registro (mismo motivo que en Bacteriología).
   const _hayFilasPat = (draft.rows||[]).some(patRowHasData);
