@@ -20,7 +20,8 @@ import { join } from 'node:path';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['SCORE_HEADERS', 'SCORE_CRITERIOS', 'renderScore', 'scorePick', 'scoreTanque', 'scoreGuardar', 'scoreEnviar', 'scoreNueva',
-  'scoreAbrir', 'scoreCampo', 'scoreVaciarTanque', '_scoreRaw', '_lastSyncFingerprint'];
+  'scoreAbrir', 'scoreCampo', 'scoreVaciarTanque', '_scoreRaw', '_lastSyncFingerprint',
+  '_saveSyncQueue', '_loadSyncQueue', 'flushSyncQueue', 'buildScorePayload', '_colaClaveCubierta', '_colaMarcaDe'];
 const H = {};
 const envios = [];
 let respuesta = 'ok';
@@ -204,5 +205,43 @@ describe('A10 · Score: otra fecha, módulo o corrida en la evaluación abierta'
     await enviar();
     expect(anuladas(ultimo())).toHaveLength(0);
     expect(H._scoreRaw().map((r) => r.data.fecha)).toEqual(['2026-11-04']);
+  });
+});
+
+/* 28-12 (punto 9) · la versión de antes, encolada sin señal, se entregaba después de la corregida y revivía sus filas. */
+describe('punto 9 · Score: la de antes seguía en la cola al corregir la fecha', () => {
+  /** Lo que queda en la hoja: la última escritura de cada ID (el Apps Script cambia la fila entera por su ID). */
+  const hoja = () => { const h = new Map(); envios.forEach((e) => e.rows.forEach((r) => h.set(r[col('ID')], r))); return [...h.values()]; };
+  const encolar = (r) => H._saveSyncQueue([{ reqId: 'q1', ts: 1, url: '', payload: H.buildScorePayload([r]), mark: { kind: 'score', keys: [r.id + '@' + r.ts] } }]);
+
+  it('🔴 vaciada la cola, lo de la fecha equivocada queda ANULADO y la cola, vacía', async () => {
+    evaluar({ 1: 2, 2: 3 });
+    H.scoreGuardar();
+    encolar(H._scoreRaw()[0]);
+    campo('fecha', '2026-11-04');
+    await enviar();
+    await H.flushSyncQueue();
+    expect(H._loadSyncQueue()).toEqual([]);
+    const vivas = hoja().filter((r) => !String(r[col('Interpretación')]).startsWith('⛔ ANULADA'));
+    expect(vivas.map((r) => r[col('Fecha')])).toEqual(['2026-11-04', '2026-11-04']);
+  });
+
+  it('🔴 también si entre medias se guardó otra vez la corregida', async () => {
+    evaluar({ 1: 2 });
+    H.scoreGuardar();
+    encolar(H._scoreRaw()[0]);
+    campo('fecha', '2026-11-04');
+    H.scoreGuardar();
+    campo('observaciones', 'otra');
+    await enviar();
+    await H.flushSyncQueue();
+    expect(hoja().filter((r) => !String(r[col('Interpretación')]).startsWith('⛔ ANULADA')).map((r) => r[col('Fecha')])).toEqual(['2026-11-04']);
+  });
+
+  it('no cubre una versión POSTERIOR del id de antes', () => {
+    const m = H._colaMarcaDe('score', { id: 'B', ts: 50, vieneDe: ['A@10'] });
+    expect(m.keys).toEqual(['B@50', 'A@10']);
+    const s = new Set(m.keys);
+    expect([H._colaClaveCubierta('score', s, 'A@10'), H._colaClaveCubierta('score', s, 'A@20')]).toEqual([true, false]);
   });
 });

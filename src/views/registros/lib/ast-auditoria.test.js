@@ -887,6 +887,23 @@ describe('Punto 4 · lo corregido de una auditoría enviada queda ANULADO en la 
     expect(H.ultimoAviso).toContain('1 de antes quedan anuladas');
   });
 
+  it('🔴 punto 9 · al cambiar la corrida, el envío cubre la versión de antes que esperaba en la cola', async () => {
+    Object.assign(H.modelo(), audit({ cosechas: [CO({ tanque: '2', cantidad: '2000' })] }));
+    H.audGuardar();
+    const r = H._audRaw()[0], marcas = [];
+    H.modelo().corrida = '902';
+    H.poner('gasUrl', () => 'https://script.google.com/macros/s/PRUEBA/exec');
+    H.poner('syncRateOk', () => true);
+    H.poner('postPayload', async (p, u, o) => { marcas.push(o.mark); return true; });
+    H.audGuardar();
+    await H.syncAllPendingAud();
+    expect(marcas).toHaveLength(1);
+    expect(marcas[0].kind).toBe('auditoria');
+    expect(marcas[0].keys).toHaveLength(2);
+    expect(marcas[0].keys[0]).toMatch(/^AUE-902-M04@/);
+    expect(marcas[0].keys[1]).toBe(r.id + '@' + r.ts);
+  });
+
   it('una fila que sigue viva en OTRA auditoría del dispositivo no se anula', async () => {
     await empezar();
     H.audNueva();

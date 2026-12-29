@@ -41,6 +41,7 @@ beforeAll(async () => {
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     + '\ntry{ H.camPostOrig=_camPost; H.conUrl=function(u){gasUrl=function(){return u;};}; }catch(_){}'
+    + '\ntry{ var _lsReal=_lsSet; H.conLsSet=function(f){ _lsSet = f || _lsReal; }; }catch(_){}'
     + '\ntry{ H.setCamPost=function(f){_camPost=f;}; }catch(_){}'
     + '\ntry{ H.madHojaFrescaOrig=_madHojaFresca; }catch(_){}'
     + '\ntry{ H.setLeer=function(f){_madHojaFresca=f;}; }catch(_){}'
@@ -660,6 +661,12 @@ describe('Camaronera · la encuesta por tarjetas', () => {
     expect(visible()).toEqual([0]);
     await espera(700);
     expect(visible()).toEqual([1]);
+  });
+  it('🔴 28-12 (punto 9) · si el equipo no tiene espacio para el borrador, se dice', async () => {
+    await entrar();
+    H.conLsSet(() => false);
+    try { marcar(bloque(0)[0], 'No'); } finally { H.conLsSet(null); }
+    expect(H.avisos.join(' ')).toContain('el borrador de la encuesta NO se guardó');
   });
   it('🔴 «Siguiente ▶» con el apartado a medias dice qué falta y no pasa; ◀ vuelve; corregir uno completo NO hace saltar', async () => {
     await entrar();

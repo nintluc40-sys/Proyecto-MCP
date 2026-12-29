@@ -2132,6 +2132,19 @@ const _colaRechazos = new Map();   // reqId → motivo: lo que el último vaciad
 // al envío → se marcan synced para que no sigan "pendientes" ni se reenvíen.
 // Solo se invoca con status "ok" (dato realmente en Sheets), nunca con
 // "rejected" (rechazo permanente: el dato NO se escribió).
+/* 28-12 (punto 9) · Un registro que PASÓ A OTRO id (corregida la fecha, la corrida o el módulo) lleva en su marca la versión de la que
+   viene: si ésa seguía en la cola, el envío nuevo la cubre y sale de ella. Con sólo el id nuevo, la vieja se entregaba DESPUÉS y volvía a
+   escribir en la hoja las filas que ésta acababa de anular. Con su hora fija: no cubre una versión posterior del id viejo. */
+function _colaMarcaDe(kind, rec){
+  return { kind: kind, keys: [rec.id + "@" + rec.ts].concat(Array.isArray(rec.vieneDe) ? rec.vieneDe : []) };
+}
+function _colaVieneDe(rec, anteriores, moverDe){
+  const de = [];
+  anteriores.forEach(function(r){ if(r && Array.isArray(r.vieneDe)) de.push.apply(de, r.vieneDe); });
+  if(moverDe) de.push(moverDe.id + "@" + moverDe.ts);
+  // Ni su propio id: volver a la fecha de antes ya lo cubre su clave de ahora.
+  return de.filter(function(k, i){ return de.indexOf(k) === i && k.slice(0, k.lastIndexOf("@")) !== rec.id; });
+}
 /** Marca de reconciliación para las fichas que se guardan con saveE (Datos, Parámetros,
  *  Desinfección). SELLA el `updatedAt` de cada una: al entregarse desde la cola sólo se
  *  marcará la que siga siendo EXACTAMENTE la que se envió. Sin ese sello, editar la ficha
@@ -7185,7 +7198,8 @@ function _camBorrLeer(){ try{ const o = JSON.parse(localStorage.getItem(CAM_BORR
 function _camBorrPoner(k, e){
   const o = _camBorrLeer();
   if(e) o[k] = { fecha: today(), e: e }; else delete o[k];
-  try{ localStorage.setItem(CAM_BORR_KEY, JSON.stringify(o)); }catch(_){}
+  // 28-12 (punto 9) · sin espacio se callaba, y la encuesta a medias se perdía al salir.
+  if(!_lsSet(CAM_BORR_KEY, JSON.stringify(o)) && e) _avisoSinSitio("el borrador de la encuesta");
 }
 /** Cuántos borradores de encuesta esperan en este dispositivo (los pendientes del módulo). */
 function camPendientes(){ return Object.keys(_camBorrLeer()).length; }
@@ -27349,6 +27363,7 @@ function _scoreRegistrar(){
   // `enviados`, sólo de la que continúa: lo de una que se pisa sigue en la hoja (A9) y no se anulará después.
   const rec = { id: id, ts: Date.now(), synced: false, data: JSON.parse(JSON.stringify(m)),
     enviados: continua ? _scoreEnviados(continua) : [], anular: anular };
+  rec.vieneDe = _colaVieneDe(rec, [continua, previa, moverDe], moverDe);   // 28-12 (punto 9)
   list.push(rec);
   if(!_scoreSave(list)) return null;
   _scoreOrigen = id;
@@ -27423,7 +27438,7 @@ async function syncAllPendingScore(){
   let enviados = 0, fallo = null;
   for(let i = 0; i < pending.length; i++){
     const rec = pending[i];
-    const opts = { dedupeSalt: rec.id + "@" + rec.ts, mark:{ kind:"score", keys:[rec.id + "@" + rec.ts] } };
+    const opts = { dedupeSalt: rec.id + "@" + rec.ts, mark:_colaMarcaDe("score", rec) };
     const entregado = await postPayload(buildScorePayload([rec]), url, opts);
     if(!entregado){ fallo = opts; break; }
     const l2 = _scoreRaw();
@@ -29956,6 +29971,7 @@ function _audRegistrar(){
     _audEnviadas(p[0]).forEach(function(x){ poner(Object.assign({}, x, { motivo: p[1] })); });
   });
   const rec = { id: id, ts: Date.now(), synced: false, data: JSON.parse(JSON.stringify(m)), enviados: _audEnviadas(continua), anular: anular };
+  rec.vieneDe = _colaVieneDe(rec, [continua, previa, moverDe], moverDe);   // 28-12 (punto 9)
   list.push(rec);
   if(!_audSave(list)) return null;
   _audOrigen = id;
@@ -30028,7 +30044,7 @@ async function syncAllPendingAud(){
   let enviados = 0, fallo = null;
   for(let i = 0; i < pending.length; i++){
     const rec = pending[i];
-    const opts = { dedupeSalt: rec.id + "@" + rec.ts, mark:{ kind:"auditoria", keys:[rec.id + "@" + rec.ts] } };
+    const opts = { dedupeSalt: rec.id + "@" + rec.ts, mark:_colaMarcaDe("auditoria", rec) };
     const entregado = await postPayload(buildAudPayload([rec]), url, opts);
     if(!entregado){ fallo = opts; break; }
     const l2 = _audRaw();
