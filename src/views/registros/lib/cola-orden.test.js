@@ -175,6 +175,24 @@ describe('🔴 el vaciado: lo que se pisa con lo que no salió, espera', () => {
     expect(hoja).toEqual([]);
     expect(cola()).toEqual(['req-lote', 'req-a']);
   });
+  /* 2026-12-29 · desde que todo sale a la dirección de AHORA, el caso de arriba ya no distingue la retención (los dos preguntan al mismo
+     GAS). Aquí la dirección cambia en ⚙ Config mientras se comprueba el sello del primero: el segundo iría al GAS nuevo, que sí responde. */
+  it('🔴 y si la dirección cambia a mitad del vaciado, la corrección no se adelanta al lote que quedó esperando', async () => {
+    const S = (...rows) => ({ sheetName: 'Maduración Ingreso', headers: ['ID', 'v'], rows });
+    H._enqueueSync(S(['a', 1], ['b', 2]), 'req-lote', URL, { kind: 'mad:x', keys: ['a', 'b'] });
+    H._enqueueSync(S(['a', 99]), 'req-a', URL, { kind: 'mad:x', keys: ['a'] });
+    H._enqueueSync(S(['c', 3]), 'req-otro', URL, { kind: 'mad:x', keys: ['c'] });
+    let ahora = URL;
+    H.setGasUrl(() => ahora);
+    red.sello = async (u) => { if (u !== URL) return true; ahora = URL2; return null; };
+    try {
+      await H.flushSyncQueue();
+      expect(hoja, 'lo que no se pisa con el lote sí sale').toEqual([[['c', 3]]]);
+      expect(cola()).toEqual(['req-lote', 'req-a']);
+      await H.flushSyncQueue();
+      expect(enLaHoja()).toEqual({ a: 99, b: 2, c: 3 });
+    } finally { H.setGasUrl(() => URL); }
+  });
 
   it('🔴 con versiones: la posterior del mismo registro espera a la anterior', async () => {
     H._saveSyncQueue([
