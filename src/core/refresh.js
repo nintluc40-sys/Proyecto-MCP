@@ -159,7 +159,7 @@ async function check() {
     // aplicado: tras una primera carga incompleta, lo aplicado ya no tiene esas hojas y antes salía «sin cambios».
     const faltan = hojasQueFaltan(d.sheets);
     if (isDegraded(d.sheets, d.completo)) {
-      emit(EV.CONN, { state: 'connected', label: etiqueta(ts, textoDeFaltantes(d, faltan, false)) });
+      emit(EV.CONN, { state: 'connected', label: etiqueta(datosDe ? 'datos ' + datosDe : ts, textoDeFaltantes(d, faltan, false)) });   // punto 16
       return;
     }
     // A5 (2026-10-11, usuario): la marca (la de ANTES de bajar) se anota si lo descargado trae cambios, al APLICARLO
@@ -248,9 +248,10 @@ export async function refrescoManual({ conMarca = true } = {}) {
   try {
     const marca = conMarca ? await marcaConTope(MARCA_MANUAL_MS) : null;
     const datosAntes = store.globalData;
-    const ok = await connectSheets();
+    let descartada = false;
+    const ok = await connectSheets({ datosDe, alDescartar: () => { descartada = true; } });
     if (ok) {
-      datosDe = '';
+      if (!descartada) datosDe = '';   // punto 16: descartada por incompleta, se sigue viendo lo guardado
       if (marca !== null && store.globalData !== datosAntes) marcaVista = marca;
     }
     return ok;

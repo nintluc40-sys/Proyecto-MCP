@@ -394,6 +394,32 @@ describe('asegurarLibro · con un libro GUARDADO en el equipo (P4)', () => {
     expect(etiquetas.at(-1)).toMatch(/datos del 28\/08 09:30[^·]* · sin actualizar/);
   });
 
+  /* 🔴 Punto 16 (2026-12-28): una descarga que se descarta por incompleta deja en pantalla lo guardado, y la píldora
+     decía la hora del intento, como si fuera lo último. */
+  const incompleta = (v) => ({ ...descarga({ 'Larvicultura M01': [{ Fecha: '01/09/2026', Tanque: 'T1', Valor: v }] }), completo: false });
+  it('🔴 punto 16 · si la revalidación llega incompleta y se descarta, la píldora sigue diciendo de cuándo es', async () => {
+    setLibroGuardado(async () => guardado(5, new Date(2026, 7, 28, 9, 30).getTime()));
+    descargarLibro.mockResolvedValue(incompleta(7));
+    await asegurarLibro();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(valor()).toBe(5);
+    expect(etiquetas.at(-1)).toMatch(/^2 hojas · datos del 28\/08 09:30[^·]* · faltó 1 hoja \(se reintenta\)$/);
+  });
+  it('🔴 punto 16 · ⟳ descartado conserva «datos del…»; el que se aplica, ya no', async () => {
+    setLibroGuardado(async () => guardado(5, new Date(2026, 7, 28, 9, 30).getTime()));
+    descargarLibro.mockRejectedValue(new Error('sin señal'));
+    await asegurarLibro();
+    await vi.advanceTimersByTimeAsync(0);
+    connectSheets.mockImplementation(async (o) => { o.alDescartar(); return true; });
+    await refrescoManual();
+    expect(connectSheets.mock.calls[0][0].datosDe).toMatch(/^del 28\/08 09:30/);
+    connectSheets.mockResolvedValue(true);
+    await refrescoManual();
+    expect(connectSheets.mock.calls[1][0].datosDe, 'tras el descartado').toMatch(/^del 28\/08 09:30/);
+    await refrescoManual();
+    expect(connectSheets.mock.calls[2][0].datosDe, 'tras el que llegó').toBe('');
+  });
+
   it('sin nada guardado (o si leerlo falla), se descarga como siempre', async () => {
     connectSheets.mockResolvedValue(true);
     setLibroGuardado(async () => null);

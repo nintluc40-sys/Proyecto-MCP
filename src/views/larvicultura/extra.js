@@ -117,6 +117,11 @@ export function buildMgmt(byCor) {
   };
 }
 
+/** ¿Hay algo que dibujar? (punto 16, 2026-12-28, usuario: con registros pero sin esas variables, la tarjeta lo dice en vez
+ *  de quedar en blanco). El color del agua solo no se dibuja: va en el pie de la tarjeta. */
+export const hayManejo = (mgmt) => [mgmt.espuma, mgmt.suciedad, mgmt.recambio].some((s) => s.some((v) => v != null));
+export const hayComposicion = (comp) => comp.stacks.some((s) => s.data.some((v) => v != null));
+
 /** Composición diaria: intestino (Larvas) o lípidos (Post-L). */
 export function buildComposition(byCor, stage) {
   const byDay = {};
@@ -449,7 +454,7 @@ export function populationForecast(canvasId, popData, horizon = 7) {
 
 /** Variables de manejo: barras agrupadas por día (Espuma / Suciedad / Recambio). */
 export function mgmtChart(canvasId, mgmt) {
-  if (!mgmt.days.length) return null;
+  if (!hayManejo(mgmt)) return null;
   const mk = (label, data, color) => ({ label, data, backgroundColor: color + 'cc', borderColor: color, borderWidth: 1, borderRadius: 3, maxBarThickness: 20, order: 2 });
   // Recambio: línea separada (rutinario, no-alerta) sobre las barras de Espuma/Suciedad.
   const rec = { type: 'line', label: 'Recambio', data: mgmt.recambio, borderColor: CAT[2], backgroundColor: CAT[2] + '22', borderDash: [5, 3], tension: .3, pointRadius: 2, borderWidth: 2, spanGaps: true, order: 0 };

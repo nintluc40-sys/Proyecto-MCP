@@ -1174,8 +1174,10 @@ export function textoDeFaltantes(d, faltanAplicadas = [], aplicada = false) {
   return nombres ? textoFaltan(nombres, false) : ' · llegó incompleto (se reintenta)';
 }
 
-/** Conexión inicial: descarga + commit + emisión de estado. */
-export async function connectSheets() {
+/** Conexión inicial: descarga + commit + emisión de estado. Punto 16 (2026-12-28, usuario): si la descarga se descarta por
+ *  incompleta, lo que se ve sigue siendo lo de antes: la píldora dice de cuándo es (`datosDe`, del libro guardado; vacío si
+ *  ya se confirmó) en vez de la hora del intento, y se avisa con `alDescartar` para que refresh.js no lo dé por confirmado. */
+export async function connectSheets({ datosDe = '', alDescartar } = {}) {
   emit(EV.CONN, { state: 'connecting', label: 'Descargando datos…' });
   try {
     const firstLoad = !store.connected;
@@ -1188,7 +1190,9 @@ export async function connectSheets() {
     // Punto 3 (pauta del 12-11, usuario: «Avisar hasta que llegue completo») · la descarga INCOMPLETA se dice también en la
     // PRIMERA carga: antes `faltan` se quedaba vacío (no hay set previo) y la píldora decía «40 hojas · hh:mm» como si
     // nada; ahora cuenta también las que la propia descarga sabe que no llegaron (`faltantes`).
-    const ts = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })
+    const descartada = resultado === 'degradado';
+    if (descartada) alDescartar?.();
+    const ts = (descartada && datosDe ? 'datos ' + datosDe : new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }))
       + (resultado === 'sin-cambios' ? ' · sin cambios' : '') + textoDeFaltantes(d, faltan, resultado === 'aplicado');
     // Señal de carga DEGRADADA: si tras conectar solo hay 1 hoja, casi siempre es
     // que el camino XLSX (todas las hojas) falló y se cayó al fallback CSV, que sin

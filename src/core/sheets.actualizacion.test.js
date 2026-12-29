@@ -73,6 +73,25 @@ describe('A4 · ⟳ con hojas de menos', () => {
     expect(etiquetas.at(-1)).toMatch(/^1 hoja · .* · 1 hoja vacía o borrada$/);
   });
 
+  it('🔴 punto 16 · descartada por incompleta: dice de cuándo es lo que se ve y avisa; si se aplica, la hora', async () => {
+    const soloM01 = (completo) => ({ disponible: () => true, leer: async ({ previas }) => ({
+      ok: true, orden: ['Larvicultura M01'], huellas: { 'Larvicultura M01': previas['Larvicultura M01'] }, cambiadas: {}, completo }) });
+    let descartes = 0;
+    const op = { datosDe: 'de las 08:30', alDescartar: () => { descartes++; } };
+    try {
+      setLectorLibro(soloM01(false));
+      expect(await connectSheets(op)).toBe(true);
+      expect(descartes).toBe(1);
+      expect(etiquetas.at(-1)).toBe('2 hojas · datos de las 08:30 · faltó 1 hoja (se reintenta)');
+      expect(await connectSheets()).toBe(true);   // lo que se ve ya estaba confirmado: la hora, como antes
+      expect(etiquetas.at(-1)).toMatch(/^2 hojas · \d\d:\d\d.* · faltó 1 hoja/);
+      setLectorLibro(soloM01(true));
+      expect(await connectSheets(op)).toBe(true);
+      expect(descartes).toBe(1);
+      expect(etiquetas.at(-1)).not.toContain('datos de las');
+    } finally { setLectorLibro(null); }
+  });
+
   it('con una descarga INCOMPLETA (alguna hoja no llegó) no se aplica, y la píldora lo dice; completa, se aplica', async () => {
     const soloM01 = (completo) => ({ disponible: () => true, leer: async ({ previas }) => ({
       ok: true, orden: ['Larvicultura M01'], huellas: { 'Larvicultura M01': previas['Larvicultura M01'] }, cambiadas: {}, completo }) });

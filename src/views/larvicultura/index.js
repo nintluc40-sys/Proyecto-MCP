@@ -14,7 +14,7 @@ import { STAGES, LARVI_COMBOS } from './stages.js';
 import { buildLarviculturaData, dailySeries, lastState, iclOf, scoreOf, windowRows, buildTrendKpis, moduleEnv } from './compute.js';
 import { radarChart, evolutionChart } from './charts.js';
 import {
-  buildPopData, popStats, buildScoreItems, buildAlgae, buildMgmt, buildComposition, buildHistogram, HIST_VARS,
+  buildPopData, popStats, buildScoreItems, buildAlgae, buildMgmt, buildComposition, hayManejo, hayComposicion, buildHistogram, HIST_VARS,
   populationDumbbell, populationTrend, populationForecast, scoreLollipop, algaeChart, mgmtChart, compositionChart, qualityHistogram,
 } from './extra.js';
 import { destroyAllCharts, destroyChart, makeChart } from '../../core/charts.js';
@@ -364,7 +364,7 @@ function detalleInner(c) {
   <div class="lq-grid-2">
     <div class="card">
       <div class="lq-card-title">${compTitle} <span class="muted">· diaria</span></div>
-      <div class="lq-chart-host">${!c.tankReady ? c.corridaPrompt : c.comp.days.length ? '<canvas id="lqComp"></canvas>' : '<div class="empty-state">Sin datos de composición.</div>'}</div>
+      <div class="lq-chart-host">${!c.tankReady ? c.corridaPrompt : hayComposicion(c.comp) ? '<canvas id="lqComp"></canvas>' : '<div class="empty-state">Sin datos de composición.</div>'}</div>
     </div>
     <div class="card">
       <div class="lq-card-title">CENTRO ALGAL <span class="muted">· N5 Z1 Z2 Z3 M1 · Cel/ml</span></div>
@@ -375,8 +375,8 @@ function detalleInner(c) {
   ${semFranja('Manejo de agua', c.semAgua)}
   <div class="card lq-mb">
     <div class="lq-card-title">MANEJO DE AGUA <span class="muted">· Espuma / Suciedad / Recambio</span></div>
-    <div class="lq-chart-host">${c.mgmt.days.length ? '<canvas id="lqMgmt"></canvas>' : '<div class="empty-state">Sin variables de manejo.</div>'}</div>
-    ${c.mgmt.days.length ? mgmtCap(c.mgmt) : ''}
+    <div class="lq-chart-host">${hayManejo(c.mgmt) ? '<canvas id="lqMgmt"></canvas>' : '<div class="empty-state">Sin variables de manejo.</div>'}</div>
+    ${hayManejo(c.mgmt) || c.mgmt.lastColor ? mgmtCap(c.mgmt) : ''}
   </div>
   <div class="lq-bita-head">
     <div class="lq-section-title" style="margin:0">📋 Registros diarios</div>
