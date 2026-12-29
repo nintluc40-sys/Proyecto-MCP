@@ -216,6 +216,13 @@ describe('Broodstock · validación', () => {
     expect(validarBroodstock(modelo([{ ...P815, fechaPeso: '2026-01-01' }])).avisos.join(' ')).toContain('ANTES de su siembra');
   });
 
+  it('🔴 28-12 (punto 8) · una Observación de más de 500 letras se avisa y se deja subir; una de 500 justas, no', () => {
+    const r = validarBroodstock(modelo([{ ...P815, observacion: 'a'.repeat(530) }]));
+    expect(r.errores).toEqual([]);
+    expect(r.avisos.join(' ')).toContain('530 letras contando las notas del Excel: en la hoja caben 500 y las últimas 30 no se suben');
+    expect(validarBroodstock(modelo([{ ...P815, observacion: 'a'.repeat(500) }])).avisos.join(' ')).not.toContain('letras');
+  });
+
   it('🔴 la sobrevivencia va en PORCENTAJE: una fracción sin convertir se delata', () => {
     expect(validarBroodstock(modelo([{ ...P815, sobrevivencia: 0.86 }])).avisos.join(' ')).toContain('fracción sin convertir');
     expect(validarBroodstock(modelo([P815])).avisos.join(' '), 'el 86 no se queja').not.toContain('fracción');

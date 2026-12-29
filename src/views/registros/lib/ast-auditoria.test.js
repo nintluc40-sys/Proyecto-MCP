@@ -102,6 +102,15 @@ describe('Auditoría · la hoja «Registro_Auditoria»', () => {
   });
 });
 
+describe('28-12 (punto 8) · las listas largas de guías y piscinas', () => {
+  it('🔴 llegan enteras (se cortaban a 80 letras sin aviso)', () => {
+    const guias = Array.from({ length: 20 }, (_, i) => 9000 + i).join(' - ');
+    const f = H.audFilas(audit({ siembras: [SI({ guiasIng: guias })] }))[0];
+    expect(guias.length).toBeGreaterThan(80);
+    expect(f).toContain(guias);
+  });
+});
+
 describe('Auditoría · la facturada', () => {
   it('🔴 vacía = el 90 % de la real; tecleada, la tecleada, y se marca si no es el 90 %', () => {
     expect(H.audFacturadaPropuesta('2,288,000')).toBe(2059200);

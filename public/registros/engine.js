@@ -19818,6 +19818,9 @@ function madBsValidar(model){
     const fp=madBsDiaReal(p.fechaPeso);
     if(fp && corte && fp>corte) avisos.push("La piscina "+id+" tiene el peso fechado el "+fp+", DESPUÉS del corte ("+corte+"): revísalo en la hoja.");
     if(fp && madBsDiaReal(p.fechaSiembra) && fp<madBsDiaReal(p.fechaSiembra)) avisos.push("La piscina "+id+" tiene el peso fechado ANTES de su siembra: revísalo en la hoja.");
+    // 28-12 (punto 8; usuario: «Avisar y dejar subir»): con las notas del Excel sumadas puede pasar del tope de la hoja.
+    const letras=sanitizeStr(p.observacion, 1e5).length;
+    if(letras>500) avisos.push("La Observación de la piscina "+id+" tiene "+letras+" letras contando las notas del Excel: en la hoja caben 500 y las últimas "+(letras-500)+" no se suben. Acórtala en el Excel si hacen falta.");
     const s=_madBsNum(p.sobrevivencia);
     if(s!=="" && (s<0 || s>100)) avisos.push("La piscina "+id+" trae una sobrevivencia de "+s+": fuera de 0-100.");
     else if(s!=="" && s>0 && s<1) avisos.push("La piscina "+id+" trae una sobrevivencia de "+s+": parece una fracción sin convertir (¿"+_madBsR2(s*100)+" %?).");
@@ -29310,7 +29313,7 @@ function audFilas(d){
         else if(k === "partida") pon(h, audEntero(v) || 1);
         else if(k === "ton" || k === "plg" || k === "larvasPeq"){ const x = audDecimal(v); pon(h, (x === "" || !isFinite(x)) ? "" : x); }
         else if(k === "tanque" || k === "tanqueDest") pon(h, _audTq(v));
-        else pon(h, _audTxt(v, 80));
+        else pon(h, _audTxt(v, 500));   // 28-12 (punto 8): a 80, una lista de guías o de piscinas llegaba cortada
       });
       pon("Observaciones", _audTxt(m.obs, 500));
       pon("Registrado por", _audTxt(m.registrado, 80));
@@ -30838,7 +30841,7 @@ function buildTrasPdfHtml(data){
       const med = ((Array.isArray(r.camiones) ? r.camiones : [])[ci] || {}).tinas || {};
       const alim = [];
       tinas.forEach(t => { const a = trasTxt((med[t]||{}).alim); if(a !== "" && alim.indexOf(a) === -1) alim.push(a); });
-      const obs = trasTxt(r.obs);
+      const obs = trasTxt(r.obs, 500);   // 28-12 (punto 8): el papel la cortaba a 200 y la hoja lleva 500
       if(!alim.length && obs === "") return "";
       return "<div class='nota'><b>Parada " + (i+1) + "</b> · " + dato(r.hora)
         + (alim.length ? " · Alimentación: " + esc(alim.join(", ")) : "")

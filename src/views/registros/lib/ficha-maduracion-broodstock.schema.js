@@ -256,6 +256,9 @@ export function validarBroodstock(model) {
        fracción con formato de %, así que el que lee el archivo la multiplica; si llega sin multiplicar,
        un 0,95 pasaría por «0,95 %» sin que nadie lo note. Por eso se avisa del tramo sospechoso: una
        sobrevivencia real por debajo del 1 % no existe en una piscina que se está cosechando. */
+    // 28-12 (punto 8; usuario: «Avisar y dejar subir»): con las notas del Excel sumadas puede pasar del tope de la hoja.
+    const letras = sanitizeStr(p.observacion, 1e5).length;
+    if (letras > 500) avisos.push('La Observación de la piscina ' + id + ' tiene ' + letras + ' letras contando las notas del Excel: en la hoja caben 500 y las últimas ' + (letras - 500) + ' no se suben. Acórtala en el Excel si hacen falta.');
     const s = num(p.sobrevivencia);
     if (s !== '' && (s < 0 || s > 100)) avisos.push('La piscina ' + id + ' trae una sobrevivencia de ' + s + ': fuera de 0-100.');
     else if (s !== '' && s > 0 && s < 1) avisos.push('La piscina ' + id + ' trae una sobrevivencia de ' + s + ': parece una fracción sin convertir (¿' + r2(s * 100) + ' %?).');

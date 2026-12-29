@@ -80,6 +80,8 @@ const HOJAS = {
     { ...R815, Piscina: N(816), 'Psc. Orig': S('903 xy') }, { ...R815, Piscina: N(817), 'Psc. Orig': S('904ch'), Camaronera: S('Taura') }] }),
   'observación larga con su nota: pasa de 200 caracteres (punto 8)': hoja({ filas: [{ ...R815, OBSERVACION: S('OBSERVACIÓN LARGA '.repeat(9).trim()) }, {},
     { C: S('PISCINA 815 RALEADA Y CON RECAMBIO DE AGUA AL 30 POR CIENTO') }] }),
+  'observación que con su nota pasa de las 500 de la hoja (28-12)': hoja({ filas: [{ ...R815, OBSERVACION: S('OBSERVACIÓN LARGA '.repeat(27).trim()) }, {},
+    { C: S('PISCINA 815 RALEADA Y CON RECAMBIO DE AGUA AL 30 POR CIENTO') }] }),
   'bloque auxiliar a la derecha de la tabla (punto 8)': (() => {
     const ws = hoja({ filas: [R815, {}, { C: S('PISCINA 815 RALEADA'), AL: S('H') }, { AG: S('815 BLOQUE AUXILIAR') }] });
     ws['!ref'] = 'A1:BP10';

@@ -172,6 +172,12 @@ describe('Traslado · el PDF lleva el viaje entero', () => {
     expect(html).toContain('Parada 3');
   });
 
+  it('🔴 28-12 (punto 8) · la observación larga de una parada sale entera (hasta 500, como en la hoja)', () => {
+    const v = viaje(), larga = 'a'.repeat(490) + ' FINAL';
+    v.revisiones[0].obs = larga;
+    expect(api.buildTrasPdfHtml(v)).toContain(larga);
+  });
+
   it('🔴 el contenido del viaje va ESCAPADO', () => {
     // La camaronera y las placas las teclea una persona. Sin escapar, un `<` abriría
     // una etiqueta y el documento saldría roto o con contenido inyectado.
