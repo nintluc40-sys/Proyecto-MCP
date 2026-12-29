@@ -18589,6 +18589,8 @@ function madMortValidar(model){
       });
     });
     if(malas) return;
+    // 28-12 (punto 16; usuario: «Pedir el lote») · con sólo una observación se descartaba sin decirlo.
+    if(!lote && !conCifras.length && !conRevision.length && sanitizeStr(x.observaciones, 200)){ errores.push("El registro "+(i+1)+" trae una observación sin lote: escribe el lote o borra la observación."); return; }
     if(!lote && !conCifras.length && !conRevision.length) return;
     if(!lote){ errores.push("Falta el lote del registro "+(i+1)+"."); return; }
     if(!conCifras.length && !conRevision.length){ errores.push("El lote "+lote+" no trae ninguna cifra ni revisión de nauplios."); return; }
@@ -30803,7 +30805,9 @@ function trasFmtMin(min){
 function buildTrasPdfHtml(data){
   const d = data || {};
   const camiones = trasCamionesUI(d);
-  const revs = (Array.isArray(d.revisiones) ? d.revisiones : []).filter(trasRevConDatos);
+  const todas = Array.isArray(d.revisiones) ? d.revisiones : [];
+  const revs = todas.filter(trasRevConDatos);
+  const nParada = (r) => todas.indexOf(r) + 1;   // 28-12 (punto 16): la de la ficha y la hoja; saltada una, el papel las renumeraba
   const esc = (v) => escapeHtml(String(v == null ? "" : v));
   const dato = (v) => { const s = trasTxt(v); return s === "" ? '<span class="vac">—</span>' : esc(s); };
 
@@ -30825,7 +30829,7 @@ function buildTrasPdfHtml(data){
      sola tabla obliga a leer con lupa lo que se mira de un vistazo en carretera. */
   const matriz = (ci, cam, titulo, celda, media) => {
     const tinas = trasTinasEnUso(cam);
-    const filas = revs.map((r, i) => {
+    const filas = revs.map((r) => {
       const med = ((Array.isArray(r.camiones) ? r.camiones : [])[ci] || {}).tinas || {};
       // Sólo entran las tinas con un número de verdad. El DIVISOR es cuántas hay,
       // no cuántas tinas lleva el camión: contar una tina sin medir como cero
@@ -30838,7 +30842,7 @@ function buildTrasPdfHtml(data){
         return "<td>" + (v === "" ? '<span class="vac">—</span>' : esc(v)) + "</td>";
       }).join("");
       const prom = (media && num.length) ? (num.reduce((a,b)=>a+b,0)/num.length).toFixed(2) : "";
-      return "<tr><td class='np'>" + (i+1) + "</td><td>" + dato(r.hora) + "</td>"
+      return "<tr><td class='np'>" + nParada(r) + "</td><td>" + dato(r.hora) + "</td>"
         + "<td class='lug'>" + dato(r.lugar) + "</td>" + tds
         + (media ? "<td class='med'>" + (prom === "" ? '<span class="vac">—</span>' : prom) + "</td>" : "")
         + "</tr>";
@@ -30853,13 +30857,13 @@ function buildTrasPdfHtml(data){
     const tinas = trasTinasEnUso(cam);
     // Alimentación y observaciones son de la PARADA, no de la tina: van en una lista
     // debajo de las matrices en vez de en una cuarta matriz que repetiría el valor.
-    const notas = revs.map((r, i) => {
+    const notas = revs.map((r) => {
       const med = ((Array.isArray(r.camiones) ? r.camiones : [])[ci] || {}).tinas || {};
       const alim = [];
       tinas.forEach(t => { const a = trasTxt((med[t]||{}).alim); if(a !== "" && alim.indexOf(a) === -1) alim.push(a); });
       const obs = trasTxt(r.obs, 500);   // 28-12 (punto 8): el papel la cortaba a 200 y la hoja lleva 500
       if(!alim.length && obs === "") return "";
-      return "<div class='nota'><b>Parada " + (i+1) + "</b> · " + dato(r.hora)
+      return "<div class='nota'><b>Parada " + nParada(r) + "</b> · " + dato(r.hora)
         + (alim.length ? " · Alimentación: " + esc(alim.join(", ")) : "")
         + (obs !== "" ? " · " + esc(obs) : "") + "</div>";
     }).join("");

@@ -207,6 +207,8 @@ export function validarMort(model) {
       });
     });
     if (malas) return;
+    // 28-12 (punto 16; usuario: «Pedir el lote») · con sólo una observación se descartaba sin decirlo.
+    if (!lote && !conCifras.length && !conRevision.length && sanitizeStr(x.observaciones, 200)) { errores.push('El registro ' + (i + 1) + ' trae una observación sin lote: escribe el lote o borra la observación.'); return; }
     if (!lote && !conCifras.length && !conRevision.length) return;
     if (!lote) { errores.push('Falta el lote del registro ' + (i + 1) + '.'); return; }
     if (!conCifras.length && !conRevision.length) { errores.push('El lote ' + lote + ' no trae ninguna cifra ni revisión de nauplios.'); return; }

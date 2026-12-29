@@ -178,6 +178,20 @@ describe('Traslado · el PDF lleva el viaje entero', () => {
     expect(api.buildTrasPdfHtml(v)).toContain(larga);
   });
 
+  it('🔴 28-12 (punto 16) · saltada una parada, las demás conservan su número (el de la ficha y la hoja)', () => {
+    const v = viaje();
+    v.revisiones.splice(1, 0, { hora: '', lugar: '', obs: '', camiones: [{ tinas: {} }, { tinas: {} }] });
+    const html = api.buildTrasPdfHtml(v);
+    const papel = [...new Set([...html.matchAll(/<td class='np'>(\d+)<\/td>/g)].map((m) => Number(m[1])))];
+    const hoja = [...new Set(api.buildTrasPayload([{ id: 'tv1', data: v }]).rows.map((r) => Number(r[api.TRAS_HEADERS.indexOf('Revisión')])))];
+    expect(papel).toEqual(hoja);
+    expect(papel).not.toContain(2);
+    const notas = (h) => [...new Set([...h.matchAll(/<b>Parada (\d+)<\/b>/g)].map((m) => Number(m[1])))];
+    const antes = notas(api.buildTrasPdfHtml(viaje()));
+    expect(antes.length).toBeGreaterThan(0);
+    expect(notas(html)).toEqual(antes.map((n) => (n > 1 ? n + 1 : n)));
+  });
+
   it('🔴 el contenido del viaje va ESCAPADO', () => {
     // La camaronera y las placas las teclea una persona. Sin escapar, un `<` abriría
     // una etiqueta y el documento saldría roto o con contenido inyectado.

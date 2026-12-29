@@ -128,6 +128,12 @@ describe('Inf. Supervisor · la hoja', () => {
     ]);
   });
 
+  it('🔴 28-12 (punto 16) · una observación sin lote no se descarta callando: se pide el lote', () => {
+    const m = (observaciones) => validarMort({ fecha: '2026-09-15', lotes: [base().lotes[0], { lote: '', observaciones }] }).errores;
+    expect(m('se pasó de agua')).toEqual(['El registro 2 trae una observación sin lote: escribe el lote o borra la observación.']);
+    expect(m('  ')).toEqual([]);
+  });
+
   it('AVISO si faltan las muertas; ERROR si no hay nada o la fecha no vale', () => {
     expect(validarMort({ fecha: '2026-09-15', lotes: [{ lote: 'BP', codigoGenetico: 'CG1', desove: { entran: 10 } }] }).avisos)
       .toEqual(['En BP · CG1 (tanques de desove) no se anotaron muertas: se guarda como 0 % sólo si escribes 0.']);
@@ -237,6 +243,9 @@ describe('Inf. Supervisor · el monolito y el módulo dicen lo mismo', () => {
     /* A16 · lo que `int` perdía o recortaba sin aviso: las dos copias lo rechazan con la misma frase. */
     const malas = { fecha: '2026-09-15', lotes: [{ lote: 'BP', codigoGenetico: 'CG1', desove: { entran: '-1', muertas: '2.5' }, recuperacion: { entran: '4', muertas: '-3' } }, { lote: '', codigoGenetico: '', desove: { muertas: 'x' } }] };
     expect(api.madMortValidar(malas)).toEqual(validarMort(malas));
+    /* 28-12 (punto 16) · sólo la observación, sin lote: se pide el lote; en blanco o con espacios, no. */
+    const sola = (observaciones) => ({ fecha: '2026-09-15', lotes: [base().lotes[0], { lote: '', observaciones }] });
+    for (const o of ['se pasó de agua', '', '  ']) expect(api.madMortValidar(sola(o)), o).toEqual(validarMort(sola(o)));
     expect(validarMort(malas).errores).toHaveLength(4);
     expect(validarMort(MODELOS[1]).errores.length).toBeGreaterThan(3);   // el fixture ejerce algo
     expect(validarMort(MODELOS[4]).errores.length).toBeGreaterThan(3);
