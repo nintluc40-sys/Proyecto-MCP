@@ -13460,7 +13460,14 @@ function madIngCombinar(){
 }
 function madIngDesagrupar(btn){
   const comp=btn.closest(".mi-comp"); if(!comp) return;
-  const g=comp.querySelector(".mi-grupo"); if(g) g.value="";
+  const g=comp.querySelector(".mi-grupo"), antes=madIngGrupoDe(comp); if(g) g.value="";
+  /* 28-12 (punto 16) · las que siguen juntas pasan a llamarse por los códigos que quedan: conservaban el de la separada («A/B» sin B).
+     Con un solo código ya no hay grupo. */
+  if(antes){
+    const quedan=Array.prototype.filter.call(document.querySelectorAll("#mi-comps .mi-comp"), function(c){ return madIngGrupoDe(c)===antes; }), cgs=[];
+    quedan.forEach(function(c){ const e=c.querySelector(".mi-cg"), v=e?madIngNormCG(e.value):""; if(v && cgs.indexOf(v)===-1) cgs.push(v); });
+    quedan.forEach(function(c){ c.querySelector(".mi-grupo").value=cgs.length>1 ? cgs.join("/") : ""; });
+  }
   madIngRefrescar();
   toast("Composición separada del grupo.","info",2500);
 }
@@ -14703,6 +14710,8 @@ const MAD_BORR_FICHAS = {
   tratamientos: { panel:"fp-tratamientos", fecha:"mt-fecha" },
   alimentacion: { panel:"fp-alimentacion", fecha:"ma-fecha" }
 };
+// Los botones de esas fichas que cambian lo registrado sin teclear (28-12, punto 6). «Añadir» en blanco no cuenta: no hay nada que perder.
+const MAD_BORR_BOTONES = /^\s*mad(Ing(TanqueToggle|QuitarTanque|Repartir|Revertir|Combinar|Desagrupar|DelComp)|MovDelTramo|(Des|Mort|Fin|Trat)DelCard|Alim(TomaQuitar|Estandar|CopiarATodas))\(/;
 /* La fecha que la ficha tenía ANTES del cambio: es bajo la que hay que guardar lo que se deja.
    No se puede deducir del input, que para cuando salta el `onchange` ya lleva la nueva. */
 let _madBorrFecha = {};
@@ -14820,6 +14829,13 @@ function _madBorrEscuchar(ficha){
   };
   fp.addEventListener("input", alTeclear);
   fp.addEventListener("change", alTeclear);
+  /* 28-12 (punto 6) · los botones que cambian datos (elegir o quitar un tanque, repartir, agrupar, quitar una tarjeta…) no disparan
+     input ni change: lo hecho sólo con ellos no se guardaba y se perdía al recargar o al cambiar la fecha. El onclick del botón corre
+     antes que esto, así que se guarda ya el resultado. */
+  fp.addEventListener("click", function(ev){
+    const b = ev && ev.target && ev.target.closest ? ev.target.closest("[onclick]") : null;
+    if(b && MAD_BORR_BOTONES.test(b.getAttribute("onclick") || "")) alTeclear(ev);
+  });
 }
 /** R1 · la ficha se acaba de montar (con la fecha de hoy): si ese día tiene borrador, se trae. Sin esto, recargar la
  *  app la dejaba en blanco y lo tecleado sólo volvía cambiando de fecha y regresando. */

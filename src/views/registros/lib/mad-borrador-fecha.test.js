@@ -60,6 +60,7 @@ beforeAll(async () => {
     + '\ntry{ H.setToast=function(f){toast=f;}; }catch(_){}'
     // `curMod`/`curTab` son `let` del monolito: hacen falta para ejercer `_madCommitActive`.
     + '\ntry{ H.setVista=function(m,t){ curMod=m; curTab=t; }; }catch(_){}'
+    + '\ntry{ H.MAD_BORR_BOTONES=MAD_BORR_BOTONES; H.BOTON={ madIngRepartir, madIngDesagrupar, madIngCombinar, madIngAddComp }; }catch(_){}'
     + '\ntry{ H.getFechas=function(){ return _madBorrFecha; }; }catch(_){}'
     + '\n})();';
   globalThis.__ENG = H;
@@ -363,5 +364,52 @@ describe('Maduración · las siete fichas y el tope de días', () => {
     expect(d.innerHTML).toContain('tecleado');
     expect(d.innerHTML).toContain('párrafo');
     expect(d.innerHTML).toContain('checked');
+  });
+});
+
+/* 28-12 (puntos 6 y 16) · los botones que cambian datos no disparan input ni change: lo hecho sólo con ellos se perdía. */
+describe('Maduración · lo hecho con BOTONES también se guarda', () => {
+  const pulsar = (nombre, raiz) => {
+    const b = (raiz || panel('ingreso')).querySelector('[onclick^="' + nombre + '("]');
+    expect(b, nombre).not.toBeNull();
+    // happy-dom no ejecuta los onclick del HTML del monolito: se corre la función y después llega el clic al panel, como en el navegador.
+    H.BOTON[nombre](b);
+    b.dispatchEvent(new Event('click', { bubbles: true }));
+  };
+  beforeEach(() => { H.setVista(MAD, 'movimientos'); H.selTab('ingreso'); });
+
+  it('🔴 repartir marca la ficha y guarda su borrador', () => {
+    expect(H.madBorrLeer('ingreso', H.today())).toBeFalsy();
+    pulsar('madIngRepartir');
+    expect(H.madBorrGuardarYa('ingreso')).toBe(true);
+    expect(H.madBorrLeer('ingreso', H.today())).toBeTruthy();
+  });
+
+  it('un botón que no cambia datos (🔍 Revisar) no la da por tocada', () => {
+    const b = panel('ingreso').querySelector('[onclick^="madIngRevisar("]');
+    b.dispatchEvent(new Event('click', { bubbles: true }));
+    H.madBorrGuardarYa('ingreso');
+    expect(H.madBorrLeer('ingreso', H.today())).toBeFalsy();
+  });
+
+  it('cada botón de la lista existe en el motor y ninguno de guardar, vaciar o revisar está en ella', () => {
+    const src = readFileSync(ENGINE, 'utf8');
+    const nombres = [...new Set([...src.matchAll(/onclick="(mad[A-Za-z]+)\(/g)].map((m) => m[1]))].filter((n) => H.MAD_BORR_BOTONES.test(n + '(this)'));
+    expect(nombres.sort()).toEqual(['madAlimCopiarATodas', 'madAlimEstandar', 'madAlimTomaQuitar', 'madDesDelCard', 'madFinDelCard', 'madIngCombinar',
+      'madIngDelComp', 'madIngDesagrupar', 'madIngQuitarTanque', 'madIngRepartir', 'madIngRevertir', 'madIngTanqueToggle', 'madMortDelCard', 'madMovDelTramo', 'madTratDelCard']);
+  });
+
+  it('🔴 al separar una de tres, las otras dos pasan a llamarse por sus códigos; al separar otra, ya no hay grupo', () => {
+    H.BOTON.madIngAddComp(); H.BOTON.madIngAddComp();
+    const comps = [...panel('ingreso').querySelectorAll('.mi-comp')];
+    expect(comps).toHaveLength(3);
+    comps.forEach((c, i) => { c.querySelector('.mi-cg').value = String(901 + i); c.querySelector('.mi-sel').checked = true; });
+    H.BOTON.madIngCombinar();
+    const grupos = () => comps.map((c) => c.querySelector('.mi-grupo').value);
+    expect(grupos()).toEqual(['901/902/903', '901/902/903', '901/902/903']);
+    pulsar('madIngDesagrupar', comps[1]);
+    expect(grupos()).toEqual(['901/903', '', '901/903']);
+    pulsar('madIngDesagrupar', comps[0]);
+    expect(grupos()).toEqual(['', '', '']);
   });
 });
