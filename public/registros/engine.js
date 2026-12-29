@@ -28205,6 +28205,7 @@ const EQA_ACC = ["Bien","No funciona","Extraviado","No tiene"];
 const EQA_ALCANCES = ["Equipo completo","Adaptador","Cable","Adaptador y cable"];
 const EQA_DIAS = 7;
 const EQA_DIF_MAX = 0.5;
+const EQA_CELDA = 500;   // el GAS corta ahí cada celda (cleanCell), sin decirlo
 // Lo que un suceso puede cambiar de un equipo: [clave, nombre en «Cambia»].
 const EQA_CAMPOS = [["equipo","Equipo"],["marca","Marca"],["codigo","Código"],["depto","Departamento"],["ubicacion","Ubicación"],
   ["encargado","Encargado"],["estado","Estado"],["adaptador","Adaptador"],["cable","Cable"]];
@@ -28423,7 +28424,14 @@ function eqaValidar(d, e, hoy, inv){
   if(f.registro === "Edición"){ falta("detalle", "el motivo"); if(e && !eqaCambios(f, e).length) err.push("no has cambiado nada"); }
   if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "el nombre del encargado");   // el nombre, sí; la firma dibujada es opcional (2026-12-27, usuario)
   if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "el nombre de quien recibe");
+  eqaLetras(f, e).forEach(function(x){ if(x[1] > EQA_CELDA) err.push(x[0] + ": sobran " + (x[1] - EQA_CELDA) + " letras (en la hoja caben " + EQA_CELDA + "): acórtalo"); });
   return err;
+}
+/** 28-12 (punto 3; usuario: «Avisar en la ficha») · lo que ocuparán en la hoja las celdas que se arman juntando textos: [qué, letras]. */
+function eqaLetras(f, e){
+  if(f.registro === "Revisión") return [["las notas de los puntos", eqaSuceso(f, e).notas.length]];
+  if(f.registro === "Edición") return [["el motivo con los cambios", eqaSuceso(f, e).detalle.length]];
+  return [];
 }
 /** Qué campos del equipo cambian con lo tecleado, por su nombre. */
 function eqaCambios(f, e){
@@ -28443,7 +28451,7 @@ function eqaSuceso(d, e){
     EQA_CAMPOS.forEach(function(c){ if(f[c[0]] !== undefined) pon(c[0], f[c[0]]); });
     if(eqaGrupo(s.equipo) !== "tab"){ s.adaptador = ""; s.cable = ""; }
     if(f.registro === "Edición") s.detalle = eqaTxt(f.detalle + " (" + EQA_CAMPOS.filter(function(c){ return s[c[0]] !== eqaTxt(base[c[0]], 160); })
-      .map(function(c){ return c[1] + ": " + (eqaTxt(base[c[0]]) || "—") + " → " + (s[c[0]] || "—"); }).join("; ") + ")", 900);
+      .map(function(c){ return c[1] + ": " + (eqaTxt(base[c[0]]) || "—") + " → " + (s[c[0]] || "—"); }).join("; ") + ")", 4000);   // entero: eqaValidar no deja pasar de EQA_CELDA
   }
   if(f.registro === "Revisión"){
     const na = eqaNoAplica(e), at = [], ml = [], no = [], nt = [];
@@ -28701,8 +28709,15 @@ function eqaPunto(el){
   const fila = el.closest("[data-eqa-punto]");
   fila.querySelectorAll("button[data-v]").forEach(function(b){ _eqaPintarBoton(b, b === el); });
   const n = fila.querySelector("input[data-nota]"); if(n) n.style.display = v === "Bien" ? "none" : "";
-  _eqaPintarEstado();
+  _eqaPintarEstado(); _eqaPintarLetras();
   _eqaGuardarBorrador();
+}
+function _eqaLetrasTxt(f){
+  return eqaLetras(f, _eqaBase(f)).map(function(x){ return (x[1] > EQA_CELDA ? "⚠ " : "") + "En la hoja, " + x[0] + ": " + x[1] + " de " + EQA_CELDA + " letras" + (f.registro === "Revisión" ? " (cuentan los nombres de los puntos)" : ""); }).join("");
+}
+function _eqaPintarLetras(){
+  const t = document.getElementById("eqa-letras"); if(!t || !_eqaForm) return;
+  t.textContent = _eqaLetrasTxt(_eqaForm); t.style.color = t.textContent.charAt(0) === "⚠" ? "#b91c1c" : "#64748b";
 }
 const _EQA_COLOR = { "Bien":"#16a34a", "Atención":"#d97706", "Mal":"#dc2626" };
 function _eqaEstiloBoton(v, si){ return "padding:5px 10px;font-size:12px;border:1.5px solid " + _EQA_COLOR[v] + ";border-radius:8px;cursor:pointer;" + (si ? "background:" + _EQA_COLOR[v] + ";color:#fff;font-weight:700" : "background:transparent;color:" + _EQA_COLOR[v]); }
@@ -28728,6 +28743,7 @@ function eqaCampo(el){
   if(k === "lecEquipo" || k === "lecOtro") _eqaComparar();
   if(k === "alcance"){ const u = document.getElementById("eqa-ubic"); if(u) u.style.display = el.value === "Equipo completo" ? "" : "none"; }
   if(k === "equipo"){ const a = document.getElementById("eqa-acc"); if(a) a.style.display = eqaGrupo(el.value) === "tab" ? "" : "none"; }
+  _eqaPintarLetras();
   _eqaGuardarBorrador();
 }
 function _eqaCompTxt(f){
@@ -28941,6 +28957,7 @@ function _eqaFormHTML(){
       + '<div class="meta" style="margin-top:10px"><div class="mf"><label>Estado del equipo</label><select id="eqa-estado" data-k="estado" onchange="eqaCampo(this)">' + _eqaOpciones(EQA_ESTADOS, f.estadoMano ? f.estado : _eqaSugerido(f, e)) + '</select><span id="eqa-sugerido" style="font-size:11px;color:#64748b">Sugerido por los puntos; puedes cambiarlo.</span></div></div>';
   }
   h += '<div class="mf" style="margin-top:8px"><label>' + (r === "Edición" ? "Motivo del cambio *" : "Observaciones") + '</label><textarea data-k="detalle" rows="2" maxlength="500" oninput="eqaCampo(this)" style="width:100%;border:1.5px solid var(--bdr);border-radius:8px;padding:6px 8px">' + escapeHtml(f.detalle || "") + '</textarea></div>';
+  if(r === "Revisión" || r === "Edición"){ const l = _eqaLetrasTxt(f); h += '<div id="eqa-letras" style="font-size:11px;color:' + (l.charAt(0) === "⚠" ? "#b91c1c" : "#64748b") + '">' + escapeHtml(l) + '</div>'; }
   if(r !== "Alta" && r !== "Edición") h += '<div style="margin:10px 0"><b style="font-size:12px">Fotos (opcional; sólo salen en el PDF de esta tablet)</b><div id="eqa-fotos" style="margin-top:5px">' + _eqaFotosHTML() + '</div></div>';
   if(_EQA_FIRMAN[r]){
     const dos = _EQA_FIRMAN[r].length > 1, vuelta = r === "Devolución";

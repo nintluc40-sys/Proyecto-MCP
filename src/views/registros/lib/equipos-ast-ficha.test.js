@@ -236,6 +236,21 @@ describe('🧰 Equipos · la pantalla', () => {
       expect(H._eqaInv()[0].estado).toBe('Estable');
     });
   });
+  it('🔴 28-12 (punto 3): el contador de letras de las notas se mueve al teclear, y pasado el tope no se guarda', () => {
+    accion('Revisión'); llama($('button[onclick="eqaTodoBien()"]'), 'click');
+    elegir('quien', 'Z'); pon('firmo', 'Persona A');
+    expect($('#eqa-letras').textContent).toContain(': 0 de 500 letras');
+    for (const k of ['golpes', 'wifi', 'camara']) { punto(k, 'Mal'); const n = $(`input[data-nota="${k}"]`); n.value = 'x'.repeat(200); llama(n, 'input'); }
+    expect($('#eqa-letras').textContent).toMatch(/^⚠ En la hoja, las notas de los puntos: 6\d\d de 500/);
+    H.eqaGuardar();
+    expect(avisos.at(-1)).toContain('sobran');
+    expect(H.loadEqa()).toEqual([]);
+    punto('camara', 'Bien');
+    expect($('#eqa-letras').textContent, 'también al cambiar un punto').toMatch(/^En la hoja/);
+    H.eqaGuardar();
+    expect(H.loadEqa()).toHaveLength(1);
+    expect(H.loadEqa()[0].data.notas.length).toBeLessThanOrEqual(500);
+  });
   it('Copiar para WhatsApp y el Excel, del grupo elegido', async () => {
     await H.eqaWsp();
     expect(H.copiado).toContain('*Tablets*');

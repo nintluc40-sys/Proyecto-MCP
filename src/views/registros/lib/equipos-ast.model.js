@@ -31,6 +31,7 @@ const EQA_ACC = ["Bien","No funciona","Extraviado","No tiene"];
 const EQA_ALCANCES = ["Equipo completo","Adaptador","Cable","Adaptador y cable"];
 const EQA_DIAS = 7;
 const EQA_DIF_MAX = 0.5;
+const EQA_CELDA = 500;   // el GAS corta ahí cada celda (cleanCell), sin decirlo
 // Lo que un suceso puede cambiar de un equipo: [clave, nombre en «Cambia»].
 const EQA_CAMPOS = [["equipo","Equipo"],["marca","Marca"],["codigo","Código"],["depto","Departamento"],["ubicacion","Ubicación"],
   ["encargado","Encargado"],["estado","Estado"],["adaptador","Adaptador"],["cable","Cable"]];
@@ -249,7 +250,14 @@ function eqaValidar(d, e, hoy, inv){
   if(f.registro === "Edición"){ falta("detalle", "el motivo"); if(e && !eqaCambios(f, e).length) err.push("no has cambiado nada"); }
   if(["Revisión","Trabajo","Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("firmo", "el nombre del encargado");   // el nombre, sí; la firma dibujada es opcional (2026-12-27, usuario)
   if(["Traslado","Préstamo","Devolución"].indexOf(f.registro) >= 0) falta("recibe", "el nombre de quien recibe");
+  eqaLetras(f, e).forEach(function(x){ if(x[1] > EQA_CELDA) err.push(x[0] + ": sobran " + (x[1] - EQA_CELDA) + " letras (en la hoja caben " + EQA_CELDA + "): acórtalo"); });
   return err;
+}
+/** 28-12 (punto 3; usuario: «Avisar en la ficha») · lo que ocuparán en la hoja las celdas que se arman juntando textos: [qué, letras]. */
+function eqaLetras(f, e){
+  if(f.registro === "Revisión") return [["las notas de los puntos", eqaSuceso(f, e).notas.length]];
+  if(f.registro === "Edición") return [["el motivo con los cambios", eqaSuceso(f, e).detalle.length]];
+  return [];
 }
 /** Qué campos del equipo cambian con lo tecleado, por su nombre. */
 function eqaCambios(f, e){
@@ -269,7 +277,7 @@ function eqaSuceso(d, e){
     EQA_CAMPOS.forEach(function(c){ if(f[c[0]] !== undefined) pon(c[0], f[c[0]]); });
     if(eqaGrupo(s.equipo) !== "tab"){ s.adaptador = ""; s.cable = ""; }
     if(f.registro === "Edición") s.detalle = eqaTxt(f.detalle + " (" + EQA_CAMPOS.filter(function(c){ return s[c[0]] !== eqaTxt(base[c[0]], 160); })
-      .map(function(c){ return c[1] + ": " + (eqaTxt(base[c[0]]) || "—") + " → " + (s[c[0]] || "—"); }).join("; ") + ")", 900);
+      .map(function(c){ return c[1] + ": " + (eqaTxt(base[c[0]]) || "—") + " → " + (s[c[0]] || "—"); }).join("; ") + ")", 4000);   // entero: eqaValidar no deja pasar de EQA_CELDA
   }
   if(f.registro === "Revisión"){
     const na = eqaNoAplica(e), at = [], ml = [], no = [], nt = [];

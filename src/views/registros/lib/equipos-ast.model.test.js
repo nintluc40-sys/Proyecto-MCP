@@ -161,6 +161,20 @@ describe('Equipos · lo que no deja guardar', () => {
     expect(v({ registro: 'Revisión', res: bien('Tablet', { wifi: 'Atención' }), not: {} })).toContain('falta la nota de «Wifi y conexión»');
     expect(v({ registro: 'Revisión', res: bien('Tablet'), not: {}, firmo: '' })).toContain('el nombre del encargado');
   });
+  it('🔴 28-12 (punto 3): las notas que no caben en su celda de la hoja (500) no se guardan cortadas; justo 500, sí', () => {
+    const nombre = 'Wifi y conexión: Golpes y carcasa:  · '.length;
+    const con = (a, b) => ({ registro: 'Revisión', res: bien('Tablet', { golpes: 'Mal', wifi: 'Atención', camara: 'Mal' }), not: { golpes: 'x'.repeat(a), wifi: 'y'.repeat(b), camara: 'z' } });
+    const extra = nombre + ' · Cámara: fotos nítidas: z'.length;
+    const justo = con(200, 200); justo.not.camara = 'z'.repeat(500 - extra - 400 + 1);
+    expect(v(justo)).toBe('');
+    justo.not.camara += 'z';
+    expect(v(justo)).toBe('las notas de los puntos: sobran 1 letras (en la hoja caben 500): acórtalo');
+  });
+  it('🔴 28-12 (punto 3): tampoco el motivo de una edición con su lista de cambios', () => {
+    const ed = { registro: 'Edición', equipo: 'Tablet', depto: 'Módulo 1', estado: 'Estable', ubicacion: 'U'.repeat(100) };
+    expect(v({ ...ed, detalle: 'corto' })).toBe('');
+    expect(v({ ...ed, detalle: 'm'.repeat(480) })).toMatch(/^el motivo con los cambios: sobran \d+ letras/);
+  });
   it('la comparación: las dos lecturas, con quién, y posibles', () => {
     const o = uno([alta({ equipo: 'Oxigenómetro' })]), r = { registro: 'Revisión', res: bien('Oxigenómetro'), not: {} };
     expect(v({ ...r, lecEquipo: '5,2' }, o)).toContain('las dos lecturas');
