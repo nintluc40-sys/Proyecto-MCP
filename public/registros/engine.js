@@ -17154,9 +17154,10 @@ function madFinValidar(model){
       else if(v>0 && !(p[2]>0)) avisos.push(p[1]+" de "+lote+" está anotado, pero ese cierre no saca "+p[3]+".");
     });
   });
-  // El PESO TOTAL es del registro entero: aviso si no es cifra, o si pesa algo que ningún cierre saca. Ver el módulo.
+  // El PESO TOTAL es del registro entero. 2026-12-29 (usuario): OBLIGATORIO (mayor que 0) si algún cierre saca animales. Ver el módulo.
   const saca = cierres.reduce(function(a,c){ return a + (madIngInt((c||{}).machos)||0) + (madIngInt((c||{}).hembras)||0); }, 0);
-  if(!(m.pesoTotal===""||m.pesoTotal===null||m.pesoTotal===undefined)){
+  if(saca>0 && !(madFinKg(m.pesoTotal)>0)) errores.push("Falta el peso total (kg) de lo que sale: es uno solo para todos los lotes de este registro.");
+  else if(!(m.pesoTotal===""||m.pesoTotal===null||m.pesoTotal===undefined)){
     const v = madFinKg(m.pesoTotal);
     if(v==="") avisos.push("El peso total no es una cifra válida y no se guardará.");
     else if(v>0 && saca===0) avisos.push("El peso total está anotado, pero ningún cierre saca animales.");
@@ -17531,7 +17532,7 @@ function renderMadFinCiclo(){
     +     '<div style="font-size:12px;font-weight:700;margin-bottom:2px">⚖️ Peso total de lo que sale</div>'
     +     '<div style="font-size:11px;color:#64748b;margin-bottom:8px">Un solo peso de <b>todos los lotes</b> de este registro (los promedios van en cada lote): se guarda igual en cada fila, con el mismo <b>Registro</b> <span id="mf-registro-txt" style="font-family:monospace">'+escapeHtml(registro)+'</span> para leerlo una sola vez.<input type="hidden" id="mf-registro" value="'+escapeHtml(registro)+'"></div>'
     +     '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
-    +       '<label style="'+_MAD_ING_LBL+'">Peso total (kg)<input id="mf-ptotal" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:150px"></label>'
+    +       '<label style="'+_MAD_ING_LBL+'" title="Obligatorio si salen animales">Peso total (kg) *<input id="mf-ptotal" type="number" min="0" step="0.01" inputmode="decimal" style="'+_MAD_ING_INP+';width:150px"></label>'
     +     '</div>'
     +   '</div>'
     +   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'

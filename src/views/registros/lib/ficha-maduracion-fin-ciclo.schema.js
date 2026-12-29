@@ -253,9 +253,12 @@ export function validarFinCiclo(model) {
     });
   });
 
-  /* El PESO TOTAL es del registro entero: aviso si no es cifra, o si pesa algo que ningún cierre saca. */
+  /* El PESO TOTAL es del registro entero, uno para todos los lotes. 2026-12-29 (usuario: «que los registros no se puedan enviar …
+     si no poseen el peso total de lo que sale»): si algún cierre saca animales es OBLIGATORIO, mayor que 0; sin él no se guarda
+     ni se envía ningún lote. Sin animales («Pedirlo sólo si salen animales») no se pide: aviso si no es cifra o si pesa algo. */
   const saca = cierres.reduce((a, c) => a + (int((c || {}).machos) || 0) + (int((c || {}).hembras) || 0), 0);
-  if (!(m.pesoTotal === '' || m.pesoTotal === null || m.pesoTotal === undefined)) {
+  if (saca > 0 && !(kg(m.pesoTotal) > 0)) errores.push('Falta el peso total (kg) de lo que sale: es uno solo para todos los lotes de este registro.');
+  else if (!(m.pesoTotal === '' || m.pesoTotal === null || m.pesoTotal === undefined)) {
     const v = kg(m.pesoTotal);
     if (v === '') avisos.push('El peso total no es una cifra válida y no se guardará.');
     else if (v > 0 && saca === 0) avisos.push('El peso total está anotado, pero ningún cierre saca animales.');

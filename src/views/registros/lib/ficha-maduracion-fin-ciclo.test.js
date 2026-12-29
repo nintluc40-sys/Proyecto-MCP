@@ -13,13 +13,36 @@ import {
 } from './ficha-maduracion-fin-ciclo.schema.js';
 
 const base = () => ({
-  fecha: '2026-09-08',
+  fecha: '2026-09-08', pesoTotal: 5.1,   // obligatorio desde el 2026-12-29
   cierres: [
     { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 12.5, fechaMetabisulfito: '2026-09-09', machos: 40, hembras: 60, pesoPromMachos: 45, pesoPromHembras: 55, observaciones: '' },
   ],
 });
 
 const col = (h) => MAD_FIN_HEADERS.indexOf(h);
+const FALTA_TOTAL = 'Falta el peso total (kg) de lo que sale: es uno solo para todos los lotes de este registro.';
+
+/* 2026-12-29 (usuario) · «que los registros no se puedan enviar de todos los lotes, si no poseen el peso total de lo que sale …
+   bajo la metodología de la ficha»; sin animales: «Pedirlo sólo si salen animales». */
+describe('Fin de Ciclo · el peso total es obligatorio', () => {
+  const otro = { lote: 'BC', tipo: 'Total', motivo: 'Descarte', metabisulfito: 3 };
+  it('🔴 vacío, cero, negativo o ilegible: error, y uno solo aunque haya varios lotes', () => {
+    for (const v of ['', undefined, null, 0, '0', -3, 'doce']) {
+      const m = { ...base(), pesoTotal: v };
+      m.cierres.push({ ...otro, machos: 4, pesoPromMachos: 40 });
+      expect(validarFinCiclo(m).errores, String(v)).toEqual([FALTA_TOTAL]);
+    }
+    expect(validarFinCiclo({ ...base(), pesoTotal: '0.5' }).errores).toEqual([]);
+  });
+  it('🔴 basta con que UN lote saque animales, sean machos o hembras', () => {
+    const m = (c) => ({ ...base(), pesoTotal: '', cierres: [otro, { ...otro, lote: 'CD', ...c }] });
+    expect(validarFinCiclo(m({ machos: 1, pesoPromMachos: 40 })).errores).toEqual([FALTA_TOTAL]);
+    expect(validarFinCiclo(m({ hembras: 1, pesoPromHembras: 50 })).errores).toEqual([FALTA_TOTAL]);
+  });
+  it('un Total en el que no sale ningún animal no lo pide', () => {
+    expect(validarFinCiclo({ ...base(), pesoTotal: '', cierres: [otro] }).errores).toEqual([]);
+  });
+});
 
 describe('Fin de Ciclo · la hoja y sus columnas', () => {
   it('escribe en la hoja que el GAS ya permite, y va por columna ID', () => {
@@ -162,7 +185,7 @@ describe('Fin de Ciclo · rojos y pesos por lote, peso total del registro', () =
   });
 
   it('sin cifras van VACÍAS (el MERGE conserva la celda), y una inválida también, y lo dice', () => {
-    const vacio = base(); delete vacio.cierres[0].pesoPromMachos;
+    const vacio = base(); delete vacio.cierres[0].pesoPromMachos; delete vacio.pesoTotal;
     const sin = buildFinRows(vacio)[0];
     expect([sin[col('Rojos')], sin[col('Peso promedio machos (g)')], sin[col('Peso total (kg)')]]).toEqual(['', '', '']);
     const m = conPesos();
@@ -171,9 +194,10 @@ describe('Fin de Ciclo · rojos y pesos por lote, peso total del registro', () =
     expect(buildFinRows(m)[0][col('Peso total (kg)')]).toBe('');
     expect(buildFinRows(m)[1][col('Peso promedio machos (g)')]).toBe('');
     expect(validarFinCiclo(m)).toEqual({
-      errores: ['Falta el peso promedio de machos (g) de BC.'],
-      avisos: ['El peso total no es una cifra válida y no se guardará.'],
+      errores: ['Falta el peso promedio de machos (g) de BC.', FALTA_TOTAL],
+      avisos: [],
     });
+    m.pesoTotal = 12.4;
     m.cierres[1].pesoPromMachos = 38; m.cierres[1].pesoPromHembras = 'mucho';   // el del sexo que NO sale sólo avisa
     expect(validarFinCiclo(m).avisos[0]).toBe('El peso promedio de hembras de BC no es una cifra válida y no se guardará.');
   });

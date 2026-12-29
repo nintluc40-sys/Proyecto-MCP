@@ -66,8 +66,8 @@ const api = motorFin();
 /* 2026-12-27 · lo obligatorio, para los modelos que han de pasar o fallar por OTRA cosa. */
 const DOSIS = { metabisulfito: 5, pesoPromMachos: 45, pesoPromHembras: 55 };
 const MODELOS = {
-  'sin metabisulfito ni pesos (tres errores)': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', machos: 4, hembras: 6 }] },
-  'sólo hembras, sin el peso de machos (vale)': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 2, hembras: 6, pesoPromHembras: 55 }] },
+  'sin metabisulfito ni pesos (cuatro errores)': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', machos: 4, hembras: 6 }] },
+  'sólo hembras, sin el peso de machos (vale)': { fecha: '2026-09-08', pesoTotal: 0.3, cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 2, hembras: 6, pesoPromHembras: 55 }] },
   'metabisulfito y pesos en cero o ilegibles': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 0, machos: 4, hembras: 6, pesoPromMachos: '0', pesoPromHembras: 'x' }] },
   /* ⚠ La dosis lleva DECIMALES a propósito. Con un entero, una implementación que redondeara
      daría el mismo resultado y la paridad estaría verde sin significar nada: la divergencia
@@ -92,7 +92,7 @@ const MODELOS = {
     fecha: '2026-09-08',
     cierres: [{ lote: 'AB', tipo: 'Total', motivo: 'Fin de vida útil', machos: 100, hembras: 80 }],
   },
-  'mismo lote, dos motivos el mismo día': {
+  'mismo lote, dos motivos el mismo día': { pesoTotal: 5,
     fecha: '2026-09-08',
     cierres: [
       { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', ...DOSIS, machos: 10, hembras: 10 },
@@ -142,7 +142,7 @@ const MODELOS = {
   'fecha inválida': { fecha: '8-9-2026', cierres: [{ lote: 'AB', tipo: 'Total', motivo: 'Pedido', machos: 1, hembras: 1 }] },
   /* D14 (2026-09-14) le dio sala al Parcial; el 2026-10-09 (usuario) se QUITÓ. Este modelo es el de un borrador de
      antes: trae salas, y los dos tienen que ignorarlas igual (ni en la fila, ni en el ID, ni en la validación). */
-  'modelo con salas (de antes del 2026-10-09): se ignoran': {
+  'modelo con salas (de antes del 2026-10-09): se ignoran': { pesoTotal: 5,
     fecha: '2026-09-08',
     cierres: [
       { lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', sala: 'Sala 1', ...DOSIS, machos: 10, hembras: 0 },
@@ -161,6 +161,8 @@ const MODELOS = {
       { lote: 'BC', tipo: 'Parcial', motivo: 'Pedido', machos: 3, hembras: 0, rojos: '2', pesoPromHembras: 50 },
     ],
   },
+  'sin peso total, con animales (error)': { fecha: '2026-09-08', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 5, machos: 4, pesoPromMachos: 45 }] },
+  'peso total en cero, con animales (error)': { fecha: '2026-09-08', pesoTotal: '0', cierres: [{ lote: 'AB', tipo: 'Parcial', motivo: 'Pedido', metabisulfito: 5, hembras: 4, pesoPromHembras: 45 }] },
   'peso total inválido': { fecha: '2026-09-08', pesoTotal: 'x', cierres: [{ lote: 'AB', tipo: 'Total', motivo: 'Pedido' }] },
 };
 
@@ -228,8 +230,8 @@ describe('Fin de Ciclo · el mismo veredicto', () => {
     expect(validarFinCiclo(MODELOS['parcial sin animales (error) y total sin animales (aviso)']).errores.length).toBeGreaterThan(0);
     expect(validarFinCiclo(MODELOS['parcial sin animales (error) y total sin animales (aviso)']).avisos.length).toBeGreaterThan(0);
     expect(validarFinCiclo(MODELOS['fecha de aplicación DISTINTA y sin dosis (error)']).errores.length).toBeGreaterThan(0);
-    expect(validarFinCiclo(MODELOS['sin metabisulfito ni pesos (tres errores)']).errores).toHaveLength(3);
-    expect(validarFinCiclo(MODELOS['metabisulfito y pesos en cero o ilegibles']).errores).toHaveLength(3);
+    expect(validarFinCiclo(MODELOS['sin metabisulfito ni pesos (cuatro errores)']).errores).toHaveLength(4);
+    expect(validarFinCiclo(MODELOS['metabisulfito y pesos en cero o ilegibles']).errores).toHaveLength(4);
     expect(validarFinCiclo(MODELOS['sólo hembras, sin el peso de machos (vale)'])).toEqual({ errores: [], avisos: [] });
     // PE1.6 · y los dos casos de la fecha por defecto dan lo que tienen que dar, o la paridad compararía dos vacíos.
     const fechaApl = (nombre) => buildFinRows(MODELOS[nombre])[0][MAD_FIN_HEADERS.indexOf('Fecha aplicación')];

@@ -1712,6 +1712,8 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
   al día en que se tecleó (hasta el 2026-09-24 la movía, y el guardado iba a una fila nueva de hoy).
 - **Fin de Ciclo · lo obligatorio** (2026-12-27, usuario): sin metabisulfito (kg) mayor que 0, o sin el peso promedio de cada
   sexo que sale, el cierre no se guarda ni se envía. El peso del sexo que ese cierre no saca no se pide.
+  Desde el 2026-12-29 (usuario) tampoco sin el **peso total (kg)** de lo que sale, mayor que 0: es uno solo para todos los lotes
+  del registro, y sin él no sale ninguno. Si ningún cierre saca animales, no se pide.
 - **Fin de Ciclo · la fecha de aplicación** sale igual que la del registro y la sigue salvo que se
   cambie a mano. Mismo mecanismo `data-fijo`.
 - **Inf. Supervisor** (`Maduración Mortalidad Desove`) lleva TRES cosas en la misma hoja: mortalidad

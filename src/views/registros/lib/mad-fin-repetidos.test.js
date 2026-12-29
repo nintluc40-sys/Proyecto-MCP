@@ -86,6 +86,7 @@ const llenar = (machos, { lote = 'AB', motivo = 'Pedido', fecha = FECHA } = {}) 
   H.madFinTipoChange(pon(c.querySelector('.mf-tipo'), 'Parcial'));
   pon(c.querySelector('.mf-lote'), lote); pon(c.querySelector('.mf-motivo'), motivo);
   pon(c.querySelector('.mf-machos'), String(machos)); pon(c.querySelector('.mf-mbs'), '5'); pon(c.querySelector('.mf-ppm'), '45');   // obligatorios desde el 27-12
+  pon($('#fp-fin #mf-ptotal'), '0.5');   // y el peso total, desde el 29-12
 };
 /* happy-dom no respeta el `selected` de un <select> restaurado por innerHTML; un navegador, sí. */
 const editarDelHistorial = (id) => {
@@ -235,5 +236,24 @@ describe('🔄 lo guardado con 💾 también pregunta', () => {
     expect(hojaEnviada).toHaveLength(1);
     expect(H.madLocLeer('fin')).toHaveLength(1);
     expect(toasts.some((t) => /Fin de Ciclo NO enviado/.test(t))).toBe(true);
+  });
+});
+
+/* 2026-12-29 (usuario) · «que los registros no se puedan enviar de todos los lotes, si no poseen el peso total de lo que sale». */
+describe('🔴 sin el peso total no sale ningún lote', () => {
+  it('🔴 ni con ☁️ ni con 💾: dice qué falta y lo tecleado se queda; con él, sale', async () => {
+    llenar(4);
+    pon($('#fp-fin #mf-ptotal'), '');
+    await H.madFinGuardar();
+    H.madFinGuardarLocal();
+    expect(hojaEnviada).toEqual([]);
+    expect(H.madLocLeer('fin')).toEqual([]);
+    expect($('#mf-report').textContent).toContain('Falta el peso total (kg) de lo que sale');
+    expect($('#fp-fin .mf-machos').value).toBe('4');
+    expect($('#fp-fin #mf-ptotal').parentElement.textContent).toContain('Peso total (kg) *');
+    pon($('#fp-fin #mf-ptotal'), '0.5');
+    await H.madFinGuardar();
+    expect(hojaEnviada).toHaveLength(1);
+    expect(hojaEnviada[0].rows[0][col('Peso total (kg)')]).toBe(0.5);
   });
 });
