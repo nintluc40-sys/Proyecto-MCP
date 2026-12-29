@@ -2,7 +2,7 @@
 /* ============================================================
    MADURACIÓN · SALAS · LA TEMPERATURA NO PASA DE 40 °C, Y FUERA DE RANGO NO SE RECORTA
 
-   Decisión del usuario (2026-09-12, punto D13): «la temperatura no debe ser mayor a 40 °C».
+   Decisión del usuario (2026-09-12, punto D13): «la temperatura no debe ser mayor a 40 °C». Desde el 2026-12-29 (usuario), de 20 a 36 °C.
 
    🔴 EL DEFECTO QUE HABÍA DEBAJO, y que hace que bajar el número no baste. El colector de la
    grilla hacía sanitizeNum(v, 0, 50), y sanitizeNum RECORTA al rango. Un «289» tecleado sin la
@@ -72,11 +72,11 @@ const celda = (k) => document.querySelector('[name="sg_0_' + k + '"]');
 const teclea = (k, v) => { celda(k).value = v; };
 
 describe('Maduración · Salas · el rango de temperatura (D13)', () => {
-  it('la celda declara 0–40 °C, que es lo que ve el navegador', () => {
-    expect(celda('temp_02').min).toBe('0');
-    expect(celda('temp_02').max).toBe('40');
+  it('la celda declara 20–36 °C (29-12; antes 0–40), que es lo que ve el navegador', () => {
+    expect(celda('temp_02').min).toBe('20');
+    expect(celda('temp_02').max).toBe('36');
     // y las doce horas, no sólo la primera
-    for (const k of ['temp_02', 'temp_04', 'temp_12', 'temp_00']) expect(celda(k).max).toBe('40');
+    for (const k of ['temp_02', 'temp_04', 'temp_12', 'temp_00']) expect(celda(k).max).toBe('36');
   });
 
   it('el fixture ejerce algo: una temperatura normal se recoge tal cual y sin marca', () => {
@@ -88,13 +88,13 @@ describe('Maduración · Salas · el rango de temperatura (D13)', () => {
     expect(celda('temp_02').classList.contains('inp-bad')).toBe(false);
   });
 
-  it('el tope es 40 INCLUIDO: 40 entra y 40.1 no', () => {
-    teclea('temp_02', '40');
-    teclea('temp_04', '40.1');
+  it('el tope es 36 INCLUIDO: 36 entra y 36.1 no', () => {
+    teclea('temp_02', '36');
+    teclea('temp_04', '36.1');
     const rows = H._collectSalasGrid();
-    expect(rows[0].temp_02).toBe(40);
+    expect(rows[0].temp_02).toBe(36);
     expect(rows[0].temp_04).toBe('');
-    expect(rows.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura 4:00', valor: '40.1' }]);
+    expect(rows.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura 4:00', valor: '36.1' }]);
   });
 
   it('🔴 fuera de rango NO se recorta: «289» no se convierte en 40 ni en 50', () => {
@@ -150,7 +150,7 @@ describe('Maduración · Salas · qué pasa al GUARDAR con una temperatura fuera
     // toast() ya antepone su propio icono: el mensaje empieza por la sala, no por otro «⚠️»
     expect(err.msg.startsWith('Sala 1')).toBe(true);
     expect(err.msg).toContain('289');
-    expect(err.msg).toContain('40');
+    expect(err.msg).toContain('permitido 20 a 36 °C');
     // lo tecleado sigue ahí para corregirlo, y marcado
     expect(celda('temp_04').value).toBe('289');
     expect(celda('temp_04').classList.contains('inp-bad')).toBe(true);

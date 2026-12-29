@@ -124,10 +124,10 @@ describe('🏠 Salas · Ent. · lo que se guarda', () => {
 
 describe('🏠 Salas · el O₂ cada 2 h (2026-12-21, usuario: «como el de temperatura»)', () => {
   const OX = ['ox_02', 'ox_04', 'ox_06', 'ox_08', 'ox_10', 'ox_12', 'ox_14', 'ox_16', 'ox_18', 'ox_20', 'ox_22', 'ox_00'];
-  it('🔴 en la grilla, una celda por hora (02:00 … 00:00), seguidas y del rango del O₂ (0–20)', () => {
+  it('🔴 en la grilla, una celda por hora (02:00 … 00:00), seguidas y del rango del O₂ (2,5–10)', () => {
     const cs = OX.map((k) => Number(celda('Sala 2', k).getAttribute('data-c')));
     expect(cs).toEqual(cs.map((_c, i) => cs[0] + i));
-    OX.forEach((k) => expect([celda('Sala 2', k).min, celda('Sala 2', k).max], k).toEqual(['0', '20']));
+    OX.forEach((k) => expect([celda('Sala 2', k).min, celda('Sala 2', k).max], k).toEqual(['2.5', '10']));
   });
   it('🔴 se guarda lo tecleado a una hora nueva, y en la hoja va a su columna', () => {
     pon('Sala 2', { ox_04: 5.7, ox_20: 4.6, ox_06: 5.2 });
@@ -279,14 +279,14 @@ describe('📋 Copiar Wsp · el botón', () => {
     ponZ('Torre', { ox_06: '5.4', ox_08: '61' });
     avisos.length = 0;
     expect(H.saveMadSalasGrid()).toBe(-1);
-    expect(avisos.at(-1)).toContain('Sala 3 · Oxígeno 8:00: 55 mg/L está fuera de rango (permitido 0 a 20 mg/L). Y 1 celda(s) más');
+    expect(avisos.at(-1)).toContain('Sala 3 · Oxígeno 8:00: 55 mg/L está fuera de rango (permitido 2.5 a 10 mg/L). Y 1 celda(s) más');
     const celda = document.querySelector('#fp-zonas [name="zg_' + zon('Torre') + '_ox_08"]');
     expect(celda.classList.contains('inp-bad')).toBe(true);
     await H.madSalasCopiarWsp();
     expect(copiado).toContain('Oxígeno: 5,3');
     expect(copiado).not.toMatch(/\b(20|55|61)\b(?!\/)/);
     expect(avisos.at(-1)).toContain('Sala 3, oxígeno 8:00 (55); Torre, oxígeno 8:00 (61)');
-    pon('Sala 3', { ox_08: '5.5' }); ponZ('Torre', { ox_08: '20' });   // el tope mismo vale
+    pon('Sala 3', { ox_08: '5.5' }); ponZ('Torre', { ox_08: '10' });   // el tope mismo vale
     expect(H.saveMadSalasGrid()).not.toBe(-1);
     expect(celda.classList.contains('inp-bad')).toBe(false);
   });

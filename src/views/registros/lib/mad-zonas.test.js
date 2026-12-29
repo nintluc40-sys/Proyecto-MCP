@@ -119,11 +119,11 @@ describe('Maduración · Zonas · la grilla', () => {
     expect(filas).toHaveLength(22);
     // Las doce temperaturas y los doce O₂ (cada 2 h desde el 21-12), en cada fila, con el rango de las salas.
     for (let zi = 0; zi < 22; zi++) {
-      expect(celZ(zi, 'temp_02').max).toBe('40');
+      expect(celZ(zi, 'temp_02').max).toBe('36');
       expect(celZ(zi, 'temp_00')).not.toBeNull();
-      expect(celZ(zi, 'ox_06').max).toBe('20');
+      expect(celZ(zi, 'ox_06').max).toBe('10');
       expect(celZ(zi, 'ox_00')).not.toBeNull();
-      expect(celZ(zi, 'ox_02').max).toBe('20');
+      expect(celZ(zi, 'ox_02').max).toBe('10');
       expect(celZ(zi, 'ox_22')).not.toBeNull();
     }
     expect(filas[18].textContent).toContain('Colector 3 (RAS)');
@@ -182,6 +182,25 @@ describe('Maduración · Zonas · guardar', () => {
     expect(H.saveMadSalasGrid({ silent: true })).toBe(1);
     expect(zonas().map((x) => x.zona)).toEqual(['Reservorio 2']);
     expect(avisos.at(-1).tipo).toBe('warn');
+  });
+
+  /* 2026-12-29 (usuario) · «un límite … para que no se puedan mandar valores por ejemplo de oxígeno: 20, 202, 2,0, 45 … y en temperatura, 333, 335, 3,3». */
+  it('🔴 29-12 · O₂ de 2,5 a 10 y temperatura de 20 a 36, en las salas, en las de desove y en los reservorios', () => {
+    const prueba = (c, v) => { c.value = v; const r = H.saveMadSalasGrid(); const mal = c.classList.contains('inp-bad'); c.value = ''; return [r === -1, mal]; };
+    const ox = [celS(0, 'ox_06'), celZ(0, 'ox_06'), celZ(16, 'ox_06')];
+    const temp = [celS(0, 'temp_02'), celS(0, 'ent_02'), celS(0, 'amb_02'), celZ(0, 'temp_02'), celZ(16, 'temp_02')];
+    ox.forEach((c) => {
+      ['20', '202', '2.0', '45', '2.4', '10.1', '0'].forEach((v) => expect(prueba(c, v), c.name + ' ' + v).toEqual([true, true]));
+      expect([c.min, c.max]).toEqual(['2.5', '10']);
+    });
+    temp.forEach((c) => {
+      ['333', '335', '3.3', '19.9', '36.1', '0'].forEach((v) => expect(prueba(c, v), c.name + ' ' + v).toEqual([true, true]));
+      expect([c.min, c.max]).toEqual(['20', '36']);
+    });
+    expect(H.loadMad('salas').concat(H.loadMad('zonas'))).toEqual([]);
+    ox.forEach((c, i) => { c.value = ['2.5', '10', '5.4'][i]; });
+    temp.forEach((c, i) => { c.value = ['20', '36', '25.2', '34.2', '20'][i]; });
+    expect(H.saveMadSalasGrid()).toBeGreaterThan(0);
   });
 
   it('🆕 26-11 · las áreas (Colector 1 (RAS), Agua de playa) se guardan como un reservorio: sin tanque', () => {

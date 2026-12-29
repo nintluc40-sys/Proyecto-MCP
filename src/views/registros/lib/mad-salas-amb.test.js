@@ -2,7 +2,7 @@
 /* MADURACIÓN · 🏠 SALAS · LA TEMPERATURA AMBIENTE (2026-12-10, usuario).
    «a lado de cada hora … otra columna denominada: Amb.»: el usuario registra la temperatura de la sala y a su lado la del
    ambiente, cada 2 horas. En la hoja «Maduración Sala», 12 columnas nuevas AL FINAL («Temperatura ambiente 2:00» … «0:00»):
-   la llave del GAS es posicional [0,1] y añadir al final no mueve nada. Mismo rango que la de la sala (0–40 °C): fuera de él
+   la llave del GAS es posicional [0,1] y añadir al final no mueve nada. Mismo rango que la de la sala (20–36 °C): fuera de él
    se marca y no se guarda. Con ellas la hoja tiene 34 columnas y el tope del GAS (LIMITS.mad.maxCols) sube a 40.
    Arnés: el de mad-salas-toneladas.test.js. Cifras inventadas. */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';

@@ -21568,7 +21568,9 @@ const _SALA_OX_KEYS   = ["ox_02","ox_04","ox_06","ox_08","ox_10","ox_12","ox_14"
 const _SALA_OX_ANTES  = ["ox_06","ox_12","ox_18","ox_00"];
 /* 2026-12-25 (diagnóstico, punto 60; usuario: «Avisar y no guardarla») · un O₂ fuera de [_SALA_OX_MIN, _SALA_OX_MAX] se RECORTABA a 20
    sin decirlo: «55» por «5.5» llegó a la hoja como 20 (15 lecturas). Ahora, como la temperatura: en rojo, no se guarda y se dice. */
-const _SALA_OX_MIN = 0, _SALA_OX_MAX = 20;
+/* 2026-12-29 (usuario: «un límite en las cantidades de O2 y temperatura … para que no se puedan mandar») · 2,5–10 mg/L (antes 0–20): pasaban
+   «20» y «2,0». La más baja de la hoja es 2,5 y la más alta creíble, 9,1. */
+const _SALA_OX_MIN = 2.5, _SALA_OX_MAX = 10;
 /** Lee una celda de O₂ de Salas o Zonas: su número, "" si está vacía o fuera de rango (anotada en `fuera` y en rojo). */
 function _madLeeOx(el, k, sitio, fuera){
   const v = el ? el.value : "", n = parseFloat(v);
@@ -21579,7 +21581,7 @@ function _madLeeOx(el, k, sitio, fuera){
 }
 const _SALA_OX_NUEVAS = _SALA_OX_KEYS.filter(function(k){ return _SALA_OX_ANTES.indexOf(k) === -1; });
 /* 2026-12-10 (usuario) · LA TEMPERATURA AMBIENTE, cada 2 horas: «a lado de cada hora … otra columna denominada: Amb.», la de la
-   sala y a su lado la del ambiente. Una por cada hora de temperatura, en el MISMO orden; mismo rango (0–40 °C) y misma regla:
+   sala y a su lado la del ambiente. Una por cada hora de temperatura, en el MISMO orden; mismo rango y misma regla:
    fuera de rango se marca y no se guarda. En la hoja van AL FINAL (ver buildMadPayload): la llave es posicional [0,1]. */
 const _SALA_AMB_KEYS  = _SALA_TEMP_KEYS.map(function(k){ return k.replace("temp_", "amb_"); });
 /* 2026-12-10 noche (usuario) · LA TEMPERATURA DE ENTRADA DEL AGUA, cada 2 horas, «similar a la temperatura AMB.», bajo la misma
@@ -21594,9 +21596,10 @@ const _SALA_ENT_KEYS  = _SALA_TEMP_KEYS.map(function(k){ return k.replace("temp_
    entre 28,8 y 28,9, tiene toda la pinta de ser eso) y con el tope en 40 se habría guardado
    como 40, una cifra plausible y falsa. Es la regla R2 de las fichas estándar —«ya NO se
    recorta al rango»—, que esta grilla nunca había adoptado: la celda se marca y no se guarda.
-   El oxígeno conserva su tratamiento: la decisión fue sólo sobre la temperatura. */
-const _SALA_TEMP_MIN  = 0;
-const _SALA_TEMP_MAX  = 40;
+   2026-12-29 (usuario) · 20–36 °C (antes 0–40), en salas (agua, entrada y ambiente), zonas de desove y reservorios: pasaban «3,3»,
+   «38,1» o «39,1»; lo normal en la hoja va de 26 a 35. El O₂, igual, con el suyo (_SALA_OX_MIN). */
+const _SALA_TEMP_MIN  = 20;
+const _SALA_TEMP_MAX  = 36;
 
 function renderMadSalas(){
   const fp = document.getElementById("fp-salas");
@@ -21644,7 +21647,7 @@ function renderMadSalas(){
       + `<td class="sal-amb"><input class="pinp" type="number" name="sg_${si}_${_SALA_AMB_KEYS[ki]}" data-r="${si}" data-c="${6+3*ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,_SALA_AMB_KEYS[ki])}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-" title="Temperatura ambiente"></td>`
     ).join("");
     const oxCells = _SALA_OX_KEYS.map((k,ki) =>
-      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${40+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="0" max="20" step="0.01" inputmode="decimal" placeholder="-"></td>`
+      `<td><input class="pinp" type="number" name="sg_${si}_${k}" data-r="${si}" data-c="${40+ki}" onpaste="madGridPaste(event,'salas')" value="${vl(d,k)}" min="${_SALA_OX_MIN}" max="${_SALA_OX_MAX}" step="0.01" inputmode="decimal" placeholder="-"></td>`
     ).join("");
     return `<tr>
       <td class="tqc" style="font-size:10px;min-width:60px">${escapeHtml(sala)}</td>
@@ -22206,7 +22209,7 @@ function _madZonasTablaHTML(fecha){
       `<td><input class="pinp" type="number" name="zg_${zi}_${k}" data-r="${zi}" data-c="${100+ki}" onpaste="madGridPaste(event,'zonas')" value="${vl(d,k)}" min="${_SALA_TEMP_MIN}" max="${_SALA_TEMP_MAX}" step="0.1" inputmode="decimal" placeholder="-"></td>`
     ).join("");
     const oxCells = _SALA_OX_KEYS.map((k,ki) =>
-      `<td><input class="pinp" type="number" name="zg_${zi}_${k}" data-r="${zi}" data-c="${112+ki}" onpaste="madGridPaste(event,'zonas')" value="${vl(d,k)}" min="0" max="20" step="0.01" inputmode="decimal" placeholder="-"></td>`
+      `<td><input class="pinp" type="number" name="zg_${zi}_${k}" data-r="${zi}" data-c="${112+ki}" onpaste="madGridPaste(event,'zonas')" value="${vl(d,k)}" min="${_SALA_OX_MIN}" max="${_SALA_OX_MAX}" step="0.01" inputmode="decimal" placeholder="-"></td>`
     ).join("");
     return `<tr${primera && zi ? ' style="border-top:2px solid #cbd5e1"' : ''}>
       <td class="tqc" style="font-size:10px;min-width:120px">${primera ? escapeHtml(f.zona) : ""}</td>

@@ -655,8 +655,9 @@ temperatura del tanque, con su Entrada y su Ambiente, y el último O₂ del día
 Playa, Colector 1 (RAS), Reservorio 1 y 2, Colector 3 (RAS) y Torre, en ese orden, una línea por área con «temperatura; oxígeno». Se toman con la
 misma regla que las salas; si su hora no es la de la cabecera, va al lado, y la lectura que falta sale «—». El área
 Ambiente y los tanques de las salas de desove no salen. El aviso dice qué sala o área no está guardada o sincronizada, y
-(2026-12-25) qué temperatura u oxígeno está fuera de rango y por eso no va en el mensaje: un O₂ que no esté entre 0 y 20
-tampoco se guarda, como la temperatura (antes se recortaba a 20 sin avisar). El 📋 Copiar Wsp de 🛢 Tanques, con
+(2026-12-25) qué temperatura u oxígeno está fuera de rango y por eso no va en el mensaje: un O₂ que no esté entre 2,5 y 10
+mg/L tampoco se guarda, como la temperatura que no esté entre 20 y 36 °C (límites del 2026-12-29, usuario; antes, 0–20 y 0–40),
+en las salas, las zonas de desove y los reservorios. El 📋 Copiar Wsp de 🛢 Tanques, con
 «Temperaturas de Salas» marcado, lleva las mismas áreas extras, leídas de la hoja «Maduración Zonas».
 **📋 Copiar Wsp de 📥 Ingreso, 🔀 Movimientos y 🥚 Desoves** (`madIngCopiarWsp`, `madMovCopiarWsp`, `madDesCopiarWsp`): al revés que el
 de Salas, no copian la pantalla, sino lo que hay en la HOJA de la fecha de la ficha; sin conexión no copian nada, y si quedan filas de ese
