@@ -9,7 +9,7 @@
    ============================================================ */
 import { describe, it, expect } from 'vitest';
 import { evolucion, tramosDe, VARIABLES, variableDe, hojasDeEvolucion, MAX_COMPARADOS, rotuloDe } from './operativo.evolucion.js';
-import { kpiCopula, kpiReproduccion, kpiMortalidad, normalizarFiltro, periodoDe } from './operativo.tablero.js';
+import { kpiCopula, kpiReproduccion, kpiMortalidad, normalizarFiltro, indiceDeFiltro, periodoDe } from './operativo.tablero.js';
 import { graficoVivos } from './operativo.kpis.js';
 import { modeloOperativo, serieDiaria, diasDeTanque } from './operativo.data.js';
 import { partesConHembras } from './operativo.mareas.js';
@@ -153,6 +153,25 @@ describe('📈 Evolución · cada punto es la tarjeta de su variable en ese tram
     expect(C.series[0].datos[i]).toBe(kpiMortalidad(SERIE, sem, F({ sala: 'Sala 1' }), PARTES).periodo.muertos);
     expect(C.series[0].datos[i]).toBe(3);
     expect(C.series[0].unidad).toBe('muertes registradas');
+  });
+
+  /* Punto 13 (2026-12-28, usuario) · la tasa SÍ se filtra por el origen del lote (A26), y la nota decía que contaba entera */
+  it('🔴 mortalidad con piscina o camaronera: se filtra y no dice lo contrario; el sexo y lo que no se aplica, sí se dice', () => {
+    const de = (r, camaronera, piscina) => ({ ...r, 'Camaronera origen': camaronera, 'Piscina Broodstock': piscina });
+    const M2 = modeloOperativo([de(ING('2026-08-01', 'QA', 'Sala 1', 1, 10, 10), 'X', '901'), de(ING('2026-08-01', 'QB', 'Sala 4', 1, 50, 50), 'Y', '902'),
+      TQ('2026-09-15', 'Sala 1', 1, { 'Hembras muertas': 2 })], { hoy: FOTO, fecha: FOTO });
+    const con = (o) => {
+      const F2 = normalizarFiltro(o, indiceDeFiltro(M2));
+      const R = evolucion({ M: M2, serie: serieDiaria(M2.fuentes, sumarDias(P.desde, -1), P.hasta), partes: diasDeTanque(M2.fuentes.tanques), copulas: [], clima: [], periodo: P, F: F2 }, { a: 'mortalidad' });
+      return { total: R.series[0].total, nota: R.notas.find((n) => /^Mortalidad no se separa/.test(n)) || '' };
+    };
+    expect(con({}).total).toBe(1.67);   // sin filtro, 2 de 120
+    for (const o of [{ piscina: '901' }, { camaronera: 'X' }]) {
+      expect(con(o).total).toBe(10);   // 2 de los 20 del lote QA: el filtro sí se aplica
+      expect(con(o).nota).toBe('');
+    }
+    expect(con({ piscina: '901', sexo: 'hembras' }).nota).toBe('Mortalidad no se separa por sexo: cuenta entero.');
+    expect(con({ sala: 'Sala 1', piscina: '901', camaronera: 'X' }).nota).toBe('Mortalidad no se separa por piscina, camaronera: cuenta entero.');
   });
 
   it('🔴 vivos: un NIVEL; el punto de la semana es el del último día del tramo, el del período el de la tarjeta', () => {

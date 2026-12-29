@@ -207,8 +207,10 @@ export const VARIABLES = [
       return v === undefined ? null : v;
     },
     unidadCon: (F) => (haySala(F) ? 'muertes registradas' : '%'),
-    // con sala, los partes de esa sala o tanque, de TODOS sus lotes; sin sala, la tasa del libro, que sólo separa por lote
-    ignora: (F) => (haySala(F) ? filtrosNoAplicados(F, ['sala', 'tanque']) : filtrosNoAplicados(F, ['lote', 'codigo'])),
+    /* Con sala, los partes de esa sala o tanque, de TODOS sus lotes; sin sala, la tasa del libro, por lote y, por el origen
+       de cada lote, piscina y camaronera (A26; hasta el 2026-12-28 la nota decía que no). No es `ignoraDeMortalidad`: aquella
+       calla el SEXO porque su gráfico lo dice en una nota propia, y aquí no la hay. */
+    ignora: (F) => filtrosNoAplicados(F, haySala(F) ? ['sala', 'tanque'] : ['lote', 'codigo', 'piscina', 'camaronera']),
     noAplica: (ctx, F) => { const g = graficoMortalidad(ctx.serie, ctx.periodo, F, ctx.partes); return g.aplica ? '' : g.nota; } },
   // ── Alimentación
   { clave: 'racion', grupo: 'Alimentación', etiqueta: 'Ración planificada', unidad: 'kg/día', tipo: 'promedio', comparar: ['lote', 'sala'],
