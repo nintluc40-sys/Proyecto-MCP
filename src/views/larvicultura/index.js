@@ -504,7 +504,7 @@ export function larviculturaView(root) {
     // Datos de los gráficos adicionales (alcance corrida+módulo, todos los tanques)
     popData = buildPopData(d.byCor); // SIEMPRE historia completa (inicial vs actual real)
     pStats = popStats(popData);
-    scoreItems = buildScoreItems(wByCor, d.tanques, vars);
+    scoreItems = buildScoreItems(wByCor, d.tanques, vars, d.byCor);
     // Composición y Manejo de agua siguen al tanque elegido (wRows = filas del
     // tanque en la ventana); sin tanque, promedio del módulo (wByCor).
     // El Centro algal queda a nivel módulo (por estadío temprano es muy disperso por tanque).

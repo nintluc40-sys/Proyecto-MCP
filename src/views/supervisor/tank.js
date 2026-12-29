@@ -413,9 +413,11 @@ export function renderTank(ctx, mod, tq) {
     // Supervivencia diaria consistente con el KPI y la definición del sistema:
     // población del día / población inicial × 100 (en vez de la columna cruda
     // "Supervivencia", que podía estar dispersa y dejar el gráfico vacío).
+    // Sin supervivencia en el KPI (sólo el conteo de siembra, A22) tampoco la hay aquí: la gráfica decía 100 % junto a
+    // un «—». Desde el 2.º conteo la línea arranca en el 100 % de la siembra (2026-12-28, usuario).
     const sv = {
       labels: pop.labels,
-      values: (s.popFirst && s.popFirst > 0)
+      values: s.sv !== null
         ? pop.values.map((p) => Math.min((p / s.popFirst) * 100, 100))
         : pop.values.map(() => null),
     };
@@ -713,7 +715,7 @@ export function renderTank(ctx, mod, tq) {
         const fdays = [...new Set(ownRows.map(gFec).filter(Boolean))].sort((a, b) => (parseAnyDate(a) || 0) - (parseAnyDate(b) || 0));
         const popv = fdays.map((d) => { const rs = ownRows.filter((r) => gFec(r) === d); for (let i = rs.length - 1; i >= 0; i--) { const v = gPop(rs[i]); if (v !== null && v !== undefined) return v; } return null; });
         // SV pop-based (coherente con el KPI y el gráfico de Supervivencia).
-        const svv = popv.map((p) => (p !== null && s.popFirst && s.popFirst > 0) ? Math.min((p / s.popFirst) * 100, 100) : null);
+        const svv = popv.map((p) => (p !== null && s.sv !== null) ? Math.min((p / s.popFirst) * 100, 100) : null);
         const H = 7;
         const lastSv = [...svv].reverse().find((v) => v != null);
         // Ni la SUPERVIVENCIA ni la POBLACIÓN pueden crecer: no hay natalidad en el cultivo.

@@ -10,7 +10,7 @@
    veredicto compuesto (OT5).
    ============================================================ */
 import { tankStats, tanksOf, rowsOutOfDispatch } from './stats.js';
-import { iclSeries } from './params.js';
+import { iclSeries, svPopByDay } from './params.js';
 import { colorFor, breadcrumb, fmtPop } from './ui.js';
 import { esc } from '../../core/format.js';
 import { parseAnyDate } from '../../core/dates.js';
@@ -180,9 +180,10 @@ export function renderOmTex(ctx, mod) {
     const plgs = ownRows.map((r) => parseNum(r, PLG_KEYS)).filter((v) => v !== null);
     const iclVals = iclSeries(ownRows).values.filter((v) => v !== null && v !== undefined);
     const incrs = [...tankIncrByDate(ownRows).values()];
-    // `popFirst` viaja con el tanque para poder derivar su supervivencia POR FECHA en la
-    // tendencia (pob. del día ÷ pob. inicial), con la misma regla que `tankStats.sv`.
-    groups[brand].tanks.push({ tq, lRows: ownRows, pop: ts.pop, popFirst: ts.popFirst, sv: ts.sv, def: mean(defs), icl: mean(iclVals), plg: mean(plgs), incr: mean(incrs) });
+    // `baseRows` = las filas del tanque en TODA la corrida, sin el filtro de fecha: la tendencia deriva de ellas la
+    // supervivencia por fecha, y la siembra puede quedar fuera de la ventana.
+    const baseRows = ctx.larvCM.filter((r) => getField(r, F.modulo) === mod && (!corrida || getField(r, F.corrida) === corrida) && getField(r, F.tanque) === tq);
+    groups[brand].tanks.push({ tq, lRows: ownRows, baseRows, pop: ts.pop, sv: ts.sv, def: mean(defs), icl: mean(iclVals), plg: mean(plgs), incr: mean(incrs) });
     ts.lotes.forEach((l) => groups[brand].lotes.add(l));
   });
 
@@ -326,17 +327,12 @@ export function renderOmTex(ctx, mod) {
     if (v.trend === 'col') {
       tanksB.forEach((t) => t.lRows.forEach((r) => { const val = parseNum(r, v.keys); if (val !== null && (!v.pos || val > 0)) push(getField(r, F.fecha), val); }));
     } else if (v.trend === 'sv') {
-      // Supervivencia por fecha DERIVADA de la población: última población del día ÷
-      // población inicial del tanque × 100 (tope 100), la misma regla que el KPI y el
-      // gráfico de la vista Tanque. Cada tanque aporta un punto por día con población.
+      // Supervivencia por fecha DERIVADA de la población con la regla oficial (A22, `svPopByDay`), la de la tabla de esta
+      // misma pantalla. Cada tanque aporta un punto por día con conteo: el 0 cuenta como 0 (antes se saltaba y la curva
+      // se quedaba en el último positivo) y el día de su siembra no aporta (2026-12-28, usuario).
       tanksB.forEach((t) => {
-        if (!t.popFirst || t.popFirst <= 0) return;
-        const lastByDay = new Map();
-        [...t.lRows].sort(byDateAsc).forEach((r) => {
-          const f = getField(r, F.fecha), p = parseNum(r, F.poblacion);
-          if (f && p !== null && p > 0) lastByDay.set(f, p);
-        });
-        lastByDay.forEach((p, f) => push(f, Math.min((p / t.popFirst) * 100, 100)));
+        const dias = [...new Set(t.lRows.filter((r) => parseNum(r, F.poblacion) !== null).map((r) => getField(r, F.fecha)).filter(Boolean))];
+        svPopByDay(t.baseRows, dias).forEach((val, i) => push(dias[i], val));
       });
     } else if (v.trend === 'icl') {
       tanksB.forEach((t) => { const s = iclSeries(t.lRows); s.days.forEach((d, i) => push(d, s.values[i])); });

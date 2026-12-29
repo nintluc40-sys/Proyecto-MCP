@@ -15,7 +15,7 @@ import { parseAnyDate, dayNum, rangeLabel } from '../../core/dates.js';
 import { makeChart } from '../../core/charts.js';
 import { avg, natCmpEs } from '../../core/util.js';
 import { diasDesde, proyeccionSinSubir } from '../../core/proyeccion.js';
-import { dailySeries, lastState, iclOf, compositeScore } from './compute.js';
+import { dailySeries, lastState, iclOf, compositeScore, buildTrendKpis } from './compute.js';
 import { ACCENT, NEUTRAL, SEM, CAT, catColor } from './palette.js';
 import { DEFORMIDAD_CORTES } from '../../core/format.js';
 
@@ -69,13 +69,16 @@ export function popStats(popData) {
   return { totalCurr, totalInit, pctLoss, validTanks, bestTank };
 }
 
-/** Score por tanque = 70% ICL + 30% Supervivencia (mayor = mejor). */
-export function buildScoreItems(byCor, tanks, vars) {
+/** Score por tanque = 70% ICL + 30% Supervivencia (mayor = mejor).
+ *  La supervivencia es la de la tarjeta (la regla oficial, A22), no la última celda de la columna, que puede ser de días
+ *  antes que el último conteo (2026-12-28, usuario). Por eso `todas` son las filas SIN la ventana de días de `byCor`: la
+ *  siembra suele quedar fuera de ella. */
+export function buildScoreItems(byCor, tanks, vars, todas = byCor) {
   return tanks.map((tq) => {
     const tRows = byCor.filter((r) => getField(r, F.tanque) === tq);
-    const last = lastState(dailySeries(tRows, vars), vars);
-    const icl = iclOf(last, vars);
-    const surv = lastNum(tRows, F.supervivencia);
+    const daily = dailySeries(tRows, vars);
+    const icl = iclOf(lastState(daily, vars), vars);
+    const surv = buildTrendKpis(daily, todas.filter((r) => getField(r, F.tanque) === tq), vars).surv.cur;
     return { tank: tq, score: compositeScore(icl, surv), icl, surv };
   }).filter((x) => x.score !== null).sort((a, b) => b.score - a.score);
 }
