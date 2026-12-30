@@ -39866,16 +39866,48 @@ function _renderBlancoDespacho(fp, d, _tqn, tec, _corrida, fecha, lbl){
    lo que la ficha recogió al cargarse (_blancoState.orig), en la misma forma, para no preguntar por un registro intacto. */
 function _blancoTomarPantalla(){
   if(!_blancoState || curTab !== "blanco") return;
-  try{ const d = collectBlanco(); if(d) _blancoState.data = Object.assign({}, _blancoState.data, d); }catch(_){}
+  try{
+    const d = collectBlanco(); if(!d) return;
+    /* 30-12 (punto 1) · un número que no se entiende («1e») se recoge VACÍO: al volver a la pestaña la casilla salía en blanco y se enviaba
+       como un borrado. Se queda el valor que tenía, y se dice. */
+    const malos = _blancoNoNumeros();
+    malos.forEach(function(i){ delete d[i.name]; });
+    _blancoState.data = Object.assign({}, _blancoState.data, d);
+    if(malos.length) toast("📝 Blanco: «" + _nombreDeCampo(malos[0]) + "»" + (malos.length > 1 ? " y " + (malos.length - 1) + " campo(s) más" : "") + " no era un número que se entienda: se deja el valor que tenía.", "warn", 6500);
+  }catch(_){}
 }
 function _blancoEditado(){
   if(!_blancoState || !_blancoState.orig) return false;
+  if(curTab === "blanco" && _blancoNoNumeros().length) return true;   // 30-12 (punto 1) · algo tecleado hay, aunque no se entienda
   _blancoTomarPantalla();
   const actual = {};
   Object.keys(_blancoState.orig).forEach(function(k){ actual[k] = _blancoState.data[k] == null ? "" : _blancoState.data[k]; });
   return JSON.stringify(actual) !== JSON.stringify(_blancoState.orig);
 }
 const BLANCO_SIN_ENVIAR = "📝 Blanco tiene correcciones SIN ENVIAR: si sigues, se pierden.\n\nAceptar = seguir y perderlas.\nCancelar = quedarte, con lo tecleado (☁️ las envía).";
+/* 30-12 (punto 1; usuario: «No enviar y avisar») · Blanco no pasaba las comprobaciones de las fichas: un «1e» viajaba como borrado y vaciaba
+   el valor bueno de la hoja, y un 250 en un % salía como 100, las dos veces con «✅». Ahora, como en las fichas, se marca y no se envía. */
+function _blancoNoNumeros(){
+  return Array.from(document.querySelectorAll('#fp-blanco input[type="number"][name]')).filter(function(i){ return !!(i.validity && i.validity.badInput); });
+}
+/* Fuera de los límites de su casilla, sólo lo que se CAMBIÓ: un valor antiguo que ya estaba fuera no impide corregir otra cosa. */
+function _blancoFueraDeRango(data){
+  const orig = (_blancoState && _blancoState.orig) || {}, fuera = [];
+  document.querySelectorAll('#fp-blanco input[type="number"][name]').forEach(function(i){
+    const v = data[i.name], hay = v !== "" && v !== null && v !== undefined;
+    const mal = hay && String(v) !== String(orig[i.name]) && ((i.min !== "" && Number(v) < Number(i.min)) || (i.max !== "" && Number(v) > Number(i.max)));
+    if(mal) fuera.push(i);
+  });
+  return fuera;
+}
+/* Lo que se va a borrar de la hoja, con su columna y su tanque (y la hora, en Parámetros), para preguntarlo antes. */
+function _blancoBorradosTxt(payload, esCtrl){
+  const l = [];
+  payload.rows.forEach(function(r, k){
+    (payload.vaciar[k] || []).forEach(function(c){ l.push("• " + ((payload.headers || [])[c] || "columna " + (c + 1)) + " · " + (esCtrl ? r[4] + " · " + r[1] : r[3])); });
+  });
+  return l.slice(0, 8).join("\n") + (l.length > 8 ? "\n… y " + (l.length - 8) + " más" : "");
+}
 function collectBlanco(){
   if(!_blancoState) return null;
   const fp = document.getElementById("fp-blanco");
@@ -39884,9 +39916,7 @@ function collectBlanco(){
   fp.querySelectorAll("[name]").forEach(el => {
     if(el.type === "number"){
       if(el.value === ""){ data[el.name] = ""; return; }
-      const lo = el.min !== "" ? parseFloat(el.min) : -1e9;
-      const hi = el.max !== "" ? parseFloat(el.max) :  1e9;
-      data[el.name] = sanitizeNum(el.value, lo, hi);
+      data[el.name] = sanitizeNum(el.value);   // 30-12 (punto 1) · sin recortar a los límites de la casilla: lo de fuera se avisa (_blancoFueraDeRango)
     } else if(el.type === "date"){
       data[el.name] = isValidDate(el.value) ? el.value : "";
     } else if(el.type === "time"){
@@ -39953,12 +39983,22 @@ async function syncBlanco(){
   /* 2026-11-13 (punto 27; usuario: «Bloquear y decirlo») · sin fecha válida, el envío tomaba la de otra ficha —la de HOY— y la
      corrección de un día pasado PISABA la fila de hoy de esos tanques. */
   { const _fe = _fechaFichaError("fp-blanco"); if(_fe){ toast("⚠️ Blanco: " + _fe + ". No se envió: corrígela.", "warn", 6500); return; } }
+  if(_avisoNumerosMalos(_numerosMalos("#fp-blanco"), "Blanco no se envió")) return;   // 30-12 (punto 1); quita además el rojo de antes
+  {
+    const _fr = _blancoFueraDeRango(data);
+    if(_fr.length){
+      _fr.forEach(function(i){ if(i.classList) i.classList.add("inp-bad"); });
+      const i = _fr[0];
+      toast("⚠️ Blanco: «" + _nombreDeCampo(i) + "» está fuera de rango: " + data[i.name] + " (permitido " + (i.min !== "" ? i.min : "−∞") + " a " + (i.max !== "" ? i.max : "∞") + ")." + (_fr.length > 1 ? " Y " + (_fr.length - 1) + " campo(s) más." : "") + " No se envió: corrígelo.", "err", 8000);
+      return;
+    }
+  }
   const url = gasUrl();
   if(!url){ toast("Configura la URL de Google Apps Script","warn"); return; }
   if(!isValidGasUrl(url)){ toast("URL inválida","err"); return; }
   if(!syncRateOk()) return;
 
-  const ficha = _blancoState.ficha;
+  const ficha = _blancoState.ficha, mod = curMod, estado = _blancoState;
   setSyncUI("pend","Sincronizando Blanco…");
 
   /* 2026-11-13 (punto 13) · el envío se arma con lo de PANTALLA, sin escribir nada. Antes se guardaba la corrección ENCIMA de la
@@ -39976,6 +40016,10 @@ async function syncBlanco(){
       setSyncUI("idle","Sin cambios"); toast("ℹ️ Blanco: no hay cambios que enviar; el registro está como se cargó.","info",4500); return;
     }
     payload = Object.assign({}, payload, { rows: _dif.rows, vaciar: _dif.vaciar });
+    // 30-12 (punto 1; usuario: «Sí, preguntar antes») · borrar en la hoja se confirma, diciendo qué
+    if(_dif.vaciadas && !confirm("📝 Blanco: vas a BORRAR " + _dif.vaciadas + " valor(es) de la hoja:\n\n" + _blancoBorradosTxt(payload, ficha === "params") + "\n\nAceptar = borrarlos y enviar la corrección.\nCancelar = no enviar nada y seguir en Blanco.")){
+      setSyncUI("idle","Blanco sin enviar"); return;
+    }
     if(_dif.vaciadas && (await _madIngGasAlDia(url)) !== true){
       setSyncUI("idle","Blanco sin enviar"); toast(BLANCO_GAS_SIN_VACIAR, "warn", 9000); return;
     }
@@ -39986,15 +40030,21 @@ async function syncBlanco(){
   }
   const opts = {};
   sent = await postPayload(payload, url, opts);
-  if(sent){
-    pushHist(curMod, ficha, data);
+  if(!sent && opts.outcome === "queued"){
+    /* 30-12 (punto 1; usuario: «Darla por encolada») · en la cola ya está a salvo y sale sola. Blanco seguía diciendo «SIN ENVIAR» y el
+       Historial, lo de antes. Se vacía sólo si sigue siendo el mismo registro: se pudo abrir otro mientras se enviaba. */
+    pushHist(mod, ficha, data);
+    if(_blancoState === estado){ _blancoState = null; renderBlanco(); }
+    _syncNotOkUI("queued");
+    toast("📤 Blanco: la corrección está en la cola y saldrá sola. No la repitas.", "info", 6000);
+  } else if(sent){
+    pushHist(mod, ficha, data);
     setSyncUI("ok","Blanco sincronizado ✔");
     setTimeout(()=> setSyncUI("idle","Todo sincronizado"), 3500);
     toast(_dif
       ? "✅ Corrección enviada: " + [_dif.cambiadas ? _dif.cambiadas + " celda(s) cambiada(s)" : "", _dif.vaciadas ? _dif.vaciadas + " vaciada(s)" : ""].filter(Boolean).join(" y ") + "; lo demás de la hoja no se tocó."
       : "✅ Registro actualizado en Google Sheets", "ok", 4500);
-    _blancoState = null;
-    renderBlanco();
+    if(_blancoState === estado){ _blancoState = null; renderBlanco(); }
   } else {
     _syncNotOkUI(opts.outcome, "Error al sincronizar Blanco", null, opts.gasMessage);
   }
