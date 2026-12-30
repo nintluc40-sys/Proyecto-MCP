@@ -544,3 +544,29 @@ describe('Desoves · qué cuenta como cambio (madDesCorreccionCambios)', () => {
     expect(r.vaciados).toEqual(['observaciones']);
   });
 });
+
+/* 30-12 (punto 8; usuario: «Sí, bloquear y avisar») · una N2 o N5 que no existe (31/11) llega VACÍA: la corrección se enviaba sin ella y decía que quedó registrada. */
+describe('Desoves · corregir con una fecha que no existe', () => {
+  // Como el navegador ante 31/11: el campo da "" y validity.badInput = true (happy-dom no lo hace), y dispara su «change».
+  const noExiste = (el) => { el.value = ''; Object.defineProperty(el, 'validity', { configurable: true, value: { badInput: true } }); H.madDesFechaNFija(el); };
+  it.each(['.md-fn2', '.md-fn5'])('🔴 %s: no se envía, se marca y se dice', async (sel) => {
+    sembrar([entrada('e1', 'ok', [{ ...DES_A, fechaN2: '2026-09-23', fechaN5: '2026-09-25' }])]);
+    abrir(0);
+    noExiste(q(sel));
+    q('.md-huevos').value = '6800';
+    await H.madDesCorregirGuardar();
+    expect(envios).toHaveLength(0);
+    expect(q(sel).classList.contains('inp-bad')).toBe(true);
+    expect(document.getElementById('md-report').textContent).toContain('no existe');
+    expect(q('.md-huevos').value, 'lo corregido se perdió').toBe('6800');
+  });
+  it('🔴 ni un desove posterior a hoy', async () => {
+    sembrar([entrada('e1', 'ok', [DES_A])]);
+    abrir(0);
+    document.getElementById('md-fecha').value = '2099-01-01';
+    q('.md-huevos').value = '6800';
+    await H.madDesCorregirGuardar();
+    expect(envios).toHaveLength(0);
+    expect(document.getElementById('md-report').textContent).toMatch(/posterior a hoy/);
+  });
+});

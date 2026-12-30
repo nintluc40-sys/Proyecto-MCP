@@ -16963,7 +16963,10 @@ async function _madDesCorregirGuardar(){
   try{ orig=JSON.parse(b.getAttribute("data-orig")||"{}")||{}; }catch(_){ orig={}; }
   const model=madDesCollect();
   const desove=(model.desoves||[])[0]||{};
-  const res=madDesValidar(model);
+  /* 30-12 (punto 8; usuario: «Sí, bloquear y avisar») · como el alta: una N2 o N5 que no existe (31/11) llega vacía, y la corrección se enviaba
+     sin esa fecha y decía «Corrección registrada (Fecha N5…)»; ni un desove posterior a hoy. */
+  const res=_madFechaPosterior(madDesValidar(model), model.fecha);
+  _madFechasSecMalas(res, "#fp-desoves .md-fn2, #fp-desoves .md-fn5", "Una «Fecha N2» o «Fecha N5»");
   if(res.errores.length){ _madDesPinta(res, 1); toast("Corrige los errores antes de guardar.","err",4000); return; }
   if(!(await _madDesEsperaCola())){ toast("La cola sigue enviándose: vuelve a pulsar ☁️ Guardar corrección en unos segundos.","warn",6000); return; }
   const h=_madDesEntradaLog(id, k);
