@@ -129,8 +129,8 @@ describe('El aviso al abrir el módulo', () => {
 
 describe('«☁️ Enviarlas»', () => {
   it('🔴 cada ficha va a SU hoja con SU fecha, queda enviada y el aviso desaparece', async () => {
-    ponFicha(1, 'calidad', ayer, { corrida: '600', 'mo_0': '5' });   // sin fecha propia: la del día en que se guardó
-    ponFicha(1, 'params', anteayer, { fecha: anteayer, 'od_0_02:00': '5.5' });
+    ponFicha(1, 'calidad', ayer, { corrida: '600', tec: 'Persona de prueba', 'mo_0': '5' });   // sin fecha propia: la del día en que se guardó
+    ponFicha(1, 'params', anteayer, { fecha: anteayer, corrida: '600', tec: 'Persona de prueba', 'od_0_02:00': '5.5' });
     await H.previasEnviar();
     const datos = envios.find((p) => /^Datos Larvicultura/.test(p.sheetName));
     const control = envios.find((p) => /^Control_Tanque/.test(p.sheetName));
@@ -162,7 +162,7 @@ describe('«☁️ Enviarlas»', () => {
 
   it('🔴 con la red caída va a la COLA, sigue pendiente, y la entrega lo concilia en SU día', async () => {
     // otro dato que la prueba anterior: un envío IDÉNTICO en menos de 30 s, postPayload lo da por ya enviado (doble clic)
-    ponFicha(1, 'calidad', ayer, { corrida: '601', 'mo_0': '6' });
+    ponFicha(1, 'calidad', ayer, { corrida: '601', tec: 'Persona de prueba', 'mo_0': '6' });
     red = 'caida';
     await H.previasEnviar();
     const cola = JSON.parse(almacen.getItem('larv4_syncqueue') || '[]');
@@ -220,5 +220,92 @@ describe('Entregas que cruzan la medianoche (la cola concilia en SU día)', () =
     almacen.setItem(H.ALGHIST_PRE + ayer, JSON.stringify([{ id: 'a1', ts: 1, data: { fecha: ayer } }, { id: 'a2', ts: 2, data: { fecha: ayer } }]));
     expect(H._reconcileMark({ kind: 'alg', keys: ['a1'] })).toBe(true);
     expect(JSON.parse(almacen.getItem(H.ALGHIST_PRE + ayer)).map((h) => h.id), 'sale el entregado; el otro sigue pendiente').toEqual(['a2']);
+  });
+});
+
+/* 30-12 (punto 7; usuario: «Pedir el dato y enviar») · «☁️ Enviarlas» dejaba salir fichas sin corrida ni técnico, que ☁️ y 🔄 no envían. */
+describe('«☁️ Enviarlas» · falta la corrida o el técnico', () => {
+  let preguntas, respuestas;
+  beforeEach(() => {
+    preguntas = []; respuestas = [];
+    window.prompt = globalThis.prompt = (m) => { preguntas.push(m); return respuestas.length ? respuestas.shift() : null; };
+  });
+  const col = (e, h) => e.rows[0][e.headers.indexOf(h)];
+  const TEC = 'Persona de prueba';
+
+  it('🔴 pregunta la corrida y el técnico diciendo módulo, día y ficha; los pone y envía', async () => {
+    ponFicha(3, 'calidad', ayer, { 'mo_0': '5' }); H.setMod(3);
+    respuestas = [' 610 ', TEC];
+    await H.previasEnviar();
+    expect(preguntas).toHaveLength(2);
+    expect(preguntas[0]).toContain('número de corrida de M03 del ' + ayer.slice(8) + '/' + ayer.slice(5, 7));
+    expect(preguntas[1]).toContain('nombre del técnico');
+    expect(envios).toHaveLength(1);
+    expect(String(col(envios[0], 'Corrida'))).toBe('610');
+    expect(JSON.stringify(envios[0].rows[0])).toContain(TEC);
+    expect(ficha(3, 'calidad', ayer).synced).toBe(true);
+  });
+
+  it('🔴 Cancelar (o vacío) deja ese día sin enviar y lo dice; el otro día sale', async () => {
+    ponFicha(1, 'calidad', anteayer, { 'mo_0': '5' });
+    ponFicha(1, 'calidad', ayer, { corrida: '611', tec: TEC, 'mo_0': '6' });
+    respuestas = ['  '];
+    await H.previasEnviar();
+    expect(envios.map((e) => e.rows[0][0])).toEqual([ayer]);
+    expect(ficha(1, 'calidad', anteayer).synced).toBe(false);
+    expect(avisos.some((a) => /1 ficha\(s\) de días anteriores siguen SIN ENVIAR/.test(a.msg))).toBe(true);
+  });
+
+  it('🔴 si otra ficha del mismo día lo lleva, se toma de ella sin preguntar, también en Parámetros', async () => {
+    ponFicha(1, 'calidad', ayer, { corrida: '612', tec: TEC, 'mo_0': '6' });
+    ponFicha(1, 'params', ayer, { 'od_0_02:00': '5.5' });
+    await H.previasEnviar();
+    expect(preguntas).toHaveLength(0);
+    const ctrl = envios.find((e) => /Control_Tanque/.test(e.sheetName));
+    expect(String(col(ctrl, 'Corrida'))).toBe('612');
+  });
+
+  it('🔴 lo contestado queda en la ficha: si el envío no sale, no se vuelve a preguntar', async () => {
+    ponFicha(1, 'calidad', ayer, { 'mo_0': '5' });
+    respuestas = ['613', TEC]; red = 'caida';
+    await H.previasEnviar();
+    expect([ficha(1, 'calidad', ayer).data.corrida, ficha(1, 'calidad', ayer).data.tec]).toEqual(['613', TEC]);
+    expect(ficha(1, 'calidad', ayer).synced).toBe(false);
+  }, 20000);
+
+  it('una ficha sin valores que enviar no pregunta nada', async () => {
+    ponFicha(1, 'desinfeccion', ayer, {});
+    ponFicha(1, 'plg', ayer, { 'pg_0': '' });
+    await H.previasEnviar();
+    expect(preguntas).toHaveLength(0);
+    expect(avisos.some((a) => /sin valores que enviar/.test(a.msg))).toBe(true);
+  });
+
+  it('🔴 Desinfección pide la corrida, no el técnico', async () => {
+    ponFicha(1, 'desinfeccion', ayer, { dx_4_obsgen: 'nota de prueba' });
+    respuestas = ['615'];
+    await H.previasEnviar();
+    expect(preguntas).toHaveLength(1);
+    expect(preguntas[0]).toContain('número de corrida');
+    expect(envios).toHaveLength(1);
+    expect(String(col(envios[0], 'Corrida'))).toBe('615');
+  });
+
+  it('🔴 dicha la corrida y no el técnico, las de Larvicultura se quedan', async () => {
+    ponFicha(1, 'calidad', ayer, { 'mo_0': '5' });
+    respuestas = ['614'];
+    await H.previasEnviar();
+    expect(preguntas).toHaveLength(2);
+    expect(envios).toHaveLength(0);
+  });
+
+  it('se pregunta todo antes del primer envío', async () => {
+    ponFicha(1, 'calidad', anteayer, { 'mo_0': '5' });
+    ponFicha(1, 'calidad', ayer, { 'mo_0': '6' });
+    const alPreguntar = [];
+    window.prompt = globalThis.prompt = () => { alPreguntar.push(envios.length); return 'X'; };
+    await H.previasEnviar();
+    expect(alPreguntar).toEqual([0, 0, 0, 0]);
+    expect(envios).toHaveLength(2);
   });
 });

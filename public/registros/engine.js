@@ -3174,14 +3174,47 @@ function _previasPintar(){
       + '<button class="btn" type="button" style="font-size:12px" onclick="previasDescartar()">🗑 Descartarlas</button></div>'
     : "";
 }
+/* 30-12 (punto 7; usuario: «Pedir el dato y enviar») · ☁️ y 🔄 no envían una ficha sin corrida, ni sin técnico (Desinfección no lo usa), y
+   «☁️ Enviarlas» sí: la fila llegaba a la hoja sin ellos. Se toma el de otra ficha de ese día o, si ninguna lo lleva, se pregunta; queda
+   puesto en la ficha guardada, para no volver a pedirlo si el envío falla. Una ficha sin valores que enviar no pregunta nada.
+   Devuelve las que NO pueden salir (se dijo que no). */
+function _previasCompletar(m, d, del, tieneFilas){
+  const completar = function(k, lista, que){
+    const faltan = lista.filter(function(x){ return !sanitizeStr(x.e.data[k] || "") && tieneFilas(x); });
+    if(!faltan.length) return [];
+    const otra = del.filter(function(x){ return sanitizeStr(x.e.data[k] || ""); })[0];
+    const v = otra ? sanitizeStr(otra.e.data[k]) : sanitizeStr(prompt("Falta " + que + " de " + mLabel(m) + " del " + _diaCorto(d) + " ("
+      + faltan.map(function(x){ return (TAB_META[x.ficha] || ["", x.ficha])[1]; }).join(", ") + ").\n\nEscríbelo para enviarlas. Cancelar = ese día no se envía.", "") || "");
+    if(!v) return faltan;
+    faltan.forEach(function(x){
+      x.e = Object.assign({}, x.e, { data: Object.assign({}, x.e.data, { [k]: v }) });
+      if(_lsSet(x.key, JSON.stringify(x.e))) _invalidateLoadE(x.key);   // sin espacio, viaja igual con el dato
+    });
+    return [];
+  };
+  const sinCorrida = completar("corrida", del, "el número de corrida");
+  const quedan = del.filter(function(x){ return sinCorrida.indexOf(x) === -1; });
+  return sinCorrida.concat(completar("tec", quedan.filter(function(x){ return x.ficha !== "desinfeccion"; }), "el nombre del técnico"));
+}
 async function _previasEnviarFichas(m, url){
-  const r = { ok:0, cola:0, vacias:0, malo:null };
-  const p = _previasFichas(m);
+  const r = { ok:0, cola:0, vacias:0, retenidas:0, malo:null };
+  let p = _previasFichas(m);
   const dias = p.map(function(x){ return x.dia; }).filter(function(d, i, a){ return a.indexOf(d) === i; });
+  // Sin fecha propia, la del día en que se guardó: la misma que habría llevado enviada ese día (su today() de entonces).
+  const conFecha = function(x){ const dt = x.e.data; return Object.assign({}, dt, { fecha: isValidDate(dt.fecha || "") ? dt.fecha : (isValidDate(x.e.date || "") ? x.e.date : x.dia) }); };
+  const tieneFilas = function(x){
+    const dt = conFecha(x), py = x.ficha === "params" ? buildControlPayload(m, dt) : x.ficha === "desinfeccion" ? buildDesinfeccionPayload(m, dt)
+      : buildDatosPayload(m, [x.ficha], { dataByFicha: { [x.ficha]: dt }, fecha: dt.fecha });
+    return !!(py && Array.isArray(py.rows) && py.rows.length);
+  };
+  // Todo se pregunta ANTES del primer envío: con mala red cada uno puede tardar medio minuto.
+  dias.forEach(function(d){
+    const fuera = _previasCompletar(m, d, p.filter(function(x){ return x.dia === d; }), tieneFilas);
+    r.retenidas += fuera.length;
+    p = p.filter(function(x){ return fuera.indexOf(x) === -1; });
+  });
   for(const d of dias){
     const del = p.filter(function(x){ return x.dia === d; });
-    // Sin fecha propia, la del día en que se guardó: la misma que habría llevado enviada ese día (su today() de entonces).
-    const conFecha = function(x){ const dt = x.e.data; return Object.assign({}, dt, { fecha: isValidDate(dt.fecha || "") ? dt.fecha : (isValidDate(x.e.date || "") ? x.e.date : d) }); };
     const grupos = [];
     const datos = del.filter(function(x){ return PREV_DATOS.indexOf(x.ficha) !== -1; });
     /* 2026-11-05 (auditoría de la B) · Un envío por FECHA, como el 🔄 de hoy (A12): las de un mismo día guardado iban juntas con una sola, y
@@ -3239,6 +3272,7 @@ async function previasEnviar(){
     if(r.malo) _syncNotOkUI(r.malo.outcome, "No se pudo enviar lo de días anteriores (" + r.malo.nombre + ")", null, r.malo.gasMessage);
     else if(r.cola) toast("📶 Lo de días anteriores quedó en la cola: se enviará solo", "warn", 5500);
     else if(r.ok) toast("✅ Enviado lo de días anteriores (" + r.ok + " envío(s))", "ok", 5000);
+    if(r.retenidas) toast("⚠️ " + r.retenidas + " ficha(s) de días anteriores siguen SIN ENVIAR: les falta la corrida o el técnico. Pulsa «☁️ Enviarlas» para ponerlos.", "warn", 7000);
     if(r.vacias) toast("ℹ️ " + r.vacias + " de días anteriores sin valores que enviar: si sobran, descártalas.", "info", 6000);
   } finally {
     _previasEnVuelo = false;
