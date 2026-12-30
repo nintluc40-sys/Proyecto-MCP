@@ -538,7 +538,7 @@ export function tablaDeTanques(grupos, area, opc, ctx) {
    Lo que se despliega bajo la fila de un tanque del «Detalle por tanque» (los datos, estado.js · `evolucion`): larvicultura,
    la corrida entera (supervivencia, población, OD, temperatura y los tramos de estadío); maduración, los 7 días de las
    columnas «7 d» (♀, ♂, bajas y cópulas). Un mes pasado, como estaba a su CIERRE (los días posteriores no cuentan). Cada
-   serie con su primer y último valor; el eje es el CALENDARIO (un día sin registro deja hueco, no se junta). */
+   serie con su primer y último valor; la supervivencia, sólo desde el 2.º conteo, como la tabla (A22; punto 12, 2026-12-30); el eje es el CALENDARIO (un día sin registro deja hueco, no se junta). */
 const SERIES_EVO = {
   larv: [
     { k: 'sv', titulo: 'Supervivencia', f: pct }, { k: 'pop', titulo: 'Población', f: fmtPop },
@@ -563,6 +563,8 @@ export function evolucionParaPintar(area, st, ctx) {
   const desde = dias[0].fecha, hasta = dias[dias.length - 1].fecha, n = difDias(desde, hasta) + 1;
   const series = SERIES_EVO[area].map(({ k, titulo, f }) => {
     const puntos = dias.map((d) => ({ fecha: d.fecha, v: hay(d[k]) ? Number(d[k]) : null }));
+    // con sólo el conteo de siembra (al cierre, en un mes pasado) aún no se ha medido: ni un 100 %
+    if (k === 'sv' && puntos.filter((p) => p.v !== null).length < 2) puntos.forEach((p) => { p.v = null; });
     const con = puntos.filter((p) => p.v !== null), ext = (p) => (p ? { fecha: p.fecha, txt: f(p.v) } : null);
     return { k, titulo, puntos, ini: ext(con[0]), fin: ext(con[con.length - 1]) };
   });

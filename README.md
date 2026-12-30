@@ -379,7 +379,7 @@ volver a abrir esto, esto es lo que ya se midió:
   columna, con «Sólo en alerta», filtros por módulo o sala, estadío o estado y lote, búsqueda por número de tanque («3»,
   «M1 3») y la causa de la alerta marcada; tocar una fila despliega debajo la EVOLUCIÓN del tanque
   —larvicultura, la corrida entera: supervivencia, población, OD, temperatura y los tramos de estadío; maduración, los 7
-  días: ♀, ♂, bajas y cópulas—, en mini-gráficos propios, con «Ver en su módulo →»). Un mes pasado se ve
+  días: ♀, ♂, bajas y cópulas—, en mini-gráficos propios, con «Ver en su módulo →»; la supervivencia, sólo desde el 2.º conteo, como la tabla). Un mes pasado se ve
   como estaba a su cierre. Los textos de los dos modos salen del mismo módulo puro (`planta/textos.js`), así dicen
   exactamente lo mismo, y three.js sólo se descarga en Maqueta. Cambiar de modo no rehace nada: el que se deja se
   oculta (la maqueta, en pausa) y vuelve al instante con su cámara, lo elegido y el mes. La primera vez, la maqueta se

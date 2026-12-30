@@ -306,6 +306,17 @@ describe('📊 evolución de un tanque (punto 9, 07-10 noche)', () => {
     expect(evolucionParaPintar('larv', {}, HOY).vacio).toBe('Sin registros diarios de este tanque.');
     expect(evolucionParaPintar('mat', { evolucion: [] }, HOY).vacio).toBe('Sin datos de los últimos 7 días.');
   });
+  it('🔴 la supervivencia, sólo desde el 2.º conteo —al cierre, en un mes pasado—; la población sale igual (punto 12, 2026-12-30)', () => {
+    const uno = [evo[0], { ...evo[1], pop: null, sv: null }];
+    const sv = (E) => E.series.find((s) => s.k === 'sv'), pop = (E) => E.series.find((s) => s.k === 'pop');
+    const U = evolucionParaPintar('larv', { evolucion: uno }, HOY);
+    expect(sv(U)).toMatchObject({ ini: null, fin: null });
+    expect(sv(U).puntos.map((p) => p.v), 'tampoco se dibuja').toEqual([null, null]);
+    expect(pop(U).ini.fecha).toBe('2026-09-28');
+    const dos = { evolucion: [uno[0], evo[2]] };                          // el 2.º conteo, el 01/10
+    expect(sv(evolucionParaPintar('larv', dos, PASADO)).ini, 'al cierre del 30/09 aún no lo había').toBe(null);
+    expect(sv(evolucionParaPintar('larv', dos, HOY))).toMatchObject({ ini: { txt: '100,0 %' }, fin: { txt: '90,0 %' } });
+  });
   it('maduración: ♀, ♂, bajas y cópulas; un día sin parte no es 0', () => {
     const E = evolucionParaPintar('mat', { evolucion: [
       { fecha: '2026-09-28', hembras: 12, machos: 10, bajas: null, descartes: null, copulas: null },

@@ -214,7 +214,8 @@ function estadoModulo(ctx, m, desinf, enMes, tras) {
 /* ---------- Evolución de cada tanque (punto 9 de la lista del 07-10 noche, usuario) ----------
    Lo que 📊 Análisis despliega al tocar un tanque del «Detalle por tanque»: un registro por DÍA de su corrida, con las
    mismas reglas que sus cifras (tankStats de supervisor/stats.js): población = la última del día; supervivencia = ésa ÷ la
-   primera población REAL (> 0) × 100, con tope de 100 (`survival`); estadío = el más avanzado registrado ese día (el
+   primera población REAL (> 0) × 100, con tope de 100 (`survival`), y nada antes de ésa: un 0 anotado antes de sembrar no es
+   una supervivencia (sin un 2.º conteo no se enseña: `evolucionParaPintar`); estadío = el más avanzado registrado ese día (el
    criterio de getLatestStage; cuentan también las filas del módulo sin tanque, como en tankStats); OD y temperatura = el
    promedio de las lecturas de Control_Tanque de ese día (la tabla da el de la corrida entera). Sólo los tanques en
    cultivo (los que enseña la tabla). */
@@ -223,14 +224,14 @@ function evolucionLarv(lRows, tRows, nombre) {
   const dia = (d) => { let e = dias.get(d); if (!e) { e = { fecha: d, pop: null, idx: -1, od: [], tmp: [] }; dias.set(d, e); } return e; };
   const iso = (r) => { const f = parseAnyDate(getField(r, F.fecha)); return f && !isNaN(f) ? hoyLocal(f) : null; };
   const orden = (lRows || []).map((r) => [iso(r), r]).filter((x) => x[0]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  let primera = null;
+  let primera = null, siembra = null;
   for (const [d, r] of orden) {
     const e = dia(d);
     // el más avanzado del día (escrito con Math.max y no como en cronogramaPlanta: el banco mutar-t3 ancla ESA línea)
     e.idx = Math.max(e.idx, STAGE_ORDER.indexOf(String(getField(r, F.estadio) || '').toUpperCase().replace(/\s+/g, '')));
     if (getField(r, F.tanque) !== nombre) continue;
     const p = parseNum(r, F.poblacion);
-    if (p !== null && p >= 0) { e.pop = p; if (primera === null && p > 0) primera = p; }
+    if (p !== null && p >= 0) { e.pop = p; if (primera === null && p > 0) { primera = p; siembra = d; } }
   }
   for (const r of tRows || []) {
     const d = iso(r); if (!d) continue;
@@ -240,7 +241,7 @@ function evolucionLarv(lRows, tRows, nombre) {
   }
   const prom = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   return [...dias.values()].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).map((e) => ({
-    fecha: e.fecha, pop: e.pop, sv: e.pop !== null && primera ? Math.min(e.pop / primera * 100, 100) : null,
+    fecha: e.fecha, pop: e.pop, sv: e.pop !== null && primera && e.fecha >= siembra ? Math.min(e.pop / primera * 100, 100) : null,
     estadio: e.idx >= 0 ? STAGE_ORDER[e.idx] : '', od: prom(e.od), tmp: prom(e.tmp),
   }));
 }

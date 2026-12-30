@@ -212,6 +212,13 @@ describe('estado · evolución de cada tanque en cultivo (punto 9, 07-10 noche)'
     const t2 = E.modulos.M7.tanques[2];
     expect(t2.evolucion[t2.evolucion.length - 1].sv).toBeCloseTo(t2.sv, 9);
   });
+  it('🔴 un 0 anotado ANTES de la siembra no es una supervivencia; uno posterior, sí (punto 12, 2026-12-30)', () => {
+    const antes = store.globalData;
+    try {
+      store.globalData = [larv('M07', '900', 'TQ 1', '01/09/2026', 0, 'PL6'), larv('M07', '900', 'TQ 1', '02/09/2026', 1000, 'PL6'), larv('M07', '900', 'TQ 1', '04/09/2026', 0, 'PL7')];
+      expect(estadoPlanta().modulos.M7.tanques[1].evolucion.map((d) => [d.pop, d.sv])).toEqual([[0, null], [1000, 100], [0, 0]]);
+    } finally { store.globalData = antes; }
+  });
   it('sólo los tanques en cultivo la llevan', () => {
     const t = E.modulos.M7.tanques;
     expect(t[3].estado).toBe('agrupado'); expect(t[3].evolucion).toBeUndefined();
