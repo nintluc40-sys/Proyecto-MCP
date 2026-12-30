@@ -2836,6 +2836,8 @@ async function _syncAllCuerpo(){
   let _tqQuitado = false;    // 2026-11-05 · partes de días ya quitados que no se quisieron enviar (_madTqConfirmarQuitados)
   let _movRetenido = false;  // 2026-11-04 · lo guardado de Movimientos no se envió: ante «¿movimiento repetido?», se contestó que no
   let _ingRetenido = false;  // 2026-11-09 (pendiente 26) · lo mismo con Ingreso, ante «¿ingreso repetido?»
+  let _salasFuera = false;   // 30-12 (punto 5) · Salas o Zonas con una lectura guardada fuera de los límites: esa fila no sale
+  let _finSinPeso = false;   // 30-12 (punto 5) · un Fin de Ciclo guardado sin su peso total: no sale
   let _finRetenido = false;  // 2026-11-09 (pendiente 26) · y con Fin de Ciclo, ante «¿cierre repetido?»
   let _tratRetenido = false; // 2026-11-09 (pendiente 26) · y con Tratamientos, ante «¿tratamiento repetido?»
   let _desRetenido = false;  // H1 (2026-10-13) · lo guardado de Desoves no se envió: ante «¿desove repetido?», se contestó que no
@@ -2878,6 +2880,7 @@ async function _syncAllCuerpo(){
       let pending = loadMad(f).filter(r => !r.synced);
       // Auditoría de la A (2026-11-05) · los partes de días ya quitados que nadie confirmó: se pregunta, ANTES de dar nada por enviado.
       if(f === "tanques" && pending.length){ const _n = pending.length; pending = _madTqConfirmarQuitados(loadMad(f), pending); if(pending.length < _n) _tqQuitado = true; }
+      if((f === "salas" || f === "zonas") && pending.length){ const _n = pending.length; pending = _madSalasRetener(f, pending); if(pending.length < _n) _salasFuera = true; }
       if(pending.length === 0) continue;
       /* 2026-11-05 (auditoría) · Mientras viaja, no está ni en la cola ni enviado: cambiar la fecha de la grilla lo movía y la hoja acababa con
          filas en los dos días. Se apunta aquí y `_madGridLlevar` lo deja en su día (☁️ ya bloquea la grilla mientras envía). */
@@ -2933,6 +2936,7 @@ async function _syncAllCuerpo(){
       if(_gasLoc === undefined && _madLocCfg(f).sello) _gasLoc = await _madIngGasAlDia();
       const r = await _madLocEnviar(f, _gasLoc, { callado:true });
       if(r.enVuelo){ total--; continue; }
+      if(r.retenidos){ _finSinPeso = true; if(r.outcome === "ok" && !r.enviados){ total--; continue; } }   // 30-12 (punto 5) · no salió ninguno, y ya se dijo
       if(r.outcome === "ok"){ ok++; continue; }
       // Por el clasificador, como las demás ramas (H1): un encolado no se cuenta como fallo.
       const _b=_syncAllBucket(r, _madLocCfg(f).hoja); if(_b==="queued") queued++; else if(_b==="fail") fail++;
@@ -3048,8 +3052,8 @@ async function _syncAllCuerpo(){
   /* 2026-09-30 · con Tanques retenido ante «¿ronda repetida?», «Sin datos nuevos» y «Todo sincronizado» serían FALSOS:
      queda Tanques pendiente, y se dice. */
   // H1 (2026-10-13) · y lo mismo con Desoves retenido ante «¿desove repetido?»: se dice qué queda pendiente.
-  const _tqPend = [_tqRetenido ? "Tanques pendiente (¿ronda repetida?)" : "", _tqQuitado ? "Tanques pendiente (días ya quitados)" : "", _desRetenido ? "Desoves pendiente (¿desove repetido?)" : "", _movRetenido ? "Movimientos pendiente (¿movimiento repetido?)" : "", _ingRetenido ? "Ingreso pendiente (¿ingreso repetido?)" : "", _finRetenido ? "Fin de Ciclo pendiente (¿cierre repetido?)" : "", _tratRetenido ? "Tratamientos pendiente (¿tratamiento repetido?)" : "", _mortRetenido ? "Inf. Supervisor pendiente (¿sustituir el del día?)" : ""].filter(Boolean).join(" · ");
-  _tqRetenido = _tqRetenido || _tqQuitado || _desRetenido || _movRetenido || _ingRetenido || _finRetenido || _tratRetenido || _mortRetenido;
+  const _tqPend = [_salasFuera ? "Salas pendiente (lectura fuera de rango)" : "", _finSinPeso ? "Fin de Ciclo pendiente (falta el peso total)" : "", _tqRetenido ? "Tanques pendiente (¿ronda repetida?)" : "", _tqQuitado ? "Tanques pendiente (días ya quitados)" : "", _desRetenido ? "Desoves pendiente (¿desove repetido?)" : "", _movRetenido ? "Movimientos pendiente (¿movimiento repetido?)" : "", _ingRetenido ? "Ingreso pendiente (¿ingreso repetido?)" : "", _finRetenido ? "Fin de Ciclo pendiente (¿cierre repetido?)" : "", _tratRetenido ? "Tratamientos pendiente (¿tratamiento repetido?)" : "", _mortRetenido ? "Inf. Supervisor pendiente (¿sustituir el del día?)" : ""].filter(Boolean).join(" · ");
+  _tqRetenido = _tqRetenido || _salasFuera || _finSinPeso || _tqQuitado || _desRetenido || _movRetenido || _ingRetenido || _finRetenido || _tratRetenido || _mortRetenido;
   if(!total && _tqRetenido){ setSyncUI("pend", _tqPend); updateDots(); return; }
   /* 2026-11-05 (auditoría; usuario: «Decirlo bien») · Lo de días anteriores no lo envía 🔄 (es «☁️ Enviarlas»), pero tampoco se puede decir
      «No hay datos pendientes» mientras la cabecera y el aviso lo cuentan. */
@@ -14010,7 +14014,7 @@ function _madLocGuardado(ficha){
    { callado:true } y el aviso final es el suyo. */
 const _madLocEnVuelo = {};
 async function _madLocEnviar(ficha, gas, opciones){
-  const c=_madLocCfg(ficha), r={ enviados:0, enCola:0, desfasados:0, fallo:false, bloqueado:false, enVuelo:false, outcome:"ok", gasMessage:"" };
+  const c=_madLocCfg(ficha), r={ enviados:0, enCola:0, desfasados:0, retenidos:0, fallo:false, bloqueado:false, enVuelo:false, outcome:"ok", gasMessage:"" };
   const callado=!!(opciones && opciones.callado);
   if(!c || !madLocLeer(ficha).length) return r;
   // Dos pulsaciones seguidas (o ☁️ y «Sincronizar todo» a la vez) mandarían lo mismo dos veces.
@@ -14033,6 +14037,7 @@ async function _madLocEnviar(ficha, gas, opciones){
          usuario se quedaría sin salida. Se para antes y se dice la verdad. No corta a los demás: se salta. */
       const _d=c.cab ? _madLocDesfase(e.payload && e.payload.headers, c.cab()) : null;
       if(_d){ r.desfasados++; continue; }
+      if(ficha==="fin" && _madFinSinPeso(e.payload)){ r.retenidos++; continue; }   // 30-12 (punto 5; usuario: «Retenerlo y avisar»)
       const ok=c.sello ? await _madPostConSello(e.payload, gas, t) : await postPayload(e.payload, gasUrl(), t);
       if(!ok && t.outcome!=="queued"){ r.fallo=true; malo=t; break; }
       madLocGuardar(ficha, madLocLeer(ficha).filter(function(x){ return x.id!==e.id; }));
@@ -14052,6 +14057,7 @@ async function _madLocEnviar(ficha, gas, opciones){
   /* Este aviso sale TAMBIÉN en modo callado: «Sincronizar todo» resume por el clasificador y ahí esto se vería como
      un fallo más, cuando ni es de red ni del GAS y no se arregla reintentando. Es el único camino que lo explica. */
   if(r.desfasados) toast("⚠ "+r.desfasados+" envío(s) guardado(s) en esta ficha se hicieron con una versión ANTERIOR de la app, cuando la hoja tenía otras columnas: ya no se pueden enviar tal cual. Apúntalos, descártalos con 🗑 y vuelve a registrarlos.","err",12000);
+  if(r.retenidos) toast("⚠️ "+r.retenidos+" Fin de Ciclo guardado(s) sin el peso total (kg), que ahora es obligatorio: no se enviaron. Ponlo con «⚖️ Peso total» en «💾 Guardado en este dispositivo», abajo en esa ficha.","warn",12000);
   if(callado) return r;
   if(malo) _syncNotOkUI(malo.outcome, c.error, null, malo.gasMessage);
   else if(r.enCola){ _syncNotOkUI("queued", c.error, null); toast("📤 "+r.enCola+" envío(s) guardado(s) quedaron en cola: salen solos al reconectar. No los repitas.","info",5000); }
@@ -14072,7 +14078,8 @@ function _madLocHTML(ficha){
     return '<tr class="mad-loc-it'+(viejo?" mad-loc-viejo":"")+'"'+(viejo?' style="background:#fef2f2" title="Se guardó con una versión anterior de la app (la hoja tenía otras columnas en la '+viejo.col+'): ya no se puede enviar. Descártalo con 🗑 y vuelve a registrarlo."':"")+'>'
       + '<td style="white-space:nowrap">'+(viejo?"⚠ ":"")+cuando+'</td><td style="white-space:nowrap">'+escapeHtml(e.fecha||"—")+'</td>'
       + '<td style="text-align:right">'+escapeHtml(String(e.filas))+'</td><td>'+escapeHtml(c.resumen ? c.resumen(e) : "")+'</td>'
-      + '<td><button class="btn mad-loc-del" type="button" style="font-size:11px" data-f="'+escapeHtml(ficha)+'" data-id="'+escapeHtml(e.id)+'" onclick="madLocDescartar(this.dataset.f, this.dataset.id)" title="Borrar de este dispositivo sin enviarlo">🗑</button></td></tr>';
+      + '<td>'+(ficha==="fin" && !viejo && _madFinSinPeso(e.payload) ? '<button class="btn mad-loc-peso" type="button" style="font-size:11px" data-id="'+escapeHtml(e.id)+'" onclick="madFinPonerPeso(this.dataset.id)" title="Falta el peso total: sin él no se envía">⚖️ Peso total</button> ' : '')
+      + '<button class="btn mad-loc-del" type="button" style="font-size:11px" data-f="'+escapeHtml(ficha)+'" data-id="'+escapeHtml(e.id)+'" onclick="madLocDescartar(this.dataset.f, this.dataset.id)" title="Borrar de este dispositivo sin enviarlo">🗑</button></td></tr>';
   }).join("");
   return '<div style="margin-top:14px;background:#eef2ff;border:1.5px solid #c7d2fe;border-radius:8px;padding:8px 12px">'
     + '<div style="font-size:12px;font-weight:700;color:#3730a3;margin-bottom:4px">💾 Guardado en este dispositivo, sin enviar ('+l.length+')</div>'
@@ -17390,6 +17397,29 @@ function _madFinAsegurarEnvio(){
   let e=document.getElementById("mf-envio");
   if(!e){ e=document.createElement("input"); e.type="hidden"; e.id="mf-envio"; fp.appendChild(e); }
   if(!e.value){ e.value=Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+}
+/* 30-12 (punto 5) · un cierre guardado con 💾 antes de que el peso total fuera obligatorio (29-12) salía sin él: ¿saca animales y le falta? La
+   regla es la de madFinValidar. Lo guardado con 💾 no tiene ✏️, así que el peso se pone aquí: es uno para todas sus filas. */
+function _madFinSinPeso(payload){
+  const p=payload||{}, h=p.headers||[], i=h.indexOf("Peso total (kg)"), m=h.indexOf("Machos"), e=h.indexOf("Hembras");
+  if(i<0 || !Array.isArray(p.rows)) return false;
+  const saca=p.rows.reduce(function(a,f){ return a+(madIngInt(f[m])||0)+(madIngInt(f[e])||0); }, 0);
+  return saca>0 && !p.rows.every(function(f){ return madFinKg(f[i])>0; });
+}
+function madFinPonerPeso(id){
+  if(_madLocEnVuelo.fin){ toast("⏳ Lo guardado de esta ficha se está enviando ahora: espera a que termine.","warn",5000); return; }
+  const t=prompt("Peso total (kg) de TODO lo que sale en ese registro (uno solo para todos sus lotes):","");
+  if(t===null) return;
+  // la coma decimal vale («5,76»): parseFloat la cortaba en 5. Con separador de miles no se adivina: se rechaza.
+  const kg=/^\d+([.,]\d+)?$/.test(t.trim()) ? madFinKg(t.trim().replace(",",".")) : "";
+  if(!(kg>0)){ toast("⚠️ «"+t+"» no es un peso en kg mayor que 0. No se cambió nada.","err",6000); return; }
+  const l=madLocLeer("fin"), e=l.filter(function(x){ return x.id===id; })[0];
+  if(!e || !_madFinSinPeso(e.payload)){ toast("Ese envío ya no está pendiente de peso.","warn",3500); _madLocRepinta("fin"); return; }
+  const i=e.payload.headers.indexOf("Peso total (kg)");
+  e.payload.rows.forEach(function(f){ f[i]=kg; });
+  if(!madLocGuardar("fin", l)){ toast("❌ No se pudo guardar el peso: no hay espacio en este equipo.","err",7000); return; }
+  _madLocRepinta("fin");
+  toast("⚖️ Peso total puesto: "+kg+" kg. Pulsa ☁️ para enviarlo.","ok",5000);
 }
 /** Las filas guardadas con 💾 que se van a enviar (las de un esquema anterior no salen: ver _madLocEnviar). */
 function _madFinFilasGuardadas(){
@@ -21586,7 +21616,7 @@ function _madLeeOx(el, k, sitio, fuera){
   const v = el ? el.value : "", n = parseFloat(v);
   const mal = v !== "" && (!isFinite(n) || n < _SALA_OX_MIN || n > _SALA_OX_MAX);
   if(el && el.classList) el.classList.toggle("inp-bad", mal);
-  if(mal) fuera.push({ sala: sitio, hora: "Oxígeno " + parseInt(k.slice(3), 10) + ":00", valor: v, ox: true });
+  if(mal) fuera.push({ sala: sitio, hora: "Oxígeno " + parseInt(k.slice(3), 10) + ":00", valor: v, ox: true, igual: v === el.defaultValue });
   return v === "" || mal ? "" : n;
 }
 const _SALA_OX_NUEVAS = _SALA_OX_KEYS.filter(function(k){ return _SALA_OX_ANTES.indexOf(k) === -1; });
@@ -21988,7 +22018,7 @@ function _collectSalasGrid(fechaOverride){
          en rojo y se anota, para que saveMadSalasGrid lo DIGA. Ver la cabecera de _SALA_TEMP_MAX. */
       const fuera = !isFinite(n) || n < _SALA_TEMP_MIN || n > _SALA_TEMP_MAX;
       if(el && el.classList) el.classList.toggle("inp-bad", fuera);
-      if(fuera){ fueraDeRango.push({ sala: sala, hora: (k.indexOf("amb_") === 0 ? "Temperatura ambiente " : k.indexOf("ent_") === 0 ? "Temperatura de entrada " : "Temperatura ") + parseInt(k.replace(/^(temp|amb|ent)_/,""),10) + ":00", valor: v }); data[k] = ""; return; }
+      if(fuera){ fueraDeRango.push({ sala: sala, hora: (k.indexOf("amb_") === 0 ? "Temperatura ambiente " : k.indexOf("ent_") === 0 ? "Temperatura de entrada " : "Temperatura ") + parseInt(k.replace(/^(temp|amb|ent)_/,""),10) + ":00", valor: v, igual: v === el.defaultValue }); data[k] = ""; return; }
       data[k] = n; hasAny = true;
     });
     _SALA_OX_KEYS.forEach(k => { data[k] = _madLeeOx(fp.querySelector('[name="sg_' + si + '_' + k + '"]'), k, sala, fueraDeRango); if(data[k] !== "") hasAny = true; });
@@ -22050,7 +22080,9 @@ function saveMadSalasGrid(opts){
        syncMadSalasGrid no envíe nada. La celda queda en rojo y con lo tecleado.
      · silencioso (al cambiar de fecha o de pestaña): bloquearlo perdería TODO lo demás que se
        tecleó, así que se guardan las celdas válidas y se avisa de las que no. */
-  const _fuera = (rows.fueraDeRango || []).concat(zRows.fueraDeRango || []);
+  /* 30-12 (punto 5) · en silencio, sólo las que se TECLEARON: una que ya estaba guardada (de antes de los límites) sigue igual, y al cambiar de
+     pestaña decía «NO se guardó» cada vez, sin haber tocado nada. Al enviar se retiene (_madSalasRetener). */
+  const _fuera = (rows.fueraDeRango || []).concat(zRows.fueraDeRango || []).filter(function(x){ return !silent || opts.quitar || !x.igual; });   // `quitar`: llevar a otro día, donde no está guardada
   if(_fuera.length){
     const _it = _fuera[0];
     const _u = _it.ox ? " mg/L" : " °C";
@@ -22104,6 +22136,36 @@ async function _madGridBloqueada(panel, enviar){
   try{ return await enviar(); }
   finally{ if(fp){ fp.inert = false; fp.style.opacity = ""; fp.style.pointerEvents = ""; } }
 }
+/* 30-12 (punto 5; usuario: «Retener esa sala y avisar») · los límites de O₂ y temperatura (29-12) se miraban en lo de PANTALLA: una lectura
+   guardada antes, de otro día, salía igual con ☁️ o 🔄. Aquí se mira lo guardado, justo antes de enviarlo. */
+function _madSalasFuera(ficha, r){
+  const d = (r && r.data) || {}, fuera = [];
+  const sitio = ficha === "zonas" ? d.zona + (d.tanque === "" || d.tanque == null ? "" : " · T" + d.tanque) : d.sala;
+  const mirar = function(keys, rot, lo, hi){
+    keys.forEach(function(k){
+      const v = d[k]; if(v === "" || v == null) return;
+      const n = parseFloat(v);
+      if(!isFinite(n) || n < lo || n > hi) fuera.push(sitio + " · " + algInsFechaDmy(d.fecha) + " · " + rot + " " + parseInt(k.slice(k.indexOf("_") + 1), 10) + ":00 = " + v);
+    });
+  };
+  mirar(_SALA_TEMP_KEYS, "Temperatura", _SALA_TEMP_MIN, _SALA_TEMP_MAX);
+  if(ficha === "salas"){
+    mirar(_SALA_ENT_KEYS, "Temperatura de entrada", _SALA_TEMP_MIN, _SALA_TEMP_MAX);
+    mirar(_SALA_AMB_KEYS, "Temperatura ambiente", _SALA_TEMP_MIN, _SALA_TEMP_MAX);
+  }
+  mirar(_SALA_OX_KEYS, "Oxígeno", _SALA_OX_MIN, _SALA_OX_MAX);
+  return fuera;
+}
+/** Las filas que SÍ pueden salir; de las demás dice cuáles son y qué valor corregir. */
+function _madSalasRetener(ficha, pending){
+  const malos = [], pasan = pending.filter(function(r){ const f = _madSalasFuera(ficha, r); if(f.length) malos.push(f); return !f.length; });
+  if(malos.length){
+    const l = malos.reduce(function(a, f){ return a.concat(f); }, []);
+    toast("⚠️ No se envió " + (malos.length === 1 ? "una fila" : malos.length + " filas") + " de " + (ficha === "zonas" ? "zonas" : "Salas") + " con lecturas fuera de rango: " + l.slice(0, 3).join("; ")
+      + (l.length > 3 ? " y " + (l.length - 3) + " más" : "") + ". Abre ese día en 🏠 Salas y corrígelas (O₂ " + _SALA_OX_MIN + "–" + _SALA_OX_MAX + ", temperatura " + _SALA_TEMP_MIN + "–" + _SALA_TEMP_MAX + ").", "warn", 12000);
+  }
+  return pasan;
+}
 async function syncMadSalasGrid(){ return _madGridBloqueada("fp-salas", _syncMadSalasGrid); }
 /* 2026-11-12 (punto 38; usuario: «Enviar en siete») · LO QUE SE ENVIÓ SIN COPIA (como _madTqSoltarEnviados, A6): la hoja ya lo tiene
    (o la cola, si cupo allí) y el equipo no tiene sitio para anotarlo, así que lo que guardaba de esos mismos registros se retira, o un 🔄
@@ -22125,9 +22187,11 @@ async function _syncMadSalasGrid(){
   if(!url){ toast("Configura la URL de Google Apps Script","warn"); openCfg(); return; }
   if(!isValidGasUrl(url)){ toast("URL inválida","err"); return; }
   if(!syncRateOk()) return;
-  const pending = ((sinCopia && _g.lista) || loadMad("salas")).filter(r => !r.synced);
-  const zPend = ((sinCopia && _g.zLista) || loadMad("zonas")).filter(r => !r.synced);   // 2026-10-27 · y las de las zonas, a su hoja
-  if(pending.length === 0 && zPend.length === 0){ toast("Sin pendientes","info"); return; }
+  const _todas = ((sinCopia && _g.lista) || loadMad("salas")).filter(r => !r.synced);
+  const _zTodas = ((sinCopia && _g.zLista) || loadMad("zonas")).filter(r => !r.synced);   // 2026-10-27 · y las de las zonas, a su hoja
+  if(_todas.length === 0 && _zTodas.length === 0){ toast("Sin pendientes","info"); return; }
+  const pending = _madSalasRetener("salas", _todas), zPend = _madSalasRetener("zonas", _zTodas);   // 30-12 (punto 5)
+  if(pending.length === 0 && zPend.length === 0){ updateSyncUI(); return; }   // lo retenido, ya dicho
   let aSalvo = true;   // sin copia: ¿llegó todo (o quedó en la cola)? Sólo entonces se repinta, que sale de lo guardado
   if(pending.length){
     setSyncUI("pend","Enviando "+pending.length+" sala(s)…");
@@ -22274,7 +22338,7 @@ function _collectZonasGrid(fechaOverride){
       const n = parseFloat(v);
       const fuera = !isFinite(n) || n < _SALA_TEMP_MIN || n > _SALA_TEMP_MAX;
       if(el && el.classList) el.classList.toggle("inp-bad", fuera);
-      if(fuera){ fueraDeRango.push({ sala: nombre, hora: "Temperatura " + parseInt(k.replace("temp_",""),10) + ":00", valor: v }); data[k] = ""; return; }
+      if(fuera){ fueraDeRango.push({ sala: nombre, hora: "Temperatura " + parseInt(k.replace("temp_",""),10) + ":00", valor: v, igual: v === el.defaultValue }); data[k] = ""; return; }
       data[k] = n; hasAny = true;
     });
     _SALA_OX_KEYS.forEach(k => {

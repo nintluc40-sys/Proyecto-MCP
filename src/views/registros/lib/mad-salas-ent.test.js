@@ -109,7 +109,7 @@ describe('🏠 Salas · Ent. · lo que se guarda', () => {
     const r = H._collectSalasGrid();
     expect(r[0].ent_10).toBe('');
     expect(celda('Sala 1', 'ent_10').classList.contains('inp-bad')).toBe(true);
-    expect(r.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura de entrada 10:00', valor: '294' }]);
+    expect(r.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura de entrada 10:00', valor: '294', igual: false }]);
   });
   it('🔴 lo guardado vuelve al repintar y, borrado en pantalla, se guarda borrado', () => {
     pon('Sala 5', { ent_00: '27.5' });

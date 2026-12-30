@@ -126,7 +126,7 @@ describe('🏠 Salas · Amb. · lo que se guarda', () => {
     const r = H._collectSalasGrid();
     expect(r[0].amb_10).toBe('');
     expect(celda('Sala 1', 'amb_10').classList.contains('inp-bad')).toBe(true);
-    expect(r.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura ambiente 10:00', valor: '289' }]);
+    expect(r.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura ambiente 10:00', valor: '289', igual: false }]);
   });
   it('lo guardado vuelve a la celda al repintar', () => {
     celda('Sala 5', 'amb_00').value = '24.5';

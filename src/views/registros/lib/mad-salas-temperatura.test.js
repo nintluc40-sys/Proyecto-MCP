@@ -94,7 +94,7 @@ describe('Maduración · Salas · el rango de temperatura (D13)', () => {
     const rows = H._collectSalasGrid();
     expect(rows[0].temp_02).toBe(36);
     expect(rows[0].temp_04).toBe('');
-    expect(rows.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura 4:00', valor: '36.1' }]);
+    expect(rows.fueraDeRango).toEqual([{ sala: 'Sala 1', hora: 'Temperatura 4:00', valor: '36.1', igual: false }]);
   });
 
   it('🔴 fuera de rango NO se recorta: «289» no se convierte en 40 ni en 50', () => {
