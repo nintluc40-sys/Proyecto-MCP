@@ -132,12 +132,12 @@ describe('factores · el override de «mad-agua» NO se mueve (almacén comparti
     vi.resetModules();
     const thr = (await import('./data.js')).loadMicThresholds();
     expect(thr['mad-agua'].vamar.l).toBe(7);           // donde el técnico lo puso
-    expect(thr['mad-despacho'].vamar.l).toBe(100);     // base: NO hereda lo de Agua
+    expect(thr['mad-despacho-agua'].vamar.l).toBe(100);     // base: NO hereda lo de Agua
     expect(thr['larv-animal'].vamar.l).toBe(999);      // otras áreas, intactas
     // Y sobre todo: sigue en el almacén con su nombre, para la app de captura.
     const guardado = JSON.parse(localStorage.getItem('larv4_mic_factors'));
     expect(guardado['mad-agua']).toEqual({ vamar: { l: 7 } });
-    expect(guardado['mad-despacho']).toBeUndefined();
+    expect(guardado['mad-despacho-agua']).toBeUndefined();
   });
 
   it('tampoco lo mueve con el sello ANTIGUO (una sola cadena)', async () => {
@@ -151,7 +151,7 @@ describe('factores · el override de «mad-agua» NO se mueve (almacén comparti
     vi.resetModules();
     const thr = (await import('./data.js')).loadMicThresholds();
     expect(thr['mad-agua'].vamar.l).toBe(7);
-    expect(thr['mad-despacho'].vamar.l).toBe(100);
+    expect(thr['mad-despacho-agua'].vamar.l).toBe(100);
     expect(thr.algas.vamar.l).toBe(1);             // la de algas NO se repite
   });
 
@@ -166,11 +166,11 @@ describe('factores · el override de «mad-agua» NO se mueve (almacén comparti
     expect(typeof mod.loadMicThresholds).toBe('function');
   });
 
-  it('control: «mad-agua» y «mad-despacho» son áreas DISTINTAS con bases distintas', async () => {
+  it('control: «mad-agua» y «mad-despacho-agua» son áreas DISTINTAS con bases distintas', async () => {
     // Si compartieran base, las pruebas de arriba no distinguirían nada.
     instalarLS();
     vi.resetModules();
     const thr = (await import('./data.js')).loadMicThresholds();
-    expect(thr['mad-agua'].vamar.l).not.toBe(thr['mad-despacho'].vamar.l);
+    expect(thr['mad-agua'].vamar.l).not.toBe(thr['mad-despacho-agua'].vamar.l);
   });
 });

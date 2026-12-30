@@ -28,7 +28,7 @@ const MIC = (fecha, formato, extra = {}) => ({ _SheetOrigin: 'Microbiología', '
 const PRI = 'Maduración · Principal';
 const DES = 'Maduración · Despacho';
 /* En «Maduración · Principal» (área mad-reprod), C. Totales es Moderado desde 10 000 UFC y Hongos desde 200; en
-   Despacho (mad-despacho), C. Totales es Moderado desde 500 y Elevado desde 1 000. */
+   Despacho (mad-despacho-agua y -animal), C. Totales es Moderado desde 500 y Elevado desde 1 000. */
 const FILAS_MIC = [
   MIC('15/09/2026', PRI, { 'Tipo de muestra': 'Hepatopáncreas', 'Módulo/Sala': 'Sala 2', 'TQ/N°': '17', Sexo: 'Hembras', Lote: 'QA', 'V.Totales UFC': '20000', 'V.Verdes UFC': '100' }),
   MIC('16/09/2026', PRI, { 'Tipo de muestra': 'Hepatopáncreas', 'Módulo/Sala': 'Sala 2', 'TQ/N°': '18', Sexo: 'Machos', 'V.Totales UFC': '500' }),

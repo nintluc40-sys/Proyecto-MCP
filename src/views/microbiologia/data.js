@@ -239,9 +239,9 @@ export const MIC_FORMATS = {
   'mad-hisopado':       { label: 'Maduración · Hisopado',         area: () => 'mad-hisopado' },
   'agua-mar':           { label: 'Maduración · Agua de Mar',      area: () => 'larv-agua' },
   'agua-limpia-mar':    { label: 'Agua Limpia y Mar',             area: () => 'agua-limpia-mar' },
-  // La ficha resuelve el Despacho de Maduración por su propia área (mad-despacho-agua /
-  // -animal, hoy idénticas entre sí), NO por la de «Maduración · Agua».
-  'mad-desinf':         { label: 'Maduración · Despacho',         area: () => 'mad-despacho' },
+  // El Despacho de Maduración, por sus dos áreas, las de la ficha (`rkeyFn` de «mad-desinf»): lo que empieza por «Agua»
+  // («Agua del huevo…») y lo demás, que es organismo («Huevo…», «Nauplio…»). NO por la de «Maduración · Agua».
+  'mad-desinf':         { label: 'Maduración · Despacho',         area: (t) => (normTipoMuestra(t) === 'Agua' ? 'mad-despacho-agua' : 'mad-despacho-animal') },
   externas:             { label: 'Muestras externas',            area: () => 'larv-animal' },
   hisopados:            { label: 'Hisopados',                    area: () => 'ambiental' },
   'hisopados-despacho': { label: 'Hisopados (despacho)',         area: () => 'ambiental' },
@@ -455,9 +455,16 @@ const MIC_DR_BASE = {
   // ⚙️ Rangos lo ofrecía como «Maduración · Agua» cuando en realidad gobierna las muestras
   // de Despacho (medido: la gran mayoría de las filas, frente a unas pocas de Maduración · Agua, que iban por
   // 'larv-agua'). Quien bajara un umbral en «Maduración · Agua» no tocaba ni una muestra de
-  // Maduración · Agua y retocaba todas las de Despacho. En la ficha son `mad-despacho-agua` y
-  // `mad-despacho-animal`, hoy idénticas entre sí, por eso aquí basta una.
-  'mad-despacho': {
+  // Maduración · Agua y retocaba todas las de Despacho. Son DOS áreas, con los nombres de la ficha, que guarda en la misma clave:
+  // con una sola («mad-despacho»), lo ajustado en un lado no llegaba al otro y el tablero decía «Umbrales modificados (24)» sin
+  // haber tocado nada (punto 9, 2026-12-30, usuario). De base, iguales.
+  'mad-despacho-agua': {
+    vamar: { l: 100, m: 500, e: 1000 }, vverd: { l: 50, m: 100, e: 200 }, vtot: { l: 100, m: 500, e: 1000 },
+    valg: { l: 100, m: 500, e: 1000 }, vpara: { l: 50, m: 100, e: 200 }, vvuln: { l: 50, m: 100, e: 200 },
+    pseudo: { l: 50, m: 100, e: 200 }, aero: { l: 100, m: 500, e: 1000 },
+    btot: { l: 10000, m: 100000, e: 1000000 }, bnar: { l: 100, m: 500, e: 1000 }, hongos: { l: 2, m: 20, e: 40 },
+  },
+  'mad-despacho-animal': {
     vamar: { l: 100, m: 500, e: 1000 }, vverd: { l: 50, m: 100, e: 200 }, vtot: { l: 100, m: 500, e: 1000 },
     valg: { l: 100, m: 500, e: 1000 }, vpara: { l: 50, m: 100, e: 200 }, vvuln: { l: 50, m: 100, e: 200 },
     pseudo: { l: 50, m: 100, e: 200 }, aero: { l: 100, m: 500, e: 1000 },
@@ -505,7 +512,8 @@ export const MIC_AREAS = [
   { key: 'ambiental', label: 'Ambiental (placas/hisopados)' },
   { key: 'mad-reprod', label: 'Maduración · Reproductores' },
   { key: 'mad-agua', label: 'Maduración · Agua' },
-  { key: 'mad-despacho', label: 'Maduración · Despacho' },
+  { key: 'mad-despacho-agua', label: 'Maduración · Despacho · Agua' },
+  { key: 'mad-despacho-animal', label: 'Maduración · Despacho · Organismo' },
   { key: 'mad-hisopado', label: 'Maduración · Hisopado' },
   { key: 'agua-limpia-mar', label: 'Agua Limpia y Mar' },
   { key: 'ras-agua', label: 'RAS · Agua' },
@@ -546,6 +554,29 @@ const MIC_MIGRATIONS = [
      «Maduración · Agua», así que un override guardado con ese nombre ya no es ambiguo y se
      queda donde está. El id queda RESERVADO: no reutilizarlo, porque hay sellos en
      circulación que lo declaran aplicado. */
+  {
+    // Punto 9 (2026-12-30, usuario) · 'mad-despacho' era un área SÓLO de este tablero: lo ajustado en ella pasa a las dos de la
+    // ficha. Lo que allí ya estuviera ajustado (distinto de la base) manda, y el Factor (×) no se toca.
+    id: '2026-12-30-mad-despacho-dos',
+    run: (o) => {
+      const viejo = o['mad-despacho'];
+      if (!viejo) return false;
+      ['mad-despacho-agua', 'mad-despacho-animal'].forEach((area) => {
+        Object.keys(viejo).forEach((pk) => {
+          const base = MIC_DR_BASE[area][pk];
+          if (!base) return;
+          ['l', 'm', 'e'].forEach((c) => {
+            const v = (viejo[pk] || {})[c], suyo = ((o[area] || {})[pk] || {})[c];
+            if (v == null || mismoUmbral(v, base[c]) || (suyo != null && !mismoUmbral(suyo, base[c]))) return;
+            o[area] = o[area] || {};
+            o[area][pk] = { ...o[area][pk], [c]: v };
+          });
+        });
+      });
+      delete o['mad-despacho'];
+      return true;
+    },
+  },
 ];
 /** Migraciones ya aplicadas. Tolera el sello ANTIGUO (una sola cadena) de la versión previa. */
 function micAppliedMigrations() {

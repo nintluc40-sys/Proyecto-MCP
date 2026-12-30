@@ -116,7 +116,8 @@ describe('classifyFormato', () => {
     // no podía ajustar Maduración · Agua sin arrastrar a Larvicultura · Muestra, y el área
     // que sí se llamaba 'mad-agua' gobernaba en realidad Maduración · DESPACHO.
     expect(areaForFormat('mad-agua', '')).toBe('mad-agua');
-    expect(areaForFormat('mad-desinf', '')).toBe('mad-despacho');
+    expect(areaForFormat('mad-desinf', 'Agua del nauplio 2 antes de desinfección')).toBe('mad-despacho-agua');
+    expect(areaForFormat('mad-desinf', 'Huevo antes desinfección')).toBe('mad-despacho-animal');
   });
   it('"" si vacío o no reconocido', () => {
     expect(classifyFormato('')).toBe('');
