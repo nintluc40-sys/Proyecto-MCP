@@ -3518,6 +3518,11 @@ function goBack(){
       _madGridDirty = false;
     }
   }
+  /* 30-12 (punto 11; usuario: «Guardar, salir o quedarse») · y con la grilla de Biomol: sólo dejaba la copia ↩, que caduca a la hora, sin decirlo. */
+  if(isBioMod(curMod) && _bioGridDirty){
+    if(confirm(BIO_SALIR_GRID)){ if(!_bioGridSePuedeDejar()) return; }
+    else if(!confirm(BIO_SALIR_SIN_GUARDAR)) return;
+  }
   // Respalda la grilla Biomol / el formulario As Técnico antes de salir
   // (recuperación de lo no guardado).
   // 2026-11-13 (punto 13) · Biomol y Maduración, sólo con algo tecleado sin guardar (si no, la copia pasaba a ser lo guardado).
@@ -25380,6 +25385,10 @@ function bioVerSes(sid){
 /* T6.4 (revisión del 15-11; pauta del 24-11) · ANTES DE DEJAR LA GRILLA DE BIOMOL. Sin espacio, cambiar de día, de análisis o de pestaña
    repintaba y borraba lo tecleado mientras el aviso decía «sigue en pantalla». Ahora, como en Maduración (A7): si no cabe, se pregunta.
    Devuelve true para seguir. */
+const BIO_SALIR_GRID = "Tienes lo tecleado en la grilla de Biomol SIN GUARDAR.\n\nAceptar = GUARDARLO en este equipo (💾) y salir del módulo."
+  + "\nCancelar = elegir entre salir sin guardar o quedarte.";
+const BIO_SALIR_SIN_GUARDAR = "¿Salir SIN GUARDAR lo tecleado en la grilla de Biomol?\nQueda una copia en ↩ Recuperar, pero caduca a la hora.\n\nAceptar = salir sin guardar."
+  + "\nCancelar = quedarte aquí, con lo tecleado.";
 const BIO_GRID_SIN_ESPACIO = "⚠ No hay espacio en este equipo para guardar lo tecleado en la grilla de Biomol.\n\nAceptar = seguir y PERDERLO."
   + "\nCancelar = quedarte aquí, con lo tecleado: ☁️ lo envía sin guardarlo, o libera espacio en ⚙ Config.";
 function _bioGridSePuedeDejar(opts){
