@@ -3451,6 +3451,13 @@ function enter(){
 
 function goBack(){
   if(_blancoEditado() && !confirm(BLANCO_SIN_ENVIAR)) return;   // T8.4 (pauta 24-11)
+  /* 30-12 (punto 2; usuario: «Guardar, salir o quedarse») · corrigiendo una supervisión guardada (✏️) no hay copia ↩ (saveAstRecovery), y aquí
+     se daba por hecha: la corrección se perdía sin preguntar. Las mismas tres salidas que en las grillas de Maduración. */
+  if(isAstMod(curMod) && _astEditing && _astFormDirty){
+    if(confirm(AST_SALIR_EDICION)){
+      if(!_persistAst()){ if(curTab !== "ast") selTab("ast"); return; }   // no se guardó, y ya se dijo por qué: a la vista, para corregirlo
+    } else if(!confirm(AST_SALIR_SIN_GUARDAR)) return;
+  }
   // T3.1 (auditoría de B) · un formulario de Maduración tecleado que no cabe: salir lo perdía tras el aviso; ahora se pregunta, como en las grillas.
   try{ if(isMadMod(curMod) && MAD_BORR_FICHAS[curTab] && !madBorrGuardarYa(curTab) && !confirm(MAD_BORR_SALIR_SIN_ESPACIO)) return; }catch(_){}
   /* 2026-11-05 (pauta A7, usuario: «Preguntar») · Salir no guarda la grilla: deja su copia de recuperación. Sin sitio tampoco para ella,
@@ -3477,19 +3484,21 @@ function goBack(){
   // (recuperación de lo no guardado).
   // 2026-11-13 (punto 13) · Biomol y Maduración, sólo con algo tecleado sin guardar (si no, la copia pasaba a ser lo guardado).
   try{ if(isBioMod(curMod) && _bioGridDirty) saveBioRecovery(); }catch(_){}
-  try{ if(isAstMod(curMod)) saveAstRecovery(); }catch(_){}
-  try{ if(isAstMod(curMod)) saveTrasRecovery(); }catch(_){}
+  // 30-12 (punto 2) · y si la copia del AsT o la de Traslado no cabe, se pregunta abajo, como en Larvicultura (T1.1)
+  let _copiaAst = true;
+  try{ if(isAstMod(curMod)) _copiaAst = saveAstRecovery() !== false || !_astFormDirty; }catch(_){}
+  try{ if(isAstMod(curMod)) _copiaAst = (saveTrasRecovery() !== false || !_trasSinGuardar()) && _copiaAst; }catch(_){}
   try{ if(isMadMod(curMod) && _madGridDirty) saveMadRecovery(); }catch(_){}
   /* 2026-11-12 (punto 1) · y las fichas de Larvicultura y la de Lab. Algas, que salían SIN su copia: lo tecleado desde el último
      autoguardado (cada minuto) se perdía. Sólo si hay algo sin guardar, para no sembrar «↩ Recuperar» de lo que ya está guardado.
      🆕 13-11 (punto 13) · lo decide cada ficha (`_fichasTecleadas`): `_formDirty` es de todo el módulo y se apaga al guardar
      CUALQUIER ficha, y entonces lo tecleado en otra salía sin copia. */
   // Revisión 15-11 (T1.1) · sin sitio para su copia, lo tecleado se perdía en silencio: se pregunta, como en Maduración (A7).
-  let _copiaStd = true;
+  let _copiaStd = _copiaAst;
   try{ if(isStdMod(curMod)) _copiaStd = _respaldarFichasStd(); }catch(_){}
   try{ if(isLabMod(curMod) && _algSinAgregar()) _copiaStd = saveRecovery(curMod, "algas", collect("algas", {quiet:true})) && _copiaStd; }catch(_){}
   if(!_copiaStd && !confirm("No hay espacio en este equipo para dejar copia de lo tecleado sin guardar: si sales, SE PIERDE.\n\nAceptar: salir igualmente.\nCancelar: quedarse (guárdalo con 💾 o envíalo con ☁️, o libera espacio).")) return;
-  // Lo de pantalla del AsT y de Traslado ya tiene su copia (arriba): no se pinta al volver al módulo, que abre con lo guardado.
+  // Lo de pantalla del AsT y de Traslado ya tiene su copia, o se preguntó (arriba): no se pinta al volver al módulo, que abre con lo guardado.
   _astAlVolver = null; _trasAlVolver = null;
   _astFormDirty = false;
   // 2026-09-24 · y el borrador de una ficha de formulario: se guarda al ENTRAR en goBack (T3.1, que pregunta si no cabe).
@@ -26128,6 +26137,7 @@ function _astMarkDirty(){ _astFormDirty = true; }
 // El timer de 60s (y goBack) respaldan lo tecleado; ↩ Recuperar lo restaura si
 // se perdió por no guardar. TTL 1h (RTTL). NO respalda en modo edición (ese flujo
 // usa el registro real; restaurarlo como "nuevo" duplicaría al guardar).
+// 30-12 (punto 2) · false = había algo que copiar y no cupo.
 function saveAstRecovery(){
   if(!isAstMod(curMod) || _astEditing) return;
   let data;
@@ -26138,7 +26148,7 @@ function saveAstRecovery(){
                    "observaciones","accion","comentario","comentario_vesp"]
     .some(k => data[k] !== "" && data[k] !== null && data[k] !== undefined);
   if(!hasData) return;
-  _lsSet(AST_RECOV_KEY, JSON.stringify({ ts: Date.now(), data }));
+  return _lsSet(AST_RECOV_KEY, JSON.stringify({ ts: Date.now(), data }));
 }
 function loadAstRecovery(){
   try{
@@ -26396,8 +26406,12 @@ function editAstRecord(id){
   try{ document.getElementById("fp-ast").scrollIntoView({behavior:"smooth", block:"start"}); }catch(_){}
   toast("✏️ Editando registro · al guardar se ACTUALIZARÁ esa entrada","info",4500);
 }
+const AST_SALIR_EDICION = "Estás corrigiendo una supervisión y NO has guardado los cambios.\n\nAceptar = GUARDARLOS en este equipo (💾) y salir del módulo."
+  + "\nCancelar = elegir entre salir sin guardar o quedarte.";
+const AST_SALIR_SIN_GUARDAR = "¿Salir SIN GUARDAR la corrección?\nLa supervisión queda como estaba.\n\nAceptar = salir sin guardar.\nCancelar = quedarte aquí, con lo corregido.";
 function cancelAstEdit(){
   if(!_astEditing) return;
+  if(_astFormDirty && !confirm("Has corregido algo y NO está guardado: se perderá.\n\n¿Cancelar la edición igualmente?")) return;   // 30-12 (punto 2)
   _astEditing = null;
   renderAst();
   toast("Edición cancelada","info",1800);
@@ -30574,7 +30588,7 @@ function saveTrasRecovery(){
   // `viaje` viaja con el borrador para que recuperarlo CONTINÚE el mismo viaje en
   // vez de estrenar otro: sin él, recuperar tras un cierre inesperado y volver a
   // sellar crearía un segundo viaje con las mismas paradas.
-  _lsSet(TRAS_RECOV_KEY, JSON.stringify({ ts: Date.now(), viaje: _trasViajeActivo || null, data }));
+  return _lsSet(TRAS_RECOV_KEY, JSON.stringify({ ts: Date.now(), viaje: _trasViajeActivo || null, data }));   // false = no cupo (goBack)
 }
 function trasTieneDatos(data){
   if(!data) return false;

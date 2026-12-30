@@ -255,7 +255,7 @@ describe('Traslado · la pestaña está realmente cableada en el monolito', () =
   });
 
   it('respalda lo tecleado al salir del módulo', () => {
-    expect(src).toContain('if(isAstMod(curMod)) saveTrasRecovery();');
+    expect(src).toMatch(/if\(isAstMod\(curMod\)\) _copiaAst = \(saveTrasRecovery\(\)/);   // 30-12 (punto 2) · y mira si cupo
   });
 
   it('pregunta por la CAPACIDAD del navegador, nunca por el destino', () => {
