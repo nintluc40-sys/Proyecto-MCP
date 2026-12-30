@@ -1406,6 +1406,26 @@ sin avisar**:
   TECLEADO sin guardar (usuario: «Sí, sólo lo tecleado»): en Larvicultura, por ficha (`_fichasTecleadas`; al guardarla, su
   copia se suelta), en Lab. Algas lo que falta agregar, y en Biomol y Maduración su marca de «sin guardar». Lo vigilan
   `recuperar-blanco-sin-espacio.test.js`, `pestanas-conservan.test.js` y el banco `mutar-recuperar-blanco`.
+- **📝 Blanco no envía un número malo, y borrar se confirma** (2026-12-30, punto 1). Un «1e» llegaba vacío y viajaba como borrado: vaciaba
+  el valor bueno de la hoja; un valor fuera de rango salía recortado al límite. Ahora la casilla se marca y no se envía (usuario: «No enviar
+  y avisar»); un valor antiguo fuera de rango, sin tocar, no impide corregir otro. Antes de vaciar celdas de la hoja se pregunta cuáles, y lo
+  que queda en la cola se da por encolado: Blanco se vacía y el Historial guarda la corrección. Una corrección que BORRA sigue sin
+  encolarse si no se confirma el GAS. Lo vigila `blanco-validaciones.test.js`.
+- **Salir de un módulo con algo a medias pregunta** (2026-12-30, puntos 2 y 11; usuario: «Guardar, salir o quedarse»): corrigiendo una
+  supervisión del As. Técnico (✏️) y con la grilla de Biomol sin guardar, como ya hacían las grillas de Maduración. «✖ Cancelar» la
+  edición también pregunta si se cambió algo, y si la copia de lo tecleado (As. Técnico o Traslado) no cabe en el equipo, se dice antes de
+  salir. Lo vigilan `ast-salir-edicion.test.js` y `biomol-salir.test.js`.
+- **🔄 envía Patología con otro tipo de análisis en pantalla** (2026-12-30, punto 3; usuario: «Igual que Bacteriología»): su borrador se
+  recogía sin filas, no salía nada y decía «la tabla está vacía». Lo vigila `lab-no-numeros.test.js`.
+- **Los límites valen también para lo YA guardado** (2026-12-30, punto 5; usuario: «Retener y avisar»). Los de O₂ y temperatura y el peso
+  total de Fin de Ciclo sólo se miraban en pantalla. Ahora, al enviar, la fila de Salas o Zonas con una lectura fuera de rango se queda y se
+  dice cuál; lo demás sale. Un Fin de Ciclo guardado sin su peso también se queda: se le pone con «⚖️ Peso total», en la lista de lo guardado.
+  Lo vigila `mad-retener-guardado.test.js`.
+- **«☁️ Enviarlas» pide la corrida o el técnico que falte** (2026-12-30, punto 7; usuario: «Pedir el dato y enviar»): se toma el de otra ficha de
+  ese día o se pregunta, todo antes del primer envío, y queda puesto en la ficha. Cancelar deja ese día sin enviar. Lo vigila
+  `pendientes-dias-anteriores.test.js`.
+- **Corregir un desove con una N2 o N5 que no existe se bloquea** (2026-12-30, punto 8), como en el alta: la corrección se enviaba sin esa
+  fecha y decía «registrada». Lo vigila `mad-desoves-corregir.test.js`.
 - **Laboratorio envía en lotes** (2026-11-14). Microbiología, Calidad de Agua y Patología mandaban todo lo pendiente en un
   envío, y la hoja rechaza ENTERO uno de más de 300 filas (`LIMITS.<hoja>.maxRows` del GAS): tras unos días sin conexión, nada
   llegaba nunca. Ahora se reparte por SESIONES en envíos que caben (usuario: «Repartir por sesiones»; `_labEnviarPendiente`,
