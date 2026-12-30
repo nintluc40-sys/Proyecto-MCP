@@ -30,7 +30,7 @@ function dispatchIndex(ctx) {
   let idx = _dispIdxMemo.get(ctx);
   if (idx) return idx;
   idx = new Map();
-  ctx.larvCM.forEach((r) => {
+  (ctx.larvTodas || ctx.larvCM).forEach((r) => {   // con las de fecha futura: un despacho mal fechado sigue siéndolo (punto 13)
     // JSON.stringify y no concatenación: ('M1','23') y ('M12','3') colisionarían.
     const k = JSON.stringify([getField(r, F.modulo), getField(r, F.corrida)]);
     let e = idx.get(k);

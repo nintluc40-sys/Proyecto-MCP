@@ -83,7 +83,8 @@ function filasPorModulo(ctx) {
   let x = _porModulo.get(ctx);
   if (!x) {
     const larvCM = agruparPorModulo(ctx.larvCM);
-    x = { larvCM, larvWin: ctx.larvWin === ctx.larvCM ? larvCM : agruparPorModulo(ctx.larvWin), tanqWin: agruparPorModulo(ctx.tanqWin) };
+    x = { larvCM, larvWin: ctx.larvWin === ctx.larvCM ? larvCM : agruparPorModulo(ctx.larvWin), tanqWin: agruparPorModulo(ctx.tanqWin),
+      todas: agruparPorModulo(ctx.larvTodas) };
     _porModulo.set(ctx, x);
   }
   return x;
@@ -176,6 +177,8 @@ function estadoModulo(ctx, m, desinf, enMes, tras) {
   const deEsta = (r) => getField(r, F.corrida) === corrida;   // sobre las filas del módulo (filasPorModulo)
   const larvWin = (grupos.larvWin.get(mod) || []).filter(deEsta);
   const ctxMC = { larvWin, larvCM: ctx.larvCM === ctx.larvWin ? larvWin : (grupos.larvCM.get(mod) || []).filter(deEsta), tanqWin: (grupos.tanqWin.get(mod) || []).filter(deEsta) };
+  // con las de fecha futura: un despacho mal fechado sigue siendo un despacho (punto 13, 2026-12-30)
+  const despachos = (grupos.todas.get(mod) || []).filter((r) => deEsta(r) && isDespachoRow(r));
   const tanques = {};
   for (let k = 1; k <= nT; k++) {
     const nombre = nombres.get(k);
@@ -183,7 +186,7 @@ function estadoModulo(ctx, m, desinf, enMes, tras) {
     const ts = tankStats(ctxMC, mod, nombre, corrida);
     const comun = { nombre, estadio: ts.estadio, sv: ts.sv, pop: ts.pop, od: ts.od, tmp: ts.tmp, lotes: ts.lotes };
     if (ts.grouped || ts.discarded) { tanques[k] = { ...comun, estado: ts.grouped ? 'agrupado' : 'descartado' }; continue; }
-    if (delaCorrida.some((r) => getField(r, F.tanque) === nombre && isDespachoRow(r))) { tanques[k] = { ...comun, estado: 'despachado' }; continue; }
+    if (despachos.some((r) => getField(r, F.tanque) === nombre)) { tanques[k] = { ...comun, estado: 'despachado' }; continue; }
     const mot = motivos(ts);
     tanques[k] = { ...comun, estado: 'cultivo', etapa: stageCategory(ts.estadio), alerta: mot.length > 0, motivos: mot,
       evolucion: evolucionLarv(ts.lRows, ts.tRows, nombre) };

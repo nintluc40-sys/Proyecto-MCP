@@ -8,6 +8,7 @@
 import { store } from '../../core/store.js';
 import {
   getField, parseNum, F, isTanqueRow, isLarviculturaRow, hasValidCorrida, hasValidModulo, getLatestStage, dedupeTecnicos, PLG_KEYS, PLGM_KEYS,
+  sinFuturas,
 } from '../../core/fields.js';
 import { parseAnyDate, finDeHoy } from '../../core/dates.js';
 import { avg, natCmp } from '../../core/util.js';
@@ -79,10 +80,12 @@ let _ctxCache = null;
  * Construye el contexto compartido por todas las sub-vistas.
  * `larvCM`/`tanqCM` → filtrados por corrida (línea base poblacional).
  * `larvWin`/`tanqWin` → además por el filtro de fecha global (ventana visible).
+ * Ninguno lleva filas de fecha futura (`sinFuturas`, punto 13, 2026-12-30). `larvTodas` es `larvCM` CON ellas: sólo para saber
+ * si hubo despacho, que existe aunque su año esté mal tecleado.
  */
 export function buildContext(vState) {
-  const data = store.globalData;
-  if (_ctxCache && _ctxCache.data === data && _ctxCache.corrida === vState.corrida
+  const data = store.globalData, hoy = finDeHoy();
+  if (_ctxCache && _ctxCache.data === data && _ctxCache.hoy === hoy && _ctxCache.corrida === vState.corrida
       && _ctxCache.from === store.dateFrom && _ctxCache.to === store.dateTo) {
     return _ctxCache.ctx;
   }
@@ -99,8 +102,9 @@ export function buildContext(vState) {
 
   const cmFilter = (r) => (!vState.corrida || gCor(r) === vState.corrida);
 
-  const larvCM = larvAll.filter(cmFilter);
-  const tanqCM = tanqAll.filter(cmFilter);
+  const larvTodas = larvAll.filter(cmFilter);
+  const larvCM = sinFuturas(larvTodas);
+  const tanqCM = sinFuturas(tanqAll.filter(cmFilter));
   const larvWin = larvCM.filter(inGlobalDate);
   const tanqWin = tanqCM.filter(inGlobalDate);
 
@@ -134,8 +138,8 @@ export function buildContext(vState) {
   // `data` es el universo CRUDO, sin el filtro de Larvicultura. Lo consume la
   // sub-vista de Traslado: sus filas vienen de `Registro_Traslado` y por eso NO
   // están en `larvAll`, que descarta a propósito todo lo que no sea Larvicultura.
-  const ctx = { data, larvAll, larvCM, tanqCM, larvWin, tanqWin, allMods, vState };
-  _ctxCache = { data, corrida: vState.corrida, from: store.dateFrom, to: store.dateTo, ctx };
+  const ctx = { data, larvAll, larvTodas, larvCM, tanqCM, larvWin, tanqWin, allMods, vState };
+  _ctxCache = { data, hoy, corrida: vState.corrida, from: store.dateFrom, to: store.dateTo, ctx };
   return ctx;
 }
 

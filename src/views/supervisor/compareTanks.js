@@ -10,7 +10,7 @@
    coinciden), conmutable entre superpuesto y mini-gráficos apilados.
    ============================================================ */
 import { store } from '../../core/store.js';
-import { getField, parseNum, F, isLarviculturaRow, isTanqueRow } from '../../core/fields.js';
+import { getField, parseNum, F, isLarviculturaRow, sinFuturas, isTanqueRow } from '../../core/fields.js';
 import { parseAnyDate } from '../../core/dates.js';
 import { makeChart, destroyChart } from '../../core/charts.js';
 import { iclSeries, svPopByDay } from './params.js';
@@ -74,7 +74,8 @@ const MASS_COLORS_DARK  = ['#3987e5', '#199e70', '#c98500', '#008300', '#9085e9'
 const massPalette = () =>
   document.documentElement.getAttribute('data-theme') === 'dark' ? MASS_COLORS_DARK : MASS_COLORS_LIGHT;
 
-const larvRows = () => store.globalData.filter(isLarviculturaRow);
+// sin las de fecha futura (punto 13, 2026-12-30), en las cuatro clases de serie
+const larvRows = () => sinFuturas(store.globalData.filter(isLarviculturaRow));
 const distinct = (arr) => [...new Set(arr.filter(Boolean))];
 
 const modules = () => distinct(larvRows().map((r) => getField(r, F.modulo))).sort(natCmp);
@@ -103,11 +104,11 @@ function serieSuperv(match) {
 function buildSeries(vdef, match) {
   if (vdef.src === 'sv') return serieSuperv(match);
   if (vdef.src === 'icl') {
-    const s = iclSeries(store.globalData.filter((r) => isLarviculturaRow(r) && match(r)));
+    const s = iclSeries(larvRows().filter(match));
     const m = new Map(); s.days.forEach((d, i) => { if (s.values[i] !== null && s.values[i] !== undefined) m.set(d, s.values[i]); });
     return m;
   }
-  const base = vdef.src === 'tanque' ? store.globalData.filter(isTanqueRow) : larvRows();
+  const base = vdef.src === 'tanque' ? sinFuturas(store.globalData.filter(isTanqueRow)) : larvRows();
   const rows = base.filter(match);
   const byDay = new Map();
   rows.forEach((r) => { const f = getField(r, F.fecha); const v = parseNum(r, vdef.keys); if (!f || v === null) return; if (!byDay.has(f)) byDay.set(f, []); byDay.get(f).push(v); });

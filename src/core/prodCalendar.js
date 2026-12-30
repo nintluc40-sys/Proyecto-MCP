@@ -17,8 +17,8 @@
    Mes interno definido por su corrida inicial: los de MESES_PROD y, tras el último, uno cada MONTH_SPAN corridas.
    ============================================================ */
 import { store } from './store.js';
-import { getField, parseNum, F, isLarviculturaRow, PLGM_KEYS, PLG_KEYS } from './fields.js';
-import { parseAnyDate } from './dates.js';
+import { getField, parseNum, F, isLarviculturaRow, sinFuturas, PLGM_KEYS, PLG_KEYS } from './fields.js';
+import { parseAnyDate, finDeHoy } from './dates.js';
 import { natCmp } from './util.js';
 
 // ▼▼ EDITAR AQUÍ sólo si un mes no empieza 6 corridas después del anterior: añade { label, desde: <corrida inicial> } ▼▼
@@ -46,17 +46,18 @@ const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Jul
 // la Vista Ejecutiva invoca modCorStats + modCorDispatched una vez por tarjeta
 // (módulo × corrida), así que un render completo hacía decenas de escaneos.
 // `core/sheets.js` reemplaza `store.globalData` por un array NUEVO en cada refresco, así
-// que basta comparar la referencia para invalidar.
+// que basta comparar la referencia para invalidar. Y el día (`hoy`): una fila con fecha de mañana cuenta desde mañana (punto 13).
 //
 // ⚠ El array de `larvRows()` pasa a estar COMPARTIDO entre todos los consumidores:
 // tratarlo como INMUTABLE. Hoy todos copian antes de ordenar (`modCorStats` hace
 // `.filter().sort()`, `modulesOfCorrida` hace `distinct(...).sort()`); si alguien pierde
 // ese `.filter()` intermedio, un `.sort()` reordenaría el array de las 6 vistas a la vez.
 // El test-guardián de prodCalendar.test.js congela esa invariante.
-let _memo = { src: null, larv: null, stats: new Map(), disp: new Map(), mods: new Map(), y0: undefined };
+let _memo = { src: null, hoy: 0, larv: null, stats: new Map(), disp: new Map(), mods: new Map(), y0: undefined };
 function memoRoot() {
-  if (_memo.src !== store.globalData) {
-    _memo = { src: store.globalData, larv: null, stats: new Map(), disp: new Map(), mods: new Map(), y0: undefined };
+  const hoy = finDeHoy();
+  if (_memo.src !== store.globalData || _memo.hoy !== hoy) {
+    _memo = { src: store.globalData, hoy, larv: null, stats: new Map(), disp: new Map(), mods: new Map(), y0: undefined };
   }
   return _memo;
 }
@@ -290,6 +291,8 @@ const tonOk = (v) => (v !== null && v > 0 ? v : null);
 
 function modCorStatsCompute(mod, cor) {
   const rsAll = rowsOfModCor(mod, cor);
+  // punto 13 (2026-12-30) · las cifras, sin las filas de fecha futura; «despachado» (abajo) sí las mira: el despacho existe
+  const deHoy = sinFuturas(rsAll);
   const tanks = distinct(rsAll.map((r) => getField(r, F.tanque)));
   let firstSum = 0, lastSum = 0, hasFirst = false, hasLast = false, nSie = 0;
   // A22 (2026-11-06, usuario; C4) · la SUPERVIVENCIA, sólo de los tanques con un conteo posterior al de su siembra
@@ -304,7 +307,7 @@ function modCorStatsCompute(mod, cor) {
   const plgLarvias = []; // PL/g (Larvia), columna «Plg»
   const sieTimes = []; // fecha (ms) de la siembra de cada tanque → fecha promedio del módulo
   tanks.forEach((tq) => {
-    const rs = rsAll.filter((r) => getField(r, F.tanque) === tq)
+    const rs = deHoy.filter((r) => getField(r, F.tanque) === tq)
       .sort((a, b) => (parseAnyDate(getField(a, F.fecha)) || 0) - (parseAnyDate(getField(b, F.fecha)) || 0));
     let first = null, last = null, plg = null, plgL = null, firstDate = null, lastDate = null;
     // Tonelaje del tanque: el registrado EL DÍA EN QUE SE SEMBRÓ (`tonSie`), que es el

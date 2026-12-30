@@ -3,7 +3,7 @@
    Portado de _getField / _isTanqueRow / tieneCorrida·Modulo /
    getLatestStage / autoCalcMortalidad del original.
    ============================================================ */
-import { parseAnyDate } from './dates.js';
+import { parseAnyDate, finDeHoy } from './dates.js';
 import { STAGE_ORDER } from '../config.js';
 
 /** Devuelve el primer valor no vacío entre las variantes de nombre dadas. */
@@ -177,6 +177,14 @@ export function getLatestStage(data) {
     if (best) return best;
   }
   return 'N/A';
+}
+
+/** Las filas SIN las de fecha posterior a hoy, que son un año mal tecleado: ordenadas por fecha mandaban como «la última»
+ *  y movían población, supervivencia, estadío y alertas (punto 13, 2026-12-30, usuario: «No cuenta en ninguna»). Una fila sin
+ *  fecha legible se queda, como en el filtro de fechas. Array nuevo. */
+export function sinFuturas(rows) {
+  const hoy = finDeHoy();
+  return rows.filter((r) => { const d = parseAnyDate(getField(r, F.fecha)); return !d || !(d.getTime() > hoy); });
 }
 
 /** Deriva Mortalidad = 100 - Supervivencia cuando falta. Mutación in-place.

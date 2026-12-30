@@ -70,6 +70,14 @@ describe('Comparar Tanques · supervivencia oficial', () => {
     expect(r.a[1]).toBeCloseTo((0 + 1500 + 400) / 4500 * 100, 6);
   });
 
+  it('🔴 una fila de fecha futura no entra en la serie (punto 13, 2026-12-30)', () => {
+    const lejos = '03/06/' + (new Date().getFullYear() + 1);
+    store.globalData = [...FILAS, L('573', 'TQ1', lejos, 950)];
+    const r = comparar('tank', ['M01', '573', 'TQ1'], ['M01', '573', 'TQ2']);
+    expect(r.labels).toEqual(['02/06/2026', '03/06/2026']);
+    expect(r.a).toEqual([90, 0]);
+  });
+
   it('🔴 un tanque que cambia de lote se mide desde su siembra', () => {
     expect(comparar('lote', 'AB', 'CD').b).toEqual([null, 50]);
   });

@@ -9,7 +9,7 @@ import { getters, rowsAreGrouped } from './stats.js';
 import { colorFor, breadcrumb, fmtPop, kpiGlass, bindModal } from './ui.js';
 import { esc } from '../../core/format.js';
 import { parseAnyDate } from '../../core/dates.js';
-import { getField, parseNum, DESPACHO_KEYS } from '../../core/fields.js';
+import { getField, parseNum, sinFuturas, DESPACHO_KEYS } from '../../core/fields.js';
 import { makeChart } from '../../core/charts.js';
 import { natCmp } from '../../core/util.js';
 import { isDespachoRow } from '../../core/prodCalendar.js';
@@ -40,7 +40,8 @@ const cell = (r, keys) => { const v = getField(r, keys); return v === '' ? '—'
 export function renderDespacho(ctx, mod) {
   const corrida = ctx.vState.corrida || null;
   const col = colorFor(ctx.allMods.indexOf(mod));
-  const rows = ctx.larvCM.filter((r) => gMod(r) === mod && (!corrida || gCor(r) === corrida));
+  // con las de fecha futura: el despacho sale en el historial, para verlo y corregirlo; su población no manda (punto 13, 2026-12-30)
+  const rows = (ctx.larvTodas || ctx.larvCM).filter((r) => gMod(r) === mod && (!corrida || gCor(r) === corrida));
   const tanks = [...new Set(rows.map(gTnq).filter(Boolean))].sort(natCmp);
 
   // Última población registrada (= cantidad cosechada), población inicial,
@@ -56,14 +57,15 @@ export function renderDespacho(ctx, mod) {
   tanks.forEach((tq) => {
     const tRows = byDate(rows.filter((r) => gTnq(r) === tq));
     grouped[tq] = rowsAreGrouped(tRows); // tanque agrupado (palabra "Agrupado" en Observaciones)
-    for (let i = tRows.length - 1; i >= 0; i--) { const p = gPop(tRows[i]); if (p !== null) { lastPop[tq] = p; break; } }
+    const conteos = sinFuturas(tRows);
+    for (let i = conteos.length - 1; i >= 0; i--) { const p = gPop(conteos[i]); if (p !== null) { lastPop[tq] = p; break; } }
     // Población inicial = primera lectura REAL (>0), el MISMO criterio que
     // `modCorStatsCompute` (core/prodCalendar.js) y el cuadro de Siembras. Un 0 en la
     // primera lectura no es «se sembraron cero larvas», es que aún no se había contado:
     // aceptándolo, el tanque aportaba numerador pero no denominador y el «Rendimiento
     // cosecha» salía inflado —medido, 100 % (tope de un 150 %) donde correspondía 78,9 %—.
     // `lastPop` NO cambia: ahí un 0 sí es real (tanque vaciado o agrupado).
-    for (let i = 0; i < tRows.length; i++) { const p = gPop(tRows[i]); if (p !== null && p > 0) { firstPop[tq] = p; break; } }
+    for (let i = 0; i < conteos.length; i++) { const p = gPop(conteos[i]); if (p !== null && p > 0) { firstPop[tq] = p; break; } }
     const disp = tRows.filter(hasDispatch);
     nDespachos += disp.length;
     disp.forEach((r) => { const pl = parseNum(r, DKEY.plgM); if (pl !== null && pl > 0) plgVals.push(pl); });

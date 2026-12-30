@@ -8,7 +8,7 @@
    · nauplios y desoves del mes de calendario, sin lo de otro mes ni lo posterior a hoy;
    · la meta: 400 M por defecto, y una inválida vuelve a esa.
    ============================================================ */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { store } from '../../core/store.js';
 import { cifrasGerencia, mesYCierre, normalizarMeta, META_POR_DEFECTO, META_N5_DIA, DIAS_PRODUCCION_N5 } from './cifras.js';
 
@@ -17,7 +17,10 @@ const DES = (fecha, lote, desoves, n5) => ({ _SheetOrigin: 'Maduracion', Fecha: 
   Desoves: desoves, 'Total de huevos': desoves * 100000, N2: n5 + 50000, N5: n5 });
 
 let C;
+afterAll(() => { vi.useRealTimers(); });
 beforeAll(() => {
+  // el «hoy» de estas cifras: lo de después no cuenta (punto 13, 2026-12-30), y sus filas son de 2030
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2030, 8, 20, 12));
   store.globalData = [
     // mes anterior (874): no cuenta
     larv('M03', '874', 'TQ 1', '01/08/2030', 100000), larv('M03', '874', 'TQ 1', '20/08/2030', 70000, { Destino: 'P1' }),
