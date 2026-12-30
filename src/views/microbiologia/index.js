@@ -37,7 +37,7 @@ import { buildPetriPdfDoc, dayKeyOf } from './petriPdf.js';
 // Motor de impresión compartido (iframe oculto, sin pop-ups). Vive en supervisor/ por
 // ser donde nació, pero es genérico: recibe HTML y lo imprime.
 import { printFichaDocs } from '../supervisor/fichaPdf.js';
-import { calAguaRows, calCtx, calMeasured, calLocation, loadCalRanges, calRangeText, calEnsayoData, CAL_PARAMS, calDiagnosis, calGroupTree, calWQI, controlStats, boxStats, calSeverity, calStageCmp, CAL_RISK, CAL_SEV, rangosModificados, procesoDe, parametrosConRango, sevDeCumplimiento, CAL_RANGE_BASE } from './calagua.data.js';
+import { calAguaRows, calCtx, calMeasured, calLocation, loadCalRanges, calRangeText, calEnsayoData, CAL_PARAMS, CAL_PARAMS_TODOS, calDiagnosis, calGroupTree, calWQI, controlStats, boxStats, calSeverity, calStageCmp, CAL_RISK, CAL_SEV, rangosModificados, procesoDe, parametrosConRango, sevDeCumplimiento, CAL_RANGE_BASE } from './calagua.data.js';
 
 /* H-013 (auditoría 2026-09-25, aprobado 2026-10-03) · el fondo del tema (--c-surface) para separar los sectores de la
    dona: blanco en claro, oscuro en oscuro (era blanco fijo). */
@@ -350,7 +350,7 @@ function renderGeneral() {
   const pat = genPatByAlert(records);
 
   // ── Calidad de Agua (hoja propia, fisicoquímica) ──
-  const samples = calRows.map((r) => ({ ctx: cCtx(r), meas: calMeasured(r, ranges) })).filter((s) => s.meas.length);
+  const samples = calRows.map((r) => ({ ctx: cCtx(r), meas: calMeasured(r, ranges, CAL_PARAMS_TODOS) })).filter((s) => s.meas.length);
   const diag = calDiagnosis(samples, ranges);
 
   // Alcance para el modal de desglose por área (se recomputa por área al hacer clic).
@@ -899,7 +899,7 @@ function renderCalidadAgua() {
   });
 
   // Muestras con sus parámetros medidos + estado (más reciente primero).
-  const samples = pool.map((r) => ({ ctx: ctxOf(r), meas: calMeasured(r, ranges) }))
+  const samples = pool.map((r) => ({ ctx: ctxOf(r), meas: calMeasured(r, ranges, CAL_PARAMS_TODOS) }))
     .filter((s) => s.meas.length)
     .sort((a, b) => (b.ctx.fecha || 0) - (a.ctx.fecha || 0));
   _calScope = { samples }; // para el modal de alertas y el export
@@ -1070,7 +1070,7 @@ function closeCalAlert(root) {
 function calExportCols(samples) {
   const present = new Set();
   samples.forEach((s) => s.meas.forEach((m) => present.add(m.key)));
-  return CAL_PARAMS.filter((p) => present.has(p.key));
+  return CAL_PARAMS_TODOS.filter((p) => present.has(p.key));
 }
 function calStamp() { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
 function calExportXlsx() {
@@ -1511,7 +1511,7 @@ function calFichaBodyHTML(t) {
     if (!byParam.has(m.key)) byParam.set(m.key, { label: m.label, unit: m.unit, range: m.range, pts: [] });
     byParam.get(m.key).pts.push({ t: s.ctx.fecha ? +s.ctx.fecha : null, value: m.value, severity: m.severity });
   }));
-  const paramList = CAL_PARAMS.filter((p) => byParam.has(p.key));
+  const paramList = CAL_PARAMS_TODOS.filter((p) => byParam.has(p.key));
   const rows = paramList.map((p) => {
     const d = byParam.get(p.key);
     const last = d.pts[d.pts.length - 1];
@@ -1662,7 +1662,7 @@ function calAnalizadorHTML(samples, ranges) {
   const measuredKeys = new Set();
   samples.forEach((s) => s.meas.forEach((m) => measuredKeys.add(m.key)));
   const params = CAL_PARAMS.filter((p) => measuredKeys.has(p.key));
-  if (!params.length) return emptyBox('Sin parámetros medidos para el filtro actual.');
+  if (!params.length) return emptyBox('Sin parámetros generales medidos para el filtro actual. Los valores antes/después están en ⚗️ Ensayo.');
   if (!vState.calTrendKey || !params.some((p) => p.key === vState.calTrendKey)) {
     vState.calTrendKey = (params.find((p) => ranges[p.key]) || params[0]).key; // preferir uno con rango
   }

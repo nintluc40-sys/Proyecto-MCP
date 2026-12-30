@@ -65,7 +65,10 @@ export const CAL_PARAMS_ENSAYO = [
   P('magnesio_a', 'Magnesio antes', 'Magnesio antes', 'mg/L', 'ensayo'), P('magnesio_d', 'Magnesio después', 'Magnesio después', 'mg/L', 'ensayo', ['Magnesio despues']),
   P('potasio_a', 'Potasio antes', 'Potasio antes', 'mg/L', 'ensayo'), P('potasio_d', 'Potasio después', 'Potasio después', 'mg/L', 'ensayo', ['Potasio despues']),
 ];
-export const CAL_PARAM_BY_KEY = Object.fromEntries([...CAL_PARAMS, ...CAL_PARAMS_ENSAYO].map((p) => [p.key, p]));
+/** Los generales y los del Ensayo: con qué se decide si una fila TIENE mediciones (el recuento de muestras) y qué se exporta. Los del
+ *  Ensayo no tienen rango objetivo: no entran en cumplimiento, severidad ni WQI (punto 10, 2026-12-30, usuario). */
+export const CAL_PARAMS_TODOS = [...CAL_PARAMS, ...CAL_PARAMS_ENSAYO];
+export const CAL_PARAM_BY_KEY = Object.fromEntries(CAL_PARAMS_TODOS.map((p) => [p.key, p]));
 
 // Parejas antes/después del Ensayo de acondicionamiento iónico (Maduración).
 export const CAL_ENSAYO_PAIRS = [

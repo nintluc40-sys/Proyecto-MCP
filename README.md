@@ -160,7 +160,8 @@ volver a abrir esto, esto es lo que ya se midió:
   Incluye el panorama **General** (tablero-scorecard por área) y **Calidad de
   Agua** (analizador multiparamétrico con WQI, doble lente Por parámetro/Por
   ubicación, y **⚗️ Ensayo** —promedio antes/después, diferencia y % de cambio de S‰, pH, calcio,
-  magnesio y potasio— cuando hay parejas antes/después, p. ej. Maduración). Sub-vista **Patología en fresco**: cuenta
+  magnesio y potasio— cuando hay parejas antes/después, p. ej. Maduración;
+  el ensayo cuenta como muestra y sale en ⬇ Reporte y ⬇ Excel, sin entrar en cumplimiento ni WQI: no tiene rango). Sub-vista **Patología en fresco**: cuenta
   los análisis que lleguen; su pantalla de detalle está en «Pendiente».
   La barra de mes de General, Bacteriología y Calidad de Agua acaba, tras el último mes, en
   **📅 Todo el registro**, y una muestra SIN corrida (Maduración, Algas, Otras) va al mes de su fecha
