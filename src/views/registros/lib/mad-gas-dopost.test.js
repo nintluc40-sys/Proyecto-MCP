@@ -155,7 +155,7 @@ function hojaFalsa(filasIniciales, opts = {}) {
 function gas(hojas) {
   const cache = new Map();
   // B5 (2026-10-19) · `orden` apunta tomar / flush / soltar, y `alTomar` deja simular lo que pasó MIENTRAS se esperaba el lock.
-  const candado = { tomado: 0, soltado: 0, orden: [], alTomar: null };
+  const candado = { tomado: 0, soltado: 0, orden: [], alTomar: null, alConfirmar: null };
   let fechas = 0;                                     // llamadas a Utilities.formatDate (♻ MATRIZ)
   let zonas = 0;                                      // llamadas a Session.getScriptTimeZone (P15)
   const ctx = {
@@ -164,7 +164,7 @@ function gas(hojas) {
         getSheetByName: (n) => hojas[n] || null,
         insertSheet: (n) => (hojas[n] = hojaFalsa([])),
       }),
-      flush() { candado.orden.push('flush'); },
+      flush() { candado.orden.push('flush'); if (candado.alConfirmar) candado.alConfirmar(); },   // punto 4 (30-12) · `alConfirmar` deja que falle
     },
     LockService: { getScriptLock: () => ({
       waitLock() { candado.tomado++; candado.orden.push('tomar'); if (candado.alTomar) candado.alTomar(); },
@@ -2083,6 +2083,37 @@ describe('GAS · B5 · la carrera de doPost: un envío no puede escribir dos vec
     const g = gas({ [TQ]: hoja });
     g.candado.alTomar = () => { g.cache.set('idem_OTRO', '1'); };
     expect(g.post({ sheetName: TQ, headers: TANQUES, rows: [parte()], reqId: 'R-B5c' }).dedup).toBeUndefined();
+    expect(hoja.filas).toHaveLength(2);
+  });
+});
+
+describe('GAS · punto 4 (2026-12-30, usuario) · «ok» sólo cuando la hoja confirmó lo escrito', () => {
+  /* Google aplica lo escrito al confirmar (flush). Si eso fallaba, el error se callaba en el finally: «ok», la marca puesta y la hoja sin la
+     fila; el reintento, descartado por la marca. La hoja falsa deshace lo escrito cuando la confirmación falla. Cifras INVENTADAS. */
+  const TQ = 'Maduración Tanques';
+  const envio = (reqId) => ({ sheetName: TQ, headers: TANQUES, reqId, rows: [conValores(TANQUES, { Fecha: '2030-09-07', Sala: 'Sala 4', Tanque: 1, 'Machos muertos': 3 })] });
+  const queFalla = (g, hoja) => { const antes = hoja.filas.map((f) => f.slice()); g.candado.alConfirmar = () => { hoja.filas.splice(0, hoja.filas.length, ...antes.map((f) => f.slice())); throw new Error('Service Spreadsheets failed'); }; };
+
+  it('🔴 si la confirmación falla, contesta error, no marca el envío, suelta el lock y el reintento escribe', () => {
+    const hoja = hojaFalsa([TANQUES]);
+    const g = gas({ [TQ]: hoja });
+    queFalla(g, hoja);
+    expect(g.post(envio('R-4'))).toEqual({ status: 'error', message: 'Error interno. Intenta de nuevo.' });
+    expect(hoja.filas, 'el fixture ejerce algo: la hoja no la tiene').toHaveLength(1);
+    expect(g.cache.has('idem_R-4')).toBe(false);
+    expect(g.leer({ p: 'verify', reqId: 'R-4' }).processed, 'y ?p=verify no lo da por hecho').toBe(false);
+    expect(g.candado.soltado).toBe(g.candado.tomado);
+    g.candado.alConfirmar = null;
+    expect(g.post(envio('R-4'))).toMatchObject({ status: 'ok', appended: 1 });
+    expect(hoja.filas).toHaveLength(2);
+  });
+
+  it('lo que va bien sigue igual: «ok», marcado, y el reintento no escribe otra vez', () => {
+    const hoja = hojaFalsa([TANQUES]);
+    const g = gas({ [TQ]: hoja });
+    expect(g.post(envio('R-4b'))).toMatchObject({ status: 'ok', appended: 1 });
+    expect(g.cache.get('idem_R-4b')).toBe('1');
+    expect(g.post(envio('R-4b')).dedup).toBe(true);
     expect(hoja.filas).toHaveLength(2);
   });
 });

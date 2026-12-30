@@ -1526,6 +1526,12 @@ después y escribía otra vez: así salieron las parejas repetidas de `Control_T
 `doPost` vuelve a mirar la marca con el candado tomado y compromete lo escrito (`SpreadsheetApp.flush()`) antes de
 soltarlo. Las parejas que ya están en la hoja son datos: no las toca.
 
+Y **«ok» sólo se contesta cuando la hoja confirmó lo escrito** (punto 4, 2026-12-30, usuario: «Confirmar antes de decir ok»).
+Ese `flush` callaba su error: si Google fallaba justo ahí, la app daba por enviado lo que la hoja no tenía, y la marca
+descartaba el reintento. Ahora se confirma ANTES de marcar el envío; si falla, contesta «Error interno. Intenta de nuevo.»,
+que la app trata como pasajero (el envío queda en cola), y el reintento escribe. En Camaronera (`camAccion_`), que no
+tiene cola, el error se dice en pantalla.
+
 ### 5 · La LECTURA de Registros: por la exportación de Google, con el GAS de respaldo
 
 Desde el 2026-09-24 (punto 2a · D, decisiones del usuario) todo lo que Registros lee de una hoja —el

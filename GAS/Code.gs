@@ -22,7 +22,7 @@
 // suite en rojo, y la propia prueba dice el sello nuevo. Por eso ?p=ver no puede mentir.
 // Para saber si el GAS desplegado es el del repo: ⚙ Config → Probar conexión, o abrir
 // la URL del Web App con ?p=ver y comparar con esta línea.
-const GAS_VERSION = "5ba30586f8b6";
+const GAS_VERSION = "c14065184635";
 
 // ── LO QUE ESTE GAS SABE HACER (2026-09-14) ─────────────────────────
 // Va en ?p=ver junto al sello. Hoy NINGÚN cliente la lee: la única compuerta de la app antes de enviar es el
@@ -740,6 +740,10 @@ function doPost(e) {
       else result = appendRows(ws, rows);
     }
     else               result = upsertRows(ws, rows, isCtrl, vaciarDeBlanco_(payload, rows.length));
+    // 2026-12-30 (punto 4, usuario) · lo escrito se confirma ANTES de marcar el envío y de contestar «ok». Si el flush falla, sale
+    // por el catch de abajo («Error interno. Intenta de nuevo.») y el reintento escribe: con el flush sólo en el finally, que calla su
+    // error, la app daba por enviado lo que la hoja no tenía, y la marca descartaba el reintento.
+    SpreadsheetApp.flush();
     // Marca el reqId como procesado (TTL 600s) — sólo tras escritura exitosa.
     if (reqId) {
       try { CacheService.getScriptCache().put("idem_" + reqId, "1", 600); } catch (_e) {}
@@ -853,10 +857,13 @@ function camAccion_(payload) {
   catch (eLock) { return respond({ status: "error", message: "Servidor ocupado, reintenta" }); }
   try {
     var ss = SpreadsheetApp.openById(SS_ID);
-    if (op === "reservar") return camReservar_(ss, nombre, payload.tanques);
-    if (op === "soltar" || op === "liberar") return camSoltar_(ss, nombre, camTxt_(payload.id), op);
-    if (op === "encuesta") return camEncuesta_(ss, nombre, payload);
-    return respond({ status: "error", message: "Operación desconocida" });
+    var res;
+    if (op === "reservar") res = camReservar_(ss, nombre, payload.tanques);
+    else if (op === "soltar" || op === "liberar") res = camSoltar_(ss, nombre, camTxt_(payload.id), op);
+    else if (op === "encuesta") res = camEncuesta_(ss, nombre, payload);
+    else return respond({ status: "error", message: "Operación desconocida" });
+    SpreadsheetApp.flush();   // 2026-12-30 (punto 4) · como en doPost: si no se pudo guardar, no se contesta «ok»
+    return res;
   } catch (err) {
     console.error("[CAM]", err.toString());
     return respond({ status: "error", message: "Error interno. Intenta de nuevo." });

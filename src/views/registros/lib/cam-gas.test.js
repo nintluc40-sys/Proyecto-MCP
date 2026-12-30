@@ -45,11 +45,12 @@ function hojaFalsa(filas = []) {
 function gas({ hojas = {}, ahora = '2026-12-08T08:30:00' } = {}) {
   const props = new Map();
   const cache = new Map();
+  const confirmar = { falla: false };
   const reloj = { ms: Date.parse(ahora + 'Z') };
   const ctx = {
     SpreadsheetApp: {
       openById: () => ({ getSheetByName: (n) => hojas[n] || null, insertSheet: (n) => (hojas[n] = hojaFalsa([])) }),
-      flush() {},
+      flush() { if (confirmar.falla) throw new Error('Service Spreadsheets failed'); },   // punto 4 (30-12)
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     CacheService: { getScriptCache: () => ({ get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, v) }) },
@@ -77,7 +78,7 @@ function gas({ hojas = {}, ahora = '2026-12-08T08:30:00' } = {}) {
   new Script(gasSrc + '\n;globalThis.__doPost = doPost;').runInContext(ctx);
   let n = 0;
   const post = (payload) => ctx.__doPost({ postData: { contents: JSON.stringify(payload) }, parameter: { z: 'disp-' + (n++) } });
-  return { post, props, cache, hojas, reloj, avanzar: (iso) => { reloj.ms = Date.parse(iso + 'Z'); } };
+  return { post, props, cache, hojas, reloj, confirmar, avanzar: (iso) => { reloj.ms = Date.parse(iso + 'Z'); } };
 }
 
 const FIRMA = '10,20 30,40 50,60;100,50 120,55';
@@ -297,3 +298,18 @@ describe('Camaronera · GAS · la ruta genérica no toca sus hojas', () => {
   });
 });
 
+describe('Camaronera · GAS · punto 4 (2026-12-30, usuario) · «ok» sólo cuando la hoja confirmó', () => {
+  it('🔴 reservar, encuesta y soltar contestan error si la confirmación falla, y «ok» si va bien', () => {
+    const g = gas(), laura = como(g, LAURA), ERR = { status: 'error', message: 'Error interno. Intenta de nuevo.' };
+    const enc = (n) => laura({ cam: 'encuesta', headers: CAM_ENC_HEADERS, rows: [filaEnc(encuesta(), n)] });
+    expect(laura({ cam: 'reservar', tanques: [tq(1), tq(2)] }).status).toBe('ok');
+    const id = reservas(g)[1].ID;
+    g.confirmar.falla = true;
+    expect(laura({ cam: 'reservar', tanques: [tq(3)] })).toEqual(ERR);
+    expect(enc(1)).toEqual(ERR);
+    g.confirmar.falla = false;
+    expect(enc(1).status, 'el fixture ejerce algo').toBe('ok');
+    g.confirmar.falla = true;
+    expect(laura({ cam: 'soltar', id })).toEqual(ERR);
+  });
+});
