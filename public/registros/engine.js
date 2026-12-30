@@ -36037,8 +36037,12 @@ function collectPatDraft(){
   if(co) meta.corrida        = sanitizeStr(co.value);
   const _enc=document.getElementById("pat-enc"); if(_enc) meta.encabezado = sanitizeStr(_enc.value);
   if(re) meta.responsable    = micAnalistaCanon(re.value);   // R7: «Macias» se guarda «Macías»
-  const tbody=document.getElementById("pat-tb"); const rows=[];
-  if(tbody){
+  const tbody=document.getElementById("pat-tb");
+  /* 30-12 (punto 3; usuario: «Igual que Bacteriología») · con otro tipo de análisis en pantalla no hay tabla que leer: se conserva lo del
+     borrador, como en Bacteriología y Calidad de Agua. Salía sin filas: 🔄 vaciaba el borrador, no enviaba lo guardado y decía «tabla vacía». */
+  if(!tbody) return { meta, rows: prev.rows };
+  const rows=[];
+  {
     tbody.querySelectorAll("tr").forEach((tr,idx)=>{
       const fila=idx+1; const d={};
       const get=(k)=>{ const el=tr.querySelector(`[name="pat_${fila}_${k}"]`); return el?el.value:""; };

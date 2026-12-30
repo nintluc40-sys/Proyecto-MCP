@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['micDispatchNuevo', 'saveMicLocal', 'saveCalLocal', 'savePatLocal', '_micRaw', '_calRaw', '_patRaw', 'micTypeSet',
-  'syncCal', 'syncMic', 'syncPat', '_labEnviarPendiente', 'MIC_MOD', 'today'];
+  'syncCal', 'syncMic', 'syncPat', '_labEnviarPendiente', 'MIC_MOD', 'today', 'micTypeToggle', 'patEditSession', 'patSessionKey'];
 const H = {};
 const avisos = [];
 
@@ -133,4 +133,62 @@ describe.each([['Microbiología', 'mic', '[id^="mic-tb-"]', 'saveMicLocal', '_mi
     expect(sesiones).toHaveLength(1);
     expect(avisos.join(' ')).not.toContain('vacía');
   });
+});
+
+/* 30-12 (punto 3; usuario: «Igual que Bacteriología») · con OTRO tipo de análisis en pantalla, 🔄 enviaba lo pendiente de Microbiología y de
+   Calidad de Agua, pero de Patología no salía nada: su borrador se recogía sin filas, se vaciaba y decía «la tabla está vacía». */
+describe.each([['Microbiología', 'mic', 'cal', '[id^="mic-tb-"]', 'saveMicLocal', '_micRaw', 'syncMic'],
+  ['Calidad de Agua', 'cal', 'mic', '[id^="cal-tb-"]', 'saveCalLocal', '_calRaw', 'syncCal'],
+  ['Patología', 'pat', 'mic', '#pat-tb', 'savePatLocal', '_patRaw', 'syncPat']])('punto 3 (30-12) · %s con otro tipo en pantalla', (_n, pre, otro, tb, guardar, crudo, enviar) => {
+  const celda = (i = 0) => document.querySelector(tb).querySelectorAll('input[inputmode="decimal"]:not([readonly])')[i];
+  let filas;
+  beforeEach(() => {
+    globalThis.localStorage.clear(); avisos.length = 0; filas = null;
+    H.micTypeSet(pre); H.micDispatchNuevo();
+    document.getElementById(pre + '-fm').value = H.today();
+    document.getElementById(pre + '-resp').value = 'Persona Ficticia';
+    const co = document.getElementById(pre + '-corr'); if (co) co.value = '999';
+    H.poner('gasUrl', () => 'https://script.google.com/macros/s/PRUEBA/exec');
+    H.poner('syncRateOk', () => true);
+    H.poner('_labEnviarPendiente', async (o) => { filas = o.toSend.map((r) => JSON.stringify(r.data)); });
+    celda().value = '7,5';
+    expect(H[guardar](), avisos.join(' ')).toBe(1);
+  });
+  const cambiarTipo = () => { H.micTypeToggle(otro === 'mic' ? 'bact' : otro); expect(document.querySelector(tb), 'la tabla sigue montada').toBeNull(); };
+
+  it('🔴 lo guardado se envía, y su tabla sigue con lo suyo al volver', async () => {
+    cambiarTipo();
+    await H[enviar]();
+    expect(filas, avisos.join(' ')).toHaveLength(1);
+    expect(avisos.join(' ')).not.toContain('vacía');
+    expect(H[crudo]()).toHaveLength(1);
+    H.micTypeToggle(pre === 'mic' ? 'bact' : pre);
+    expect(celda().value.replace('.', ',')).toBe('7,5');
+  });
+
+  it('🔴 lo tecleado sin guardar también viaja', async () => {
+    celda(1).value = '3,25';
+    cambiarTipo();
+    await H[enviar]();
+    expect(filas.join(' ')).toMatch(/3[.,]25/);
+  });
+});
+
+it('🔴 abrir otra Patología desde el Historial, con Bacteriología en pantalla, pregunta por la que se dejó sin guardar', () => {
+  globalThis.localStorage.clear(); avisos.length = 0;
+  H.micTypeSet('pat'); H.micDispatchNuevo();
+  document.getElementById('pat-fm').value = H.today(); document.getElementById('pat-resp').value = 'Persona Ficticia';
+  const celda = () => document.querySelector('#pat-tb input[inputmode="decimal"]:not([readonly])');
+  celda().value = '7,5';
+  expect(H.savePatLocal(), avisos.join(' ')).toBe(1);
+  const clave = H.patSessionKey(H._patRaw()[0].data);
+  celda().value = '9,5';
+  H.micTypeToggle('bact');
+  const preguntas = [];
+  const antes = globalThis.confirm;
+  globalThis.confirm = window.confirm = (m) => { preguntas.push(m); return false; };
+  try { H.patEditSession(clave); } finally { globalThis.confirm = window.confirm = antes; }
+  expect(preguntas).toHaveLength(1);
+  H.micTypeToggle('pat');
+  expect(celda().value.replace('.', ',')).toBe('9,5');
 });
