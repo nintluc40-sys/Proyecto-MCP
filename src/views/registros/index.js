@@ -86,6 +86,22 @@ try { window.__rgLib = regLib; } catch (_) {}
 let host = null;            // contenedor `.registros-app` persistente entre navegaciones
 let scriptsLoading = null;  // promesa única de carga del motor
 
+/* 2026-12-30 (punto 6, usuario) · el motor arranca UNA vez y contra el documento: pinta los módulos y engancha en `.main` la
+   vigilancia de lo tecleado (el aviso al cerrar y la copia de «↩ Recuperar»). Con mala señal, quien cambiaba de vista antes
+   de que llegara dejaba el host fuera del documento: al volver había 0 módulos y nada vigilaba lo tecleado. Mientras carga,
+   si la vista se va, el host espera oculto en el <body>. El observador avisa antes de que pueda ejecutarse otro script. */
+function sostenerHost() {
+  const espera = document.createElement('div');
+  espera.style.display = 'none';
+  const obs = new MutationObserver(() => {
+    if (!host || host.isConnected) return;
+    espera.appendChild(host);
+    document.body.appendChild(espera);
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+  return () => { obs.disconnect(); espera.remove(); };
+}
+
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[data-rg="${src}"]`);
@@ -144,11 +160,12 @@ function avisarOtroBuild(base) {
 }
 
 function cargarMotor(base, comprobarVersion) {
+  const soltarHost = sostenerHost();
   scriptsLoading = (async () => {
     if (comprobarVersion && await hayOtroBuild()) return false;
     await loadScript(base + 'registros/engine.js'); // auto-bootea (buildGrid) contra el shell ya inyectado
     return true;
-  })().then((cargado) => { if (!cargado) avisarOtroBuild(base); }).catch((e) => {
+  })().finally(soltarHost).then((cargado) => { if (!cargado) avisarOtroBuild(base); }).catch((e) => {
     if (host) host.innerHTML = `<div class="empty-state" style="padding:48px">No se pudo cargar Registros.<br><small class="mono">${esc(e.message)}</small><br><small class="muted" style="opacity:.7">Vuelve a entrar a la vista para reintentar.</small></div>`;
     // Falla de carga (offline / deploy a medias): descarta el host, la promesa y los
     // <script> que NO llegaron a cargar. Sin esto la vista quedaría rota hasta recargar

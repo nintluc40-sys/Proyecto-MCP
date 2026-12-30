@@ -8,7 +8,8 @@
      · con OTRO build publicado, el motor NO se carga y se pide recargar;
      · «Abrir igualmente» repone el shell y carga el motor sin volver a preguntar (decisión del usuario);
      · «Recargar» recarga;
-     · con el MISMO build, o sin sellar (dev, pruebas), se carga como siempre.
+     · con el MISMO build, o sin sellar (dev, pruebas), se carga como siempre;
+     · si se cambia de vista mientras carga, el motor encuentra igual el shell en el documento (punto 6, 2026-12-30).
    Red de mentira (version.json); los <script> del motor se apuntan sin ejecutarse.
    ============================================================ */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -101,5 +102,64 @@ describe('Registros · pauta 5 · el motor no se mezcla con el de otro build', {
     await montar('sin-sellar');
     expect(versionPedida()).toBe(0);
     expect(motorPedido(), 'el motor: engine.js, y nada más').toEqual(['engine.js']);
+  });
+});
+
+describe('Registros · punto 6 (30-12) · cambiar de vista mientras carga el motor', { timeout: 30000 }, () => {
+  let script;   // el <script> del motor, que «llega» cuando la prueba lo dice
+  beforeEach(() => {
+    script = null;
+    document.head.appendChild.mockImplementation((el) => { script = el; motor.push(el.getAttribute('src')); return el; });
+  });
+  /** Lo que hace el router al cambiar de vista: vacía el contenedor. */
+  const cambiarDeVista = async () => {
+    document.getElementById('root').innerHTML = '<p>otra vista</p>';
+    await esperar();
+  };
+
+  it('🔴 el motor arranca con el shell en el documento, oculto, y al volver está entero en la vista', async () => {
+    const root = await montar(PROPIA);
+    expect(script, 'control: el motor está de camino').toBeTruthy();
+    const app = root.querySelector('.registros-app');
+    await cambiarDeVista();
+    expect(document.querySelector('.registros-app .main'), 'el motor no encontraría .main').toBeTruthy();
+    expect(document.querySelector('#mod-grid'), 'ni la rejilla de módulos').toBeTruthy();
+    expect(app.parentElement.style.display, 'se vería encima de la otra vista').toBe('none');
+    expect(root.textContent, 'la otra vista sigue').toBe('otra vista');
+
+    script.onload();
+    await esperar();
+    expect(document.querySelector('.registros-app'), 'ya cargado, no se queda en la página').toBe(null);
+    expect(document.body.children.length, 'ni deja su caja').toBe(1);
+
+    const { registrosView } = await import('./index.js');
+    registrosView(root);
+    expect(root.firstElementChild, 'vuelve el MISMO host').toBe(app);
+    expect(motor.length, 'el motor se pide una sola vez').toBe(1);
+  });
+
+  it('🔴 volver ANTES de que llegue: el host se ve en la vista y ahí se queda', async () => {
+    const root = await montar(PROPIA);
+    const app = root.querySelector('.registros-app');
+    await cambiarDeVista();
+    const { registrosView } = await import('./index.js');
+    registrosView(root);
+    script.onload();
+    await esperar();
+    expect(root.firstElementChild).toBe(app);
+    expect(document.body.children.length).toBe(1);
+  });
+
+  it('si el motor falla con otra vista abierta, no queda nada y al volver se reintenta', async () => {
+    const root = await montar(PROPIA);
+    await cambiarDeVista();
+    script.onerror();
+    await esperar();
+    expect(document.body.children.length).toBe(1);
+    const { registrosView } = await import('./index.js');
+    registrosView(root);
+    await esperar();
+    expect(motor.length, 'se vuelve a pedir').toBe(2);
+    expect(root.querySelector('#mod-grid')).toBeTruthy();
   });
 });
