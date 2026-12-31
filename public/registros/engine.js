@@ -1710,8 +1710,9 @@ function buildControlPayload(m, dato){
    30-11 y sólo vacía columnas de Blanco (_blancoVaciable), nunca llaves, Corrida, Técnico ni lo del otro sistema.
      · Sólo lo que mandó ESTE equipo con ESTA ficha: si se quitó con 🗑 y se empezó otra (otro `savedAt`), no hay nada que borrar.
      · Si otra ficha del equipo también mandó esa celda (Estadío, Población…), la hoja se queda con el valor de esa otra.
-     · Lo borrado que sólo llegó a la COLA queda como null: el envío siguiente retira de la cola al anterior (_enqueueSync) y tiene que
-       volver a llevarlo, sin preguntar otra vez.
+     · Lo borrado que sólo llegó a la COLA queda como null hasta que la cola lo ENTREGA (_lvEntregado). Mientras tanto cada envío vuelve a
+       llevarlo, sin preguntar otra vez: el siguiente retira de la cola al anterior (_enqueueSync), y la cola también puede perderlo
+       (rechazado por la hoja, o por su tope).
    Una ficha que ya no está en el equipo no ocupa sitio: se olvida al anotar otra. */
 const LV_ENV_KEY = PRE + "larv_enviado_v1";
 function _lvEnviados(){
@@ -1753,13 +1754,11 @@ function _lvPlan(m, payload, entradas){
     const celdas = _lvCeldas(m, f, entradas[f].data, fecha), a = antes[f], borradas = [];
     nuevo[f] = { n: entradas[f].savedAt, d: entradas[f].date || today(), c: celdas, borradas: borradas };
     if(!a || a.n !== entradas[f].savedAt || !a.c) return;
-    const enCola = _colaLleva("fichas", function(k){ return k === m + "|" + f || k.indexOf(m + "|" + f + "|") === 0; });
     Object.keys(a.c).forEach(function(k){
       const corte = k.lastIndexOf("|"), tq = k.slice(0, corte), hora = k.slice(corte + 1);
       Object.keys(a.c[k]).forEach(function(cs){
         const c = Number(cs), valor = a.c[k][cs];
         if(celdas[k] && !vacio(celdas[k][c])) return;                 // sigue en la ficha
-        if(valor === null && !enCola) return;                         // su borrado ya salió de la cola
         // El tanque cambió de nombre: no es un borrado. Se sigue anotando.
         if(!tanques.has(tq)){ (celdas[k] = celdas[k] || {})[c] = valor; return; }
         let i = donde[k];
@@ -1800,6 +1799,21 @@ function _lvPlan(m, payload, entradas){
   };
   return plan;
 }
+/** La cola entregó este envío: lo que borraba ya está borrado en la hoja, y se olvida. */
+function _lvEntregado(it){
+  const p = it && it.payload, mk = it && it.mark;
+  if(!p || !Array.isArray(p.vaciar) || !mk || mk.kind !== "fichas" || !Array.isArray(mk.keys)) return;
+  const o = _lvEnviados(), esCtrl = String(p.sheetName).indexOf("Control_Tanque ") === 0;
+  let cambia = false;
+  mk.keys.forEach(function(key){
+    const x = String(key).split("|");
+    p.rows.forEach(function(r, i){
+      const reg = ((o[x[0]] || {})[r[0]] || {})[x[1]], fila = reg && reg.c && reg.c[_lvLlave(r, esCtrl)];
+      if(fila) (p.vaciar[i] || []).forEach(function(c){ if(fila[c] === null){ delete fila[c]; cambia = true; } });
+    });
+  });
+  if(cambia) _lsSet(LV_ENV_KEY, JSON.stringify(o));
+}
 /** Las entradas de unas fichas de HOY para _lvPlan; `datos`, si el envío los lleva completados (corrida, técnico). */
 function _lvEntradas(m, fichas, datos){
   const o = {};
@@ -1811,19 +1825,23 @@ function _lvConfirmar(plan, nombre){
   const n = plan.lista.length;
   if(!n || confirm("🗑 " + nombre + ": vas a BORRAR " + n + " valor(es) que este equipo ya había enviado a la hoja:\n\n"
     + plan.lista.slice(0, 8).map(function(x){ return "• " + x; }).join("\n") + (n > 8 ? "\n… y " + (n - 8) + " más" : "")
-    + "\n\nAceptar = borrarlos y enviar lo demás.\nCancelar = no enviar nada; la ficha queda pendiente.")) return true;
+    + "\n\nSe borra lo que haya AHORA en esas celdas, aunque otro equipo lo haya corregido.\n\nAceptar = borrarlos y enviar lo demás.\nCancelar = no enviar nada; la ficha queda pendiente.")) return true;
   toast("ℹ️ " + nombre + " no se envió: sigue pendiente. Si no querías borrar, vuelve a escribir el valor.", "warn", 6500);
   return false;
 }
 /* 2026-12-31 (punto 12; usuario: «O₂ 2,5–10 y temperatura 20–40») · los límites de OD y °C de Parámetros y de 📝 Blanco, los del O₂ de Salas.
-   La ficha los lleva en sus casillas (collect → _rangeGuard); esto es para lo que se guardó antes de que los tuviera. Devuelve cuántas. */
+   La ficha los lleva en sus casillas (collect → _rangeGuard); esto es para lo que se guardó antes de que los tuviera. Devuelve cuáles. */
 const PAR_LIMITES = { od:[2.5, 10], tc:[20, 40] };
 function _parFueraDeRango(data){
   return Object.keys(data || {}).filter(function(k){
     const l = PAR_LIMITES[k.slice(0, 2)], v = data[k];
     if(!l || k.charAt(2) !== "_" || v === "" || v === null || v === undefined) return false;
     return Number(v) < l[0] || Number(v) > l[1];
-  }).length;
+  }).map(function(k){ const x = k.split("_"); return (x[0] === "od" ? "OD" : "°C") + " · TQ " + (Number(x[1]) + 1) + " · " + x[2] + " = " + data[k]; });
+}
+function _parAvisoFuera(fuera, nombre, que){
+  toast("⚠️ " + nombre + " no se envió: lectura(s) fuera de rango (OD " + PAR_LIMITES.od.join("–") + ", °C " + PAR_LIMITES.tc.join("–") + "): "
+    + fuera.slice(0, 3).join("; ") + (fuera.length > 3 ? " y " + (fuera.length - 3) + " más" : "") + ". " + que, "err", 12000);
 }
 
 /* ══════════════════════════════════════════
@@ -2585,6 +2603,7 @@ async function flushSyncQueue(opts){
       if(it.reqId && await _verifyReqId(it.reqId)){
         sent++;
         _entregados.add(_claveCola(it));
+        _lvEntregado(it);   // 31-12 (punto 12)
         if(_reconcileMark(it.mark)) reconciled = true;
         continue;
       }
@@ -2599,6 +2618,7 @@ async function flushSyncQueue(opts){
         sent++;
         if((now - (it.ts || 0)) >= SYNCQ_VIEJO_MS) viejos++;
         _entregados.add(_claveCola(it));
+        _lvEntregado(it);   // 31-12 (punto 12)
         if(_reconcileMark(it.mark)) reconciled = true;   // F3: entregado → marca los registros locales
       } else if(res === "rejected" && _esRechazoDeEntorno(_info.message)){
         // El dato está bien; lo que falta se arregla FUERA (re-desplegar el GAS, poner
@@ -3141,9 +3161,9 @@ async function _syncAllCuerpo(){
       toast("Enviando Parámetros…","info",2000);
       const _lv = _lvPlan(curMod, buildControlPayload(curMod), _lvEntradas(curMod, ["params"]));
       const cp = _lv.payload, _fuera = _parFueraDeRango((loadE(curMod, "params") || {}).data);
-      if(_fuera){
+      if(_fuera.length){
         total--; _lvSin.push("Parámetros");
-        toast("⚠️ Parámetros no se envió: " + _fuera + " lectura(s) fuera de rango (OD " + PAR_LIMITES.od.join("–") + ", °C " + PAR_LIMITES.tc.join("–") + "). Corrígelas en su ficha.", "err", 8000);
+        _parAvisoFuera(_fuera, "Parámetros", "Corrígelas en su ficha.");
       } else if(cp.rows.length > 0 && !_lvConfirmar(_lv, "Parámetros")){
         total--; _lvSin.push("Parámetros");
       } else if(cp.rows.length > 0){
@@ -3369,7 +3389,8 @@ async function _previasEnviarFichas(m, url){
     for(const g of grupos){
       let _lv = null;
       if(g.items[0] && g.items[0].ficha !== "desinfeccion"){   // 31-12 (punto 12)
-        const ent = {};
+        const _fuera = g.items[0].ficha === "params" ? _parFueraDeRango(g.items[0].e.data) : [], ent = {};
+        if(_fuera.length){ _parAvisoFuera(_fuera, g.nombre, "Descártala en el aviso de días anteriores y pasa las lecturas buenas a la hoja."); continue; }
         g.items.forEach(function(x){ ent[x.ficha] = { data: conFecha(x), savedAt: x.e.savedAt, date: x.dia }; });
         _lv = _lvPlan(m, g.payload, ent); g.payload = _lv.payload;
         if(!_lvConfirmar(_lv, g.nombre)) continue;

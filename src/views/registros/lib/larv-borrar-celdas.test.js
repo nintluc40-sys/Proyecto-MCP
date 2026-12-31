@@ -165,12 +165,27 @@ describe('punto 12 · borrar una celda ya enviada', () => {
     expect(celda(DEF)).toBe(9);
   }, 20000);
 
+  it('🔴 si la cola PIERDE el envío (la hoja lo rechaza), el siguiente vuelve a llevar el borrado', async () => {
+    await enviar('calidad', { df_0: 7, rt_0: 3 });
+    H.setPostOnce(async () => 'retry');
+    await enviar('calidad', { rt_0: 3 });
+    H.setPostOnce(async () => 'rejected');
+    await H.flushSyncQueue();
+    expect(H._loadSyncQueue()).toHaveLength(0);
+    expect(celda(DEF)).toBe(7);
+    H.setPostOnce(POST_OK);
+    await enviar('calidad', { rt_0: 4 });
+    expect([celda(DEF), celda(RET)]).toEqual(['', 4]);
+    expect(preguntas).toHaveLength(1);
+  }, 20000);
+
   it('🔴 si el envío se rechaza, el borrado sigue pendiente', async () => {
     await enviar('calidad', { df_0: 7, rt_0: 3 });
     H.setPostOnce(async () => 'rejected');
     await enviar('calidad', { rt_0: 3 });
     H.setPostOnce(POST_OK);
     await enviar('calidad', { rt_0: 3 });
+    expect(preguntas).toHaveLength(2);                              // no llegó ni quedó en la cola: se confirma otra vez
     expect(celda(DEF)).toBe('');
   });
 
@@ -267,6 +282,16 @@ describe('punto 12 · Parámetros', () => {
     H.saveE(MOD, 'params', con({ 'od_0_02:00': 5, 'tc_0_02:00': 333 }), false);
     await H.syncAll();
     expect(envios).toEqual([]);
-    expect(avisos.join('|')).toMatch(/1 lectura\(s\) fuera de rango/);
+    expect(avisos.join('|')).toMatch(/fuera de rango.*°C · TQ 1 · 02:00 = 333/);
+  });
+
+  it('🔴 ni por «☁️ Enviarlas», el de un día anterior', async () => {
+    const k = H.skey(MOD, 'params');
+    H.saveE(MOD, 'params', con({ fecha: AYER, 'od_0_02:00': 55 }), false);
+    const e = JSON.parse(almacen.getItem(k)); almacen.removeItem(k);
+    almacen.setItem(k.replace(HOY, AYER), JSON.stringify({ ...e, date: AYER })); H._invalidateLoadE();
+    await H._previasEnviarFichas(MOD, 'https://script.google.com/macros/s/AKfycbPRUEBA/exec');
+    expect(envios).toEqual([]);
+    expect(avisos.join('|')).toMatch(/OD · TQ 1 · 02:00 = 55/);
   });
 });
