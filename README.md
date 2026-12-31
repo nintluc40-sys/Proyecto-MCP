@@ -1414,6 +1414,13 @@ sin avisar**:
   TECLEADO sin guardar (usuario: «Sí, sólo lo tecleado»): en Larvicultura, por ficha (`_fichasTecleadas`; al guardarla, su
   copia se suelta), en Lab. Algas lo que falta agregar, y en Biomol y Maduración su marca de «sin guardar». Lo vigilan
   `recuperar-blanco-sin-espacio.test.js`, `pestanas-conservan.test.js` y el banco `mutar-recuperar-blanco`.
+- **Lo que se borra en una ficha de Larvicultura ya enviada se borra en la hoja, preguntando antes** (2026-12-31). El Apps Script conserva
+  lo que había en una celda que llega vacía: se vaciaba, se volvía a enviar y la hoja seguía igual, con la app diciendo «enviada».
+  Ahora el equipo anota lo que mandó cada ficha (`_lvPlan`, clave `larv_enviado_v1`) y lo que falta viaja en `vaciar`, como en Blanco,
+  tras decir qué valores se borran; con «Cancelar» no sale nada y la ficha queda pendiente. Sólo borra lo que mandó ese equipo con esa
+  misma ficha (quitada con 🗑 y empezada otra, no borra lo de la primera) y, si otra ficha suya también mandó la celda, la hoja se
+  queda con el valor de ésa. Vale para ☁️, 🔄 y lo de días anteriores. **Parámetros**: un OD fuera de 2,5–10 o una temperatura fuera de
+  20–40 °C no se guarda ni se envía, tampoco desde Blanco (`PAR_LIMITES`; usuario). Lo vigila `larv-borrar-celdas.test.js`.
 - **📝 Blanco no envía un número malo, y borrar se confirma** (2026-12-30, punto 1). Un «1e» llegaba vacío y viajaba como borrado: vaciaba
   el valor bueno de la hoja; un valor fuera de rango salía recortado al límite. Ahora la casilla se marca y no se envía (usuario: «No enviar
   y avisar»); un valor antiguo fuera de rango, sin tocar, no impide corregir otro. Antes de vaciar celdas de la hoja se pregunta cuáles, y lo

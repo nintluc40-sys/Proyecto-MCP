@@ -43,7 +43,7 @@ function tankRow(i, data, tankNames, times) {
     .map((t) =>
       PARAMS_METRICS.map((m) => {
         const name = fieldName(m.code, i, t);
-        return `<td><input class="pinp" type="number" name="${name}" value="${vl(data, name)}" step="0.01" placeholder="-" data-chkmin="${m.min}" data-chkmax="${m.max}"></td>`;
+        return `<td><input class="pinp" type="number" name="${name}" value="${vl(data, name)}" title="${m.label} · TQ ${i + 1} · ${escapeHtml(t)}" min="${m.lo}" max="${m.hi}" step="0.01" placeholder="-" data-chkmin="${m.min}" data-chkmax="${m.max}"></td>`;
       }).join(''),
     )
     .join('');

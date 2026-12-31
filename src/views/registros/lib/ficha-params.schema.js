@@ -17,10 +17,11 @@ export const PARAMS_HEADER = [
   { name: 'estadio', label: 'Estadío · no va a la hoja', type: 'text', upper: true, placeholder: 'Ej. PL1' },
 ];
 
-/** Métricas por celda (orden visual: OD luego °C) con sus rangos de alerta. */
+/** Métricas por celda (orden visual: OD luego °C): `min`/`max` pintan la alerta; `lo`/`hi` son el límite, fuera del cual la ficha
+ *  no se guarda ni se envía (usuario, 2026-12-31: «O₂ 2,5–10 y temperatura 20–40»). El motor los tiene en PAR_LIMITES: van juntos. */
 export const PARAMS_METRICS = [
-  { code: 'od', label: 'OD', min: 3, max: 10 },
-  { code: 'tc', label: '°C', min: 20, max: 40 },
+  { code: 'od', label: 'OD', min: 3, max: 10, lo: 2.5, hi: 10 },
+  { code: 'tc', label: '°C', min: 20, max: 40, lo: 20, hi: 40 },
 ];
 
 /** Horarios por defecto (espejo de PTIMES; el motor pasa la lista autoritativa). */
