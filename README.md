@@ -93,7 +93,10 @@ volver a abrir esto, esto es lo que ya se midió:
   tipo; el rango Desde/Hasta se prellena con el primer y último registro).
   En el Resumen Operativo, el KPI **👤 Técnico** va en una línea: el nombre abreviado, «…» si no cabe
   y el completo en el globo.
-  Desde el registro de **Despacho** (su KPI «Rendimiento cosecha») se abre **Traslado en ruta**
+  En el registro de **Despacho**, «Cantidad cosechada» y «Rendimiento cosecha» cuentan **sólo los tanques despachados** y dicen cuántos son; sin
+  ninguno, «—» (2026-12-31, usuario; antes contaban todos, y un módulo recién sembrado daba 100 %). Los agrupados y descartados
+  siguen restando con su siembra. La tabla y los gráficos, tanque a tanque, enseñan todos.
+  Desde él (su KPI «Rendimiento cosecha») se abre **Traslado en ruta**
   (`supervisor/traslado.js`): los camiones de esa corrida, sus insumos y check, oxígeno, temperatura y
   actividad parada a parada, y el recorrido en un mapa cuyos filtros —**Camión** y **Paradas**, que
   encuadra las elegidas— actúan sólo sobre el mapa. El tiempo tramo a tramo va CON SIGNO: una parada

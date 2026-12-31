@@ -84,7 +84,7 @@ export const isDespachoRow = (r) => DESPACHO_COLS.some((names) => getField(r, na
 // (se unió a otro tanque o se perdió) → no llega al despacho, así que no cuenta para
 // exigir la completitud del despacho de la corrida.
 const OBS_KEYS = ['Observaciones', 'observaciones', 'Observación', 'observación'];
-const isOutOfDispatchRow = (r) => /agrupad|descartad/i.test(getField(r, OBS_KEYS));
+export const isOutOfDispatchRow = (r) => /agrupad|descartad/i.test(getField(r, OBS_KEYS));
 
 /** ¿El módulo+corrida está COMPLETAMENTE despachado? = existe ≥1 tanque real (no
  *  agrupado/descartado) y TODOS los tanques reales tienen ≥1 fila con datos de la

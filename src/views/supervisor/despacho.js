@@ -3,7 +3,7 @@
    Historial de despacho por tanque (tabla) + gráficos de
    Cantidad Cosechada y Biomasa por tanque/destino.
 
-   Cantidad Cosechada = última población registrada por tanque.
+   Cantidad Cosechada = última población registrada por tanque; en la cabecera, la de los tanques ya despachados.
    ============================================================ */
 import { getters, rowsAreGrouped } from './stats.js';
 import { colorFor, breadcrumb, fmtPop, kpiGlass, bindModal } from './ui.js';
@@ -12,7 +12,7 @@ import { parseAnyDate } from '../../core/dates.js';
 import { getField, parseNum, sinFuturas, DESPACHO_KEYS } from '../../core/fields.js';
 import { makeChart } from '../../core/charts.js';
 import { natCmp } from '../../core/util.js';
-import { isDespachoRow } from '../../core/prodCalendar.js';
+import { isDespachoRow, isOutOfDispatchRow } from '../../core/prodCalendar.js';
 import { toast } from '../../ui/toast.js';
 import { despachoExportModalHTML, bindDespachoExport, monthOfCorrida } from './despachoExport.js';
 import { store } from '../../core/store.js';
@@ -53,12 +53,13 @@ export function renderDespacho(ctx, mod) {
   // consultar, así que la clave ausente es siempre `undefined`.
   const lastPop = Object.create(null), firstPop = Object.create(null);
   const destino = Object.create(null), biomasa = Object.create(null), grouped = Object.create(null);
+  const salio = Object.create(null), fuera = Object.create(null);
   let nDespachos = 0; const plgVals = [];
   tanks.forEach((tq) => {
     const tRows = byDate(rows.filter((r) => gTnq(r) === tq));
     grouped[tq] = rowsAreGrouped(tRows); // tanque agrupado (palabra "Agrupado" en Observaciones)
-    const conteos = sinFuturas(tRows);
-    for (let i = conteos.length - 1; i >= 0; i--) { const p = gPop(conteos[i]); if (p !== null) { lastPop[tq] = p; break; } }
+    const conteos = sinFuturas(tRows); let corUlt = null;
+    for (let i = conteos.length - 1; i >= 0; i--) { const p = gPop(conteos[i]); if (p !== null) { lastPop[tq] = p; corUlt = gCor(conteos[i]); break; } }
     // Población inicial = primera lectura REAL (>0), el MISMO criterio que
     // `modCorStatsCompute` (core/prodCalendar.js) y el cuadro de Siembras. Un 0 en la
     // primera lectura no es «se sembraron cero larvas», es que aún no se había contado:
@@ -67,6 +68,10 @@ export function renderDespacho(ctx, mod) {
     // `lastPop` NO cambia: ahí un 0 sí es real (tanque vaciado o agrupado).
     for (let i = 0; i < conteos.length; i++) { const p = gPop(conteos[i]); if (p !== null && p > 0) { firstPop[tq] = p; break; } }
     const disp = tRows.filter(hasDispatch);
+    // De la corrida de ESA última población: con «Todas las corridas», el despacho de una anterior no es el de la de ahora.
+    const deUlt = tRows.filter((r) => corUlt === null || gCor(r) === corUlt);
+    salio[tq] = deUlt.some(hasDispatch);
+    fuera[tq] = !salio[tq] && deUlt.some(isOutOfDispatchRow);
     nDespachos += disp.length;
     disp.forEach((r) => { const pl = parseNum(r, DKEY.plgM); if (pl !== null && pl > 0) plgVals.push(pl); });
     for (let i = disp.length - 1; i >= 0; i--) { const d = getField(disp[i], DKEY.destino); if (d) { destino[tq] = d; break; } }
@@ -75,9 +80,16 @@ export function renderDespacho(ctx, mod) {
   });
 
   // KPIs de cabecera (DP1 + DP4)
-  const cosechadaTotal = tanks.reduce((a, tq) => a + (lastPop[tq] || 0), 0);
+  /* Punto 11 (2026-12-31, usuario: «Sólo lo despachado») · «Cantidad cosechada» y «Rendimiento cosecha» cuentan sólo los tanques
+     con despacho: contaban todos, así que un módulo recién sembrado daba 100 % y llamaba cosecha a lo que seguía en los
+     tanques. Los agrupados y descartados no se despachan nunca (`isOutOfDispatchRow`, el criterio de «Despachado»), pero
+     su siembra sigue restando: sin ella el rendimiento subiría. Una corrida despachada entera da lo mismo que antes. */
+  const despachados = tanks.filter((tq) => salio[tq]);
+  const porDespachar = tanks.filter((tq) => !fuera[tq]).length;
+  const cuentan = despachados.length ? tanks.filter((tq) => salio[tq] || fuera[tq]) : [];
+  const cosechadaTotal = cuentan.reduce((a, tq) => a + (lastPop[tq] || 0), 0);
   const biomasaTotal = tanks.reduce((a, tq) => a + (biomasa[tq] || 0), 0);
-  const popInicialTotal = tanks.reduce((a, tq) => a + (firstPop[tq] || 0), 0);
+  const popInicialTotal = cuentan.reduce((a, tq) => a + (firstPop[tq] || 0), 0);
   const plgProm = plgVals.length ? plgVals.reduce((a, b) => a + b, 0) / plgVals.length : null;
   // Rendimiento de cosecha = cantidad cosechada / población inicial × 100 (supervivencia a cosecha).
   const rendimiento = popInicialTotal > 0 ? Math.min(cosechadaTotal / popInicialTotal * 100, 100) : null;
@@ -93,8 +105,10 @@ export function renderDespacho(ctx, mod) {
      que la gente ya conoce; callarla deja leer como «de esta corrida» algo que no lo es. Quien
      quiera leerlas sin mezcla elige una corrida, y ahora la pantalla se lo dice. */
   const mezclaCorridas = !corrida && tanks.length > 0;
-  const subCosechada = mezclaCorridas ? 'la ÚLTIMA corrida de cada tanque' : '';
-  const subRendimiento = mezclaCorridas ? 'mezcla corridas: ÷ la siembra de la primera' : '';
+  const subTanques = tanks.length ? `${despachados.length} de ${porDespachar} tanque(s) despachados` : '';
+  const conTanques = (aviso) => [subTanques, aviso].filter(Boolean).join(' · ');
+  const subCosechada = conTanques(mezclaCorridas ? 'la ÚLTIMA corrida de cada tanque' : '');
+  const subRendimiento = conTanques(mezclaCorridas ? 'mezcla corridas: ÷ la siembra de la primera' : '');
 
   // 🎯 Score de calidad de postlarvas (punto 4, 2026-10-03): la última evaluación de cada tanque (hoja Registro_Score).
   const evals = scoreDelModulo(store.globalData, mod, corrida);
