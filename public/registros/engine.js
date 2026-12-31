@@ -24379,7 +24379,7 @@ function buildMadPayload(ficha, records){
      LIMITS.biomol.maxRows en el GAS. Cada registro caduca a las BIO_TTL ms (48 h).
    • Flujo: formulario único + lista de historial inline. Cada registro
      tiene `synced` y se envía a la hoja "BIOMOL" en Google Sheets.
-   • Hoja destino (append-only): Fecha, Código, Corrida, Lugar, Tanque,
+   • Hoja destino (el GAS la reemplaza por Sesión): Fecha, Código, Corrida, Lugar, Tanque,
      Muestra, Estadío, Sexo, IHHNV, WSSV, BP, AHPND/EMS, NHPB.
 ══════════════════════════════════════════ */
 let _bioEditing = null;
