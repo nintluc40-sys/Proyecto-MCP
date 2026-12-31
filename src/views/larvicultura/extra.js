@@ -11,7 +11,7 @@
    ============================================================ */
 import { store } from '../../core/store.js';
 import { getField, parseNum, F, isLarviculturaRow, OBS_KEYS } from '../../core/fields.js';
-import { parseAnyDate, dayNum, rangeLabel } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy, dayNum, rangeLabel } from '../../core/dates.js';
 import { makeChart } from '../../core/charts.js';
 import { avg, natCmpEs } from '../../core/util.js';
 import { diasDesde, proyeccionSinSubir } from '../../core/proyeccion.js';
@@ -97,24 +97,28 @@ export function buildAlgae(byCor) {
   return { days, values: days.map((d) => avg(byDay[d])) };
 }
 
-/** Variables de manejo por día: % Espuma / % Suciedad / % Recambio. */
+/** Variables de manejo por día: % Espuma / % Suciedad / % Recambio.
+ *  `ult` (punto 10, 2026-12-31): lo del ÚLTIMO DÍA con registro, que es lo que juzga el semáforo; lo que ese día no se midió,
+ *  null. Una fecha posterior a hoy (un año mal tecleado) no es el último día. null sin ningún día. */
 export function buildMgmt(byCor) {
   const byDay = {};
   byCor.forEach((r) => { const f = getField(r, F.fecha); if (!f) return; (byDay[f] ||= []).push(r); });
   const days = Object.keys(byDay).sort((a, b) => (parseAnyDate(a) || 0) - (parseAnyDate(b) || 0));
   const ser = (keys) => days.map((d) => avg(byDay[d].map((r) => parseNum(r, keys))));
-  // Último color de agua registrado (campo "Color"), de la fecha más reciente con dato.
-  let lastColor = null;
+  const colorDe = (dia) => { for (const r of byDay[dia]) { const c = getField(r, ['Color', 'color', 'COLOR', 'Color_agua']); if (c) return c; } return null; };
+  // Último color de agua registrado (campo "Color"), de la fecha más reciente con dato, y su día.
+  let lastColor = null, lastColorDia = null;
   for (let i = days.length - 1; i >= 0 && lastColor === null; i--) {
-    for (const r of byDay[days[i]]) { const c = getField(r, ['Color', 'color', 'COLOR', 'Color_agua']); if (c) { lastColor = c; break; } }
+    lastColor = colorDe(days[i]); if (lastColor !== null) lastColorDia = days[i];
   }
-  return {
-    days,
-    espuma: ser(['% Espuma', 'Espuma', '%Espuma']),
-    suciedad: ser(['% Suciedad', 'Suciedad', '%Suciedad']),
-    recambio: ser(['% Recambio', 'Recambio', '%Recambio']),
-    lastColor,
-  };
+  const espuma = ser(['% Espuma', 'Espuma', '%Espuma']);
+  const suciedad = ser(['% Suciedad', 'Suciedad', '%Suciedad']);
+  const recambio = ser(['% Recambio', 'Recambio', '%Recambio']);
+  const hoy = finDeHoy();
+  let u = days.length - 1;
+  while (u >= 0 && parseAnyDate(days[u]) > hoy) u--;
+  const ult = u < 0 ? null : { fecha: days[u], espuma: espuma[u], suciedad: suciedad[u], recambio: recambio[u], color: colorDe(days[u]) };
+  return { days, espuma, suciedad, recambio, lastColor, lastColorDia, ult };
 }
 
 /** ¿Hay algo que dibujar? (punto 16, 2026-12-28, usuario: con registros pero sin esas variables, la tarjeta lo dice en vez

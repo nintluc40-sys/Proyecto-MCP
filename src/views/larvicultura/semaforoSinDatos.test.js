@@ -71,7 +71,7 @@ describe('punto 8 · Larvicultura: sin ningún dato, la franja es gris «Sin dat
     }
     expect(diag.detalle).toBe('Sin datos de calidad');
     expect(pob.detalle).toBe('Sin población válida');
-    expect(agua.detalle, 'el recambio solo no se juzga').toBe('Sin variables de manejo');
+    expect(agua.detalle, 'el recambio solo no se juzga').toBe('Sin espuma, suciedad ni color el último día · Recambio 30.0%');
   });
 
   it('control: con datos medidos y en rango, las tres siguen en verde «✅ Normal»', () => {

@@ -62,7 +62,9 @@ export function popSemaforo(pStats, ref) {
   return { level, detail: `Pérdida acumulada ${loss.toFixed(1)}% · ${dia}: de ${ref.n} corridas, 3 de cada 4 perdían hasta ${ref.p75.toFixed(1)}% y 9 de cada 10 hasta ${ref.p90.toFixed(1)}%${minimo}${tanques}` };
 }
 
-/** Manejo de agua: nivel según los últimos % Espuma / % Suciedad y el último Color del agua.
+/** Manejo de agua: nivel según el % Espuma, el % Suciedad y el Color del agua del ÚLTIMO DÍA con registro (`ult`, de `buildMgmt`).
+ *  Punto 10 (2026-12-31, usuario: «Sólo el último día»): antes, el último valor medido de cada variable, aunque fuera de días antes,
+ *  y el mismo tanque salía en alerta aquí y «Sin datos» en el Supervisor, que juzga sólo ese día desde el 28-12.
  *  Espuma: ámbar desde 10, rojo desde 15 (venía del sistema original sin confirmar; CONFIRMADO por el usuario el
  *  2026-12-03: «Confirmar 10 / 15»).
  *  Suciedad (punto 28, pauta 24-11; usuario 25-11: «5/15/30», «≤5 verde · 6–30 ámbar · >30 rojo»): la escala del
@@ -72,15 +74,15 @@ export function popSemaforo(pStats, ref) {
  *  ⚠ La misma regla está en `supervisor/params.js` (`waterSemaforo`): cambiarlas juntas. Desde el 2026-12-18 las ata
  *  `supervisor/semaforoAgua.paridad.test.js`, que se pone roja si una cambia sin la otra. */
 const SUC_AMBAR = 5, SUC_ROJO = 30;   // ámbar POR ENCIMA de 5, rojo POR ENCIMA de 30
-export function aguaSemaforo(mgmt) {
-  const lastOf = (arr) => { for (let i = (arr || []).length - 1; i >= 0; i--) { if (arr[i] != null) return arr[i]; } return null; };
-  const esp = lastOf(mgmt && mgmt.espuma), suc = lastOf(mgmt && mgmt.suciedad), rec = lastOf(mgmt && mgmt.recambio);
-  const ci = mgmt && mgmt.lastColor ? tankColorInfo(mgmt.lastColor) : null;
-  if (esp == null && suc == null && !ci) return { level: 'sin', detail: 'Sin variables de manejo' };   // el recambio no se juzga
+export function aguaSemaforo(ult) {
+  if (!ult) return { level: 'sin', detail: 'Sin variables de manejo' };
+  const esp = ult.espuma, suc = ult.suciedad, rec = ult.recambio;
+  const ci = ult.color ? tankColorInfo(ult.color) : null;
+  const fmt = (x) => (x == null ? '—' : x.toFixed(1) + '%');
+  if (esp == null && suc == null && !ci) return { level: 'sin', detail: `Sin espuma, suciedad ni color el último día · Recambio ${fmt(rec)}` };   // el recambio no se juzga
   const espBad = esp != null && esp >= 10, sucBad = suc != null && suc > SUC_AMBAR, colorBad = !!ci && ci.level === 'warn';
   const level = ((espBad && sucBad) || (esp != null && esp >= 15) || (suc != null && suc > SUC_ROJO)) ? 'rojo'
     : (espBad || sucBad || colorBad) ? 'ambar' : 'verde';
-  const fmt = (x) => (x == null ? '—' : x.toFixed(1) + '%');
   return { level, detail: `Espuma ${fmt(esp)} · Suciedad ${fmt(suc)} · Recambio ${fmt(rec)}${ci ? ` · Color ${ci.name}${colorBad ? ' (anómalo)' : ''}` : ''}` };
 }
 

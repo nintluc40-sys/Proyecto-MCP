@@ -22,6 +22,7 @@ import { larviColor, larviBg, larviLabel, esc, levelColor, levelLabel } from '..
 import { modalsShellHTML, setSnapshot, openModal, closeModal, MODAL_IDS } from './modals.js';
 import { presentMonths, corridasOfMonth, monthLabelAt } from '../../core/prodCalendar.js';
 import { registerModalEscape } from '../../ui/modalEscape.js';
+import { parseAnyDate, fmtShort } from '../../core/dates.js';
 import { tankColorInfo } from '../../core/aguaColor.js';
 import { diagSemaforo, popSemaforo, aguaSemaforo, cultivoInfo, semMeta } from './status.js';
 import { referenciaPoblacion } from './popReferencia.js';
@@ -313,14 +314,20 @@ function resumenInner(c) {
   ${semFranja('Diagnóstico', c.semDiag)}`;
 }
 
-/** Leyenda de Manejo de agua: último y promedio por variable + color de agua. */
+/** Leyenda de Manejo de agua: último valor medido y promedio por variable + color de agua. El que no es del último día con
+ *  registro lleva su fecha: el semáforo de encima no lo juzga (punto 10, 2026-12-31). */
 function mgmtCap(mgmt) {
-  const la = (arr) => { const v = (arr || []).filter((x) => x != null); return v.length ? { last: v[v.length - 1], avg: v.reduce((a, b) => a + b, 0) / v.length } : null; };
-  const fmt = (o) => (o ? `${o.last.toFixed(1)}% <span class="muted">(prom ${o.avg.toFixed(1)}%)</span>` : '—');
+  const del = (dia) => (!dia || (mgmt.ult && mgmt.ult.fecha === dia) ? '' : ` <small class="muted" title="No se midió el último día con registro">del ${esc(parseAnyDate(dia) ? fmtShort(parseAnyDate(dia)) : dia)}</small>`);
+  const la = (arr) => {
+    const v = (arr || []).filter((x) => x != null); if (!v.length) return null;
+    let i = arr.length - 1; while (arr[i] == null) i--;
+    return { last: arr[i], dia: mgmt.days[i], avg: v.reduce((a, b) => a + b, 0) / v.length };
+  };
+  const fmt = (o) => (o ? `${o.last.toFixed(1)}%${del(o.dia)} <span class="muted">(prom ${o.avg.toFixed(1)}%)</span>` : '—');
   const ci = mgmt.lastColor ? tankColorInfo(mgmt.lastColor) : null;
   return `<div class="lq-mini-cap">
     Espuma <b>${fmt(la(mgmt.espuma))}</b> · Suciedad <b>${fmt(la(mgmt.suciedad))}</b> · Recambio <b>${fmt(la(mgmt.recambio))}</b>
-    ${ci ? `· Color <span class="lq-color-sw" style="background:${ci.hex}"></span><b>${esc(ci.name)}</b>` : ''}
+    ${ci ? `· Color <span class="lq-color-sw" style="background:${ci.hex}"></span><b>${esc(ci.name)}</b>${del(mgmt.lastColorDia)}` : ''}
   </div>`;
 }
 
@@ -403,7 +410,7 @@ function refreshTank(root) {
   const wScope = state.tanque ? wRows : view.wByCor;
   const comp = buildComposition(wScope, state.stage);
   const mgmt = buildMgmt(wScope);
-  const semAgua = aguaSemaforo(mgmt);
+  const semAgua = aguaSemaforo(mgmt.ult || null);
   view.cInfo = cInfo; view.daily = daily; view.vars = vars; view.comp = comp; view.mgmt = mgmt; view.semAgua = semAgua;
   // El cambio de tanque es un refresco PARCIAL (no re-render), así que el snapshot que
   // consume el modal "Decisión rápida" y el badge de patrones deben actualizarse aquí
@@ -606,7 +613,7 @@ export function larviculturaView(root) {
   const semDiag = diagSemaforo(last, vars);
   // Lo normal de la planta ese día sale de TODO el historial (store.globalData), no sólo del mes elegido.
   const semPop = popSemaforo(pStats, ready && state.corrida ? referenciaPoblacion(store.globalData, state.corrida, state.modulo) : null);
-  const semAgua = aguaSemaforo(mgmt);
+  const semAgua = aguaSemaforo(mgmt.ult || null);
   // Fisicoquímicos del módulo (T°/OD/Sal) — nivel de módulo, estable al cambiar de tanque.
   const env = moduleEnv(state.modulo, state.corrida, monthCorridas);
 

@@ -108,44 +108,44 @@ describe('popSemaforo · frente a lo normal de la planta ese día de cultivo', (
 
 describe('aguaSemaforo', () => {
   it('valores bajos → verde', () => {
-    expect(aguaSemaforo({ espuma: [3], suciedad: [4], recambio: [50] }).level).toBe('verde');
+    expect(aguaSemaforo({ espuma: 3, suciedad: 4, recambio: 50 }).level).toBe('verde');
   });
   it('una sobre umbral → ámbar', () => {
-    expect(aguaSemaforo({ espuma: [12], suciedad: [4], recambio: [50] }).level).toBe('ambar');
+    expect(aguaSemaforo({ espuma: 12, suciedad: 4, recambio: 50 }).level).toBe('ambar');
   });
   it('ambas altas → rojo', () => {
-    expect(aguaSemaforo({ espuma: [11], suciedad: [12], recambio: [50] }).level).toBe('rojo');
+    expect(aguaSemaforo({ espuma: 11, suciedad: 12, recambio: 50 }).level).toBe('rojo');
   });
   it('punto 8 · sin espuma ni suciedad → «sin» (gris), aunque haya recambio (no se juzga)', () => {
-    expect(aguaSemaforo({ espuma: [null], suciedad: [], recambio: [50] })).toEqual({ level: 'sin', detail: 'Sin variables de manejo' });
+    expect(aguaSemaforo({ espuma: null, suciedad: null, recambio: 50 })).toEqual({ level: 'sin', detail: 'Sin espuma, suciedad ni color el último día · Recambio 50.0%' });
     expect(aguaSemaforo(null).level).toBe('sin');
   });
   it('con una de las dos ya se juzga', () => {
-    expect(aguaSemaforo({ espuma: [3], suciedad: [] }).level).toBe('verde');
-    expect(aguaSemaforo({ espuma: [], suciedad: [31] }).level).toBe('rojo');
+    expect(aguaSemaforo({ espuma: 3, suciedad: null }).level).toBe('verde');
+    expect(aguaSemaforo({ espuma: null, suciedad: 31 }).level).toBe('rojo');
   });
   it('punto 28 · la Suciedad con la escala 5/15/30: ≤5 verde · 6–30 ámbar · >30 rojo', () => {
-    const s = (x) => aguaSemaforo({ espuma: [], suciedad: [x] }).level;
+    const s = (x) => aguaSemaforo({ espuma: null, suciedad: x }).level;
     expect([s(0), s(5)]).toEqual(['verde', 'verde']);
     expect([s(5.5), s(10), s(15), s(16), s(30)]).toEqual(['ambar', 'ambar', 'ambar', 'ambar', 'ambar']);
     expect([s(30.5), s(45)]).toEqual(['rojo', 'rojo']);
   });
   it('punto 28 · la Espuma sigue en 10/15 (decisión del usuario 25-11; confirmada el 03-12)', () => {
-    const e = (x) => aguaSemaforo({ espuma: [x], suciedad: [] }).level;
+    const e = (x) => aguaSemaforo({ espuma: x, suciedad: null }).level;
     expect([e(6), e(9.9), e(10), e(14.9), e(15)]).toEqual(['verde', 'verde', 'ambar', 'ambar', 'rojo']);
   });
   it('punto 28 · las dos en ámbar a la vez → rojo; una sola, ámbar', () => {
-    expect(aguaSemaforo({ espuma: [10], suciedad: [6] }).level).toBe('rojo');
-    expect(aguaSemaforo({ espuma: [9], suciedad: [20] }).level).toBe('ambar');
-    expect(aguaSemaforo({ espuma: [10], suciedad: [5] }).level).toBe('ambar');
+    expect(aguaSemaforo({ espuma: 10, suciedad: 6 }).level).toBe('rojo');
+    expect(aguaSemaforo({ espuma: 9, suciedad: 20 }).level).toBe('ambar');
+    expect(aguaSemaforo({ espuma: 10, suciedad: 5 }).level).toBe('ambar');
   });
   // Usuario 03-12 («Los dos: color anómalo = ámbar») · antes Larvicultura no miraba el color.
   it('🔴 el color del agua: anómalo → ámbar (aunque Espuma y Suciedad estén bien); normal, no cambia nada', () => {
-    expect(aguaSemaforo({ espuma: [3], suciedad: [4], lastColor: 'Negro verdoso' }).level).toBe('ambar');
-    expect(aguaSemaforo({ espuma: [3], suciedad: [4], lastColor: 'Café claro' }).level).toBe('verde');
-    expect(aguaSemaforo({ espuma: [], suciedad: [], lastColor: 'Café petróleo' }).level).toBe('ambar');   // sólo color: ya hay juicio
-    expect(aguaSemaforo({ espuma: [16], suciedad: [4], lastColor: 'Negro verdoso' }).level).toBe('rojo');
-    expect(aguaSemaforo({ espuma: [3], suciedad: [4], lastColor: 'Negro verdoso' }).detail).toContain("Color Negro verdoso (anómalo)");
+    expect(aguaSemaforo({ espuma: 3, suciedad: 4, color: 'Negro verdoso' }).level).toBe('ambar');
+    expect(aguaSemaforo({ espuma: 3, suciedad: 4, color: 'Café claro' }).level).toBe('verde');
+    expect(aguaSemaforo({ espuma: null, suciedad: null, color: 'Café petróleo' }).level).toBe('ambar');   // sólo color: ya hay juicio
+    expect(aguaSemaforo({ espuma: 16, suciedad: 4, color: 'Negro verdoso' }).level).toBe('rojo');
+    expect(aguaSemaforo({ espuma: 3, suciedad: 4, color: 'Negro verdoso' }).detail).toContain("Color Negro verdoso (anómalo)");
   });
 });
 
