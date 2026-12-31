@@ -1856,6 +1856,9 @@ function obsTxt(o) {
    su estado, como el mapa— y su oxígeno, sobre el mismo eje de horas; sin lecturas ese día, se dice y cuál fue la última.
    «Período» es lo de antes. `_ambiente`, lo que dibuja `dibujarDetalle` (null en «Período»). */
 let _ambiente = null;
+const hayLectura = (valores) => valores.some((v) => v !== null);
+/** ¿Alguna temperatura ese día: la del tanque, la de entrada o la del ambiente? (punto 13, 2026-12-31) */
+const hayTemp = (A) => [A.temp, A.entrada, A.ambiente].some(hayLectura);
 function ambienteHTML(d, p) {
   const modoDia = vOp.ambModo !== 'periodo';
   const dias = d.calor.filas.map((f) => f.fecha);   // los del período, el más reciente primero
@@ -1880,9 +1883,9 @@ function ambienteHTML(d, p) {
   return {
     ctl,
     dia: {
-      temp: A.temp.some((v) => v !== null)
+      temp: hayTemp(A)
         ? `<div class="mc-chart" style="height:230px"><canvas id="mopTempDia"></canvas></div>
-          <p class="mc-note">Cada toma, en verde dentro de ${esc(refUmbral('temperatura'))}; azul por debajo; rojo por encima.</p>`
+          <p class="mc-note">Cada toma${hayLectura(A.entrada) || hayLectura(A.ambiente) ? ' del tanque' : ''}, en verde dentro de ${esc(refUmbral('temperatura'))}; azul por debajo; rojo por encima.${hayLectura(A.entrada) || hayLectura(A.ambiente) ? ' Entrada y Ambiente no tienen rango: no se juzgan.' : ''}</p>`
         : sin('temperatura', A.ultimaTemp),
       ox: A.ox.some((v) => v !== null) ? '<div class="mc-chart" style="height:230px"><canvas id="mopOxDia"></canvas></div>' : sin('oxígeno', A.ultimaOx),
     },
@@ -2017,12 +2020,14 @@ function dibujarAmbiente(d, E) {
       y: { grace: '5%', ticks: E.tick, grid: { color: E.grid }, title: E.titulo(unidad) } },
     plugins: { legend: { labels: E.leyenda } },
   });
-  if (A.temp.some((v) => v !== null)) {
+  if (hayTemp(A)) {
     const t = linea('Temperatura', A.temp, tono('--c-text-soft', '#546e7a'), '°C');
     t.pointBackgroundColor = A.estados.map((s) => COLOR[s] || COLOR.ok);
     t.pointBorderColor = t.pointBackgroundColor;
     const u = d.calor.umbral;
     const ds = [t];
+    if (hayLectura(A.entrada)) ds.push(linea('Entrada', A.entrada, COLORES_OX[0], '°C'));
+    if (hayLectura(A.ambiente)) ds.push(linea('Ambiente', A.ambiente, COLORES_OX[2], '°C'));
     if (u && u.min !== null) ds.push(raya(`Mínimo ${nf(u.min, 1)} °C`, u.min, COLOR.bajo));
     if (u && u.max !== null) ds.push(raya(`Máximo ${nf(u.max, 1)} °C`, u.max, COLOR.alto));
     const o = opciones('°C');

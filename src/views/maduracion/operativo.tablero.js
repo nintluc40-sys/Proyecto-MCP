@@ -1014,6 +1014,10 @@ export function tarjetasDeSalas(M, F) {
 }
 
 const horaDe = (columna) => columna.split(' ').pop();
+/* Punto 13 (2026-12-31, usuario: «En el detalle de la sala») · la temperatura del agua de ENTRADA y la del AMBIENTE se anotan
+   en 🏠 Salas cada 2 h y ningún tablero las enseñaba. Las mismas horas que la del tanque; sin umbral, porque no hay un rango. */
+const TEMPS_ENTRADA = RESUMEN_TEMPS.map((c) => c.replace('Temperatura', 'Temperatura entrada'));
+const TEMPS_AMBIENTE = RESUMEN_TEMPS.map((c) => c.replace('Temperatura', 'Temperatura ambiente'));
 
 /**
  * El detalle de una sala en el período: el mapa de calor de la temperatura (día × hora, el día más reciente arriba),
@@ -1039,7 +1043,8 @@ export function detalleDeSala(M, sala, periodo, F, partes) {
   for (let d = periodo.hasta; esIso(d) && d >= periodo.desde; d = sumarDias(d, -1)) dias.push(d);
   const filasCalor = dias.map((f) => {
     const valores = RESUMEN_TEMPS.map((c) => valorDelDia(f, c));
-    return { fecha: f, valores, estados: valores.map((v) => (v === null ? '' : evaluar('temperatura', v))) };
+    return { fecha: f, valores, estados: valores.map((v) => (v === null ? '' : evaluar('temperatura', v))),
+      entrada: TEMPS_ENTRADA.map((c) => valorDelDia(f, c)), ambiente: TEMPS_AMBIENTE.map((c) => valorDelDia(f, c)) };
   });
   const asc = dias.slice().reverse();
   const series = RESUMEN_OXIGENOS.map((c) => ({ columna: c, hora: horaDe(c), valores: asc.map((f) => valorDelDia(f, c)) }));
@@ -1102,7 +1107,7 @@ export function detalleDeSala(M, sala, periodo, F, partes) {
 const minutosDe = (h) => { const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); };
 /**
  * 3 (2026-09-29, usuario) · el ambiente de UN día en el detalle de una sala («que siempre muestren la información del día»):
- * sus 12 tomas de temperatura con su estado y sus lecturas de oxígeno (hasta 12), sobre el MISMO eje de horas —el de la
+ * sus 12 tomas de temperatura con su estado, las de entrada y ambiente (sin estado), y sus lecturas de oxígeno (hasta 12), sobre el MISMO eje de horas —el de la
  * temperatura, 2:00 … 0:00; el oxígeno, hasta el 21-12-2026, sólo en 6:00, 12:00, 18:00 y 0:00—. Un día fuera del período del detalle, vacío.
  * `ultimaTemp` / `ultimaOx`: el último día ANTERIOR con alguna lectura de cada una (en todo el registro de la sala), para
  * decirlo cuando éste no tiene ninguna.
@@ -1130,6 +1135,8 @@ export function ambienteDelDia(d, fecha) {
     fecha, horas, ox,
     temp: fila ? fila.valores : horas.map(() => null),
     estados: fila ? fila.estados : horas.map(() => ''),
+    entrada: fila ? fila.entrada : horas.map(() => null),
+    ambiente: fila ? fila.ambiente : horas.map(() => null),
     ultimaTemp: anterior(d.calor.diasConLectura),
     ultimaOx: anterior(d.oxigeno.diasConLectura),
   };

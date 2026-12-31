@@ -624,6 +624,23 @@ describe('Maduración · operativo · 🏠 Salas · la temperatura y el oxígeno
     expect(vacioDe(1).textContent, 'O₂: nada antes del 17').toBe('Sin lecturas de oxígeno el 17/09/2026.');
   });
 
+  it('🔴 punto 13 (2026-12-31) · Entrada y Ambiente, dos líneas más del día, sin color de estado; también sin la del tanque', async () => {
+    const nota = () => root.querySelectorAll('.mop-det-grid > div')[1].querySelector('.mc-note').textContent;
+    const etiquetas = () => ultimo('mopTempDia').data.datasets.map((d) => d.label);
+    await montar([...PLANTA, SALA('18/09/2026', 'Sala 1', { 'Temperatura entrada 2:00': '26.5', 'Temperatura ambiente 4:00': '24.3' }),
+      SALA('17/09/2026', 'Sala 1', { 'Temperatura ambiente 6:00': '23.8' })]);
+    abrirSala1();
+    cambiar(selDia(), '2026-09-18');
+    expect(etiquetas()).toEqual(['Temperatura', 'Entrada', 'Ambiente', 'Mínimo 28 °C', 'Máximo 29 °C']);
+    const [, ent, amb] = ultimo('mopTempDia').data.datasets;
+    expect([ent.data[0], amb.data[1]]).toEqual([26.5, 24.3]);
+    expect([ent.pointBackgroundColor, amb.pointBackgroundColor], 'no se juzgan').toEqual([undefined, undefined]);
+    expect(nota()).toContain('Entrada y Ambiente no tienen rango');
+    cambiar(selDia(), '2026-09-17');
+    expect(vacioDe(0), 'sólo la del ambiente: se dibuja').toBeNull();
+    expect(etiquetas()).toEqual(['Temperatura', 'Ambiente', 'Mínimo 28 °C', 'Máximo 29 °C']);
+  });
+
   it('🔴 el selector elige el día; el día se queda al cambiar de sala; «Período» vuelve al mapa y a las líneas', async () => {
     await montar(PLANTA);
     abrirSala1();

@@ -812,6 +812,19 @@ describe('Maduración · tablero · el detalle de una sala', () => {
     expect(ambienteDelDia(d2, '2026-09-19').ox, 'el 00:00, en la última hora').toEqual([...Array(11).fill(null), 5.1]);
   });
 
+  it('🔴 punto 13 (2026-12-31) · la entrada y el ambiente, cada una en su hora, con las columnas que escribe la ficha', () => {
+    const f = [...FILAS, SALA('2026-09-19', 'Sala 1', { 'Temperatura entrada 2:00': 26.5, 'Temperatura entrada 0:00': 26.1, 'Temperatura ambiente 4:00': 24.3 })];
+    const mm = modeloOperativo(f, { hoy: '2026-09-21', fecha: FOTO });
+    const a = ambienteDelDia(detalleDeSala(mm, 'Sala 1', periodoDe('7d', FOTO, mm.fuentes), SIN, []), '2026-09-19');
+    expect(a.entrada).toEqual([26.5, ...Array(10).fill(null), 26.1]);
+    expect(a.ambiente).toEqual([null, 24.3, ...Array(10).fill(null)]);
+    expect(a.temp.every((v) => v === null), 'no se mezclan con la del tanque').toBe(true);
+    const fuera = ambienteDelDia(d, '2026-09-01');
+    expect([fuera.entrada, fuera.ambiente]).toEqual([Array(12).fill(null), Array(12).fill(null)]);
+    const motor = readFileSync('public/registros/engine.js', 'utf8');
+    for (const h of d.calor.horas) for (const q of ['entrada', 'ambiente']) expect(motor).toContain(`"Temperatura ${q} ${h}"`);
+  });
+
   it('3 · ambienteDelDia: un día fuera del período, vacío', () => {
     const a = ambienteDelDia(d, '2026-09-01');
     expect([a.temp.every((v) => v === null), a.ox.every((v) => v === null), a.ultimaTemp, a.ultimaOx]).toEqual([true, true, '', '']);

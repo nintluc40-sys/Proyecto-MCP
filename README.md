@@ -664,6 +664,8 @@ Ambiente y los tanques de las salas de desove no salen. El aviso dice qué sala 
 mg/L tampoco se guarda, como la temperatura que no esté entre 20 y 36 °C (límites del 2026-12-29, usuario; antes, 0–20 y 0–40),
 en las salas, las zonas de desove y los reservorios. El 📋 Copiar Wsp de 🛢 Tanques, con
 «Temperaturas de Salas» marcado, lleva las mismas áreas extras, leídas de la hoja «Maduración Zonas».
+La temperatura de **entrada** y la del **ambiente** se ven en el tablero, en el detalle de cada sala: dos líneas más en
+«Temperatura por hora» del día, sin semáforo porque no tienen rango (2026-12-31, usuario; antes, en ningún tablero).
 **📋 Copiar Wsp de 📥 Ingreso, 🔀 Movimientos y 🥚 Desoves** (`madIngCopiarWsp`, `madMovCopiarWsp`, `madDesCopiarWsp`): al revés que el
 de Salas, no copian la pantalla, sino lo que hay en la HOJA de la fecha de la ficha; sin conexión no copian nada, y si quedan filas de ese
 día en la cola del equipo, el aviso dice cuántas no salen. Ingreso va por lote (piscinas, machos y hembras con su peso promedio, dónde
@@ -820,6 +822,8 @@ inicio y **«Fecha hasta»** el final, en una columna nueva DETRÁS del ID que e
 (Resumen + una hoja por bloque) y de varias corridas. Se guarda en **`Insumos Algas`**: una fila por dato (días, dosis y
 resultados), llave = Corrida —volver a guardarla la **reemplaza** entera—. Lo tecleado vive en un borrador del dispositivo
 hasta empezar otra corrida.
+**No sale en ningún tablero, a propósito** (2026-12-31, usuario: «Esperar a validarla»): la vista Algas la enseñará cuando la ficha
+lleve unas corridas en uso real.
 **Corregir una corrida ya guardada** (2026-12-21): la 📑 Bitácora lista, debajo de los registros de Lab_Algas, las corridas
 de la hoja del **último mes** (`algInsDelUltimoMes`: su «Fecha hasta», o su Fecha, a 30 días o menos), de cualquier equipo
 —se leen de la hoja, así que necesita señal—. **✏️ Editar** vuelve a leer la hoja (2026-12-24: sin señal no abre) y la abre en 🧪 Insumos con sus dosis guardadas (la que no trae, la
