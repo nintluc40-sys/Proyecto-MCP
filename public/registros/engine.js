@@ -5363,10 +5363,14 @@ async function recalcSurvivalForCorrida(){
     for(const f of fechas){
       _recalcStatus[f] = "…"; _recalcRenderPanel(fechas, "");
       try{
-        const payload = buildDatosPayload(curMod, ["poblacion"], { dataByFicha:{ poblacion:_recalcAffected[f] }, fecha:f });
+        let payload = buildDatosPayload(curMod, ["poblacion"], { dataByFicha:{ poblacion:_recalcAffected[f] }, fecha:f });
         // Fecha · Corrida · Módulo · Tanque · Supervivencia; sin supervivencia no hay nada que mandar de ese tanque.
         if(f !== _recalcHoyP) payload.rows = payload.rows.filter(r => r[4] !== "").map(r => r.map((v, c) => c <= 4 ? v : ""));
+        // 31-12 (punto 12) · la ficha de HOY viaja completa: como en cualquier otro envío, lo borrado en ella se pregunta y se borra en la hoja.
+        const _lv = f === _recalcHoyP ? _lvPlan(curMod, payload, _lvEntradas(curMod, ["poblacion"], { poblacion:_recalcAffected[f] })) : null;
+        if(_lv) payload = _lv.payload;
         if(!payload.rows.length){ _recalcStatus[f] = "sin filas"; _recalcRenderPanel(fechas, ""); continue; }
+        if(_lv && !_lvConfirmar(_lv, FICHA_LABELS.poblacion || "Población")){ _recalcStatus[f] = "sin enviar"; _recalcRenderPanel(fechas, ""); continue; }
         /* H1 · el `false` de postPayload NO significa error. «encolado» (el dato se
            entrega y se verifica solo) y «en curso» (ya hay un envío de esta hoja en
            vuelo, del que postPayload ya avisó) devuelven false igual que un rechazo.
@@ -5378,6 +5382,7 @@ async function recalcSurvivalForCorrida(){
         // compara la versión. Antes quedaba «✅» aunque el reenvío fallara.
         if(f === _recalcHoyP && typeof _marcaFichas === "function") o.mark = _marcaFichas(curMod, ["poblacion"]);
         const sent = await postPayload(payload, url, o);
+        if(_lv && (sent || o.outcome === "queued")) _lv.anotar(!sent);   // 31-12 (punto 12)
         if(sent && o.mark && typeof _marcarEnviado === "function") _marcarEnviado(o);
         _recalcStatus[f] = sent ? "ok"
           : (o.outcome === "queued" || o.outcome === "inflight") ? o.outcome : "err";
@@ -5404,6 +5409,7 @@ function _recalcRenderPanel(fechas, note){
       : st === "inflight" ? '<span style="color:#a16207">⏳ sincronización en curso</span>'
       : st === "…" ? '<span style="color:#a16207">enviando…</span>'
       : st === "sin filas" ? '<span style="color:#6b7280">sin datos por tanque</span>'
+      : st === "sin enviar" ? '<span style="color:#a16207;font-weight:600">sin enviar · la ficha queda pendiente</span>'
       : '<span style="color:#6b7280">recalculado (local)</span>';
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #eee">
       <span style="font-size:12px"><b>📅 ${escapeHtml(f)}</b> · ${badge}${_recalcMotivo[f]

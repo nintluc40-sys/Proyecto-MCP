@@ -18,7 +18,8 @@ import { PARAMS_METRICS } from './ficha-params.schema.js';
 
 const lee = (f) => readFileSync(join(process.cwd(), f), 'utf8').split('\r\n').join('\n');
 const EXPORTAR = ['saveE', 'loadE', 'localSave', 'localSync', 'syncOneFicha', 'syncAll', '_previasEnviarFichas', '_invalidateLoadE', '_lastSyncFingerprint',
-  '_loadSyncQueue', 'flushSyncQueue', 'LV_ENV_KEY', 'PRE', 'PAR_LIMITES', 'skey', 'saveTqNames', '_renderBlancoParams', '_enqueueSync'];
+  '_loadSyncQueue', 'flushSyncQueue', 'LV_ENV_KEY', 'PRE', 'PAR_LIMITES', 'skey', 'saveTqNames', '_renderBlancoParams', '_enqueueSync',
+  'recalcSurvivalForCorrida', 'saveCS'];
 const H = {}, envios = [], avisos = [], preguntas = [];
 let responde = true, hojas = {};
 const almacen = (() => {
@@ -57,7 +58,7 @@ beforeAll(async () => {
   const epilogo = '\n;(function(){ var H = globalThis.__ENG;\n'
     + EXPORTAR.map((n) => `try{ H[${JSON.stringify(n)}] = ${n}; }catch(_){}`).join('\n')
     + '\nH.setToast=function(f){toast=f;}; H.setPostOnce=function(f){_postOnce=f;}; H.setGasUrl=function(f){gasUrl=f;};'
-    + 'H.setRate=function(f){syncRateOk=f;}; H.setVista=function(m,t){ curMod=m; curTab=t; }; H.setSleep=function(f){ try{ _sleep=f; }catch(_){} };'
+    + 'H.setRate=function(f){syncRateOk=f;}; H.setVista=function(m,t){ curMod=m; curTab=t; }; H.setCorrida=function(c){ getCorr=function(){ return c; }; }; H.setSleep=function(f){ try{ _sleep=f; }catch(_){} };'
     + 'H.render=function(){ renderParams(); };\n})();';
   globalThis.__ENG = H;
   new Function('window', 'document', 'localStorage', 'globalThis', lee('public/registros/engine.js') + epilogo)(window, document, almacen, globalThis);
@@ -232,6 +233,66 @@ describe('punto 12 · borrar una celda ya enviada', () => {
     almacen.removeItem(H.skey(MOD, 'calidad')); H._invalidateLoadE();
     await enviar('poblacion', { po_0: 100 });
     expect(Object.keys(JSON.parse(almacen.getItem(H.LV_ENV_KEY))[MOD][HOY])).toEqual(['poblacion']);
+  });
+});
+
+describe('punto 12 · el recálculo de supervivencia manda la ficha de hoy completa', () => {
+  const SV = 4;
+  const recalcular = async () => {
+    const d = document.createElement('div'); d.id = 'cs-recalc-panel';
+    document.getElementById('cs-recalc-panel')?.remove(); document.body.appendChild(d);
+    H.setCorrida('901'); H.saveCS(MOD, { si_0: 2000, si_1: 4000 }); H._lastSyncFingerprint.clear();
+    await H.recalcSurvivalForCorrida();
+    return d.textContent;
+  };
+  const borrarEstadio = async () => {
+    await enviar('poblacion', { po_0: 1000, e_0: 'Z1', po_1: 2000, e_1: 'Z1' });
+    H.saveE(MOD, 'poblacion', con({ po_0: 1000, po_1: 2000, e_1: 'Z1' }), false);
+  };
+
+  it('🔴 lo borrado y aún sin enviar se pregunta y se borra', async () => {
+    await borrarEstadio();
+    expect(await recalcular()).toContain('reenviado');
+    expect(preguntas).toHaveLength(1);
+    expect(preguntas[0]).toContain('TQ 1 (Z1)');
+    expect([celda(EST), celda(SV), celda(EST, 'TQ 2')]).toEqual(['', '50,00', 'Z1']);
+    expect(H.loadE(MOD, 'poblacion').synced).toBe(true);
+  });
+
+  it('🔴 con «Cancelar» no sale, queda pendiente y el panel no dice «error»', async () => {
+    await borrarEstadio(); responde = false; envios.length = 0;
+    const panel = await recalcular();
+    expect(envios).toEqual([]);
+    expect(panel).toContain('sin enviar');
+    expect(panel).not.toContain('error');
+    expect(celda(EST)).toBe('Z1');
+    expect(H.loadE(MOD, 'poblacion').synced).toBe(false);
+  });
+
+  it('🔴 lo que llegó por el recálculo queda anotado: borrarlo después también lo borra', async () => {
+    H.saveE(MOD, 'poblacion', con({ po_0: 1000, e_0: 'Z1' }), false);
+    await recalcular();
+    expect([celda(EST), preguntas.length]).toEqual(['Z1', 0]);
+    await enviar('poblacion', { po_0: 1000, sv_0: '50.00' });
+    expect([celda(EST), preguntas.length]).toEqual(['', 1]);
+  });
+
+  it('🔴 si sólo llegó a la cola, el borrado no se olvida', async () => {
+    await borrarEstadio();
+    H.setPostOnce(async () => 'retry');
+    expect(await recalcular()).toContain('en cola');
+    const reg = JSON.parse(almacen.getItem(H.LV_ENV_KEY))[MOD][HOY].poblacion.c['TQ 1|'];
+    expect(reg[EST]).toBeNull();
+    expect(H._loadSyncQueue().at(-1).payload.vaciar.flat()).toContain(EST);
+  }, 30000);
+
+  it('los días anteriores siguen mandando sólo la supervivencia, sin preguntar', async () => {
+    await enviar('poblacion', { fecha: AYER, po_0: 1000, e_0: 'Z1' });
+    const k = H.skey(MOD, 'poblacion'); almacen.removeItem(k); H._invalidateLoadE(); envios.length = 0;
+    await recalcular();
+    expect(preguntas).toEqual([]);
+    envios.forEach((b) => { expect(b.vaciar).toBeUndefined(); b.rows.forEach((r) => expect(r.slice(5).every((v) => v === '')).toBe(true)); });
+    expect([envios.length, celda(SV), celda(EST)]).toEqual([1, '50,00', 'Z1']);
   });
 });
 

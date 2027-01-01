@@ -85,6 +85,11 @@ function escenario(outcome, devuelve, gasMessage) {
     isValidGasUrl: () => true,
     syncRateOk: () => true,
     buildDatosPayload: () => ({ sheetName: 'Datos Larvicultura - M01', headers: [], rows: [{}] }),
+    // 31-12 (punto 12) · el plan de borrado se prueba con el motor entero en larv-borrar-celdas.test.js; aquí no hay nada que borrar.
+    _lvPlan: (_m, p) => ({ payload: p, lista: [], anotar: () => {} }),
+    _lvEntradas: () => ({}),
+    _lvConfirmar: () => true,
+    FICHA_LABELS: { poblacion: 'Población' },
     postPayload: async (_p, _u, o) => {
       // Reproduce el contrato REAL: postPayload SIEMPRE fija `outcome` antes de
       // devolver, y devuelve false en tres de los cuatro desenlaces. El `message`
