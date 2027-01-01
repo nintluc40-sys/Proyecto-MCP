@@ -5326,19 +5326,24 @@ async function recalcSurvivalForCorrida(){
   if(!scan.corr){ toast("No hay una corrida activa para identificar los días","warn",3500); return; }
   if(!scan.days.length){ toast("No hay días de la corrida "+scan.corr+" en el historial","info",3500); return; }
 
+  /* 2027-01-01 (auditoría de B, H5) · el recálculo se queda con el módulo donde EMPEZÓ. El cuadro se puede cerrar con los envíos a medias, y
+     con `curMod` los días que faltaban salían a la hoja del módulo abierto después, con la población de éste. Por lo mismo, sus estados son
+     suyos (otro recálculo estrena los globales) y el panel sólo se pinta si sigue siendo el de este módulo. */
+  const _mod = curMod;
   // 1) Recalcular en memoria: historial (snapshots) + día de hoy (loadE).
-  _recalcAffected = {}; _recalcStatus = {}; _recalcMotivo = {};
+  const _afect = _recalcAffected = {}, _estado = _recalcStatus = {}, _motivo = _recalcMotivo = {};
+  const _pinta = function(nota){ if(curMod === _mod && _recalcAffected === _afect) _recalcRenderPanel(fechas, nota); };
   const fullHist = loadHist(curMod);
   let histChanged = false;
   fullHist.forEach(h=>{
     if(h.ficha === "poblacion" && String((h.data||{}).corrida||"").trim() === scan.corr && h.fecha){
       _recalcSvInData(h.data, cs) && (histChanged = true);
-      _recalcAffected[h.fecha] = h.data;   // referencia (sirve también para el PDF)
+      _afect[h.fecha] = h.data;   // referencia (sirve también para el PDF)
     }
   });
   if(histChanged) saveHistList(curMod, fullHist);
 
-  let _recalcHoyP = null;
+  let _recalcHoyP = null, _entHoy = null, _marcaHoy = null;
   const eP = loadE(curMod, "poblacion");
   if(eP && String((eP.data||{}).corrida||"").trim() === scan.corr){
     /* A11 (2026-11-06) · loadE devuelve los datos CONGELADOS (Object.freeze, por su caché), y el motor no corre en modo
@@ -5349,49 +5354,52 @@ async function recalcSurvivalForCorrida(){
     /* T2.5 (revisión del 15-11; pauta del 24-11) · la ficha cambió: queda SIN ENVIAR hasta que el reenvío de abajo llegue (antes se
        quedaba «✅» aunque el reenvío fallara o ni saliera). */
     saveE(curMod, "poblacion", dP, false);
-    _recalcAffected[dP.fecha || today()] = dP;   // el día de hoy gana su fecha
+    _afect[dP.fecha || today()] = dP;   // el día de hoy gana su fecha
     _recalcHoyP = dP.fecha || today();
+    // Como está AHORA: lo que se corrija en la ficha con los envíos a medias no va en este, y tiene que quedar pendiente.
+    _entHoy = _lvEntradas(_mod, ["poblacion"], { poblacion:dP });
+    if(typeof _marcaFichas === "function") _marcaHoy = _marcaFichas(_mod, ["poblacion"]);
     if(curTab === "poblacion") try{ renderPoblacion(); }catch(_){}
   }
 
-  const fechas = Object.keys(_recalcAffected).sort();
+  const fechas = Object.keys(_afect).sort();
   // 2) Reenviar a Google Sheets (si hay URL configurada).
   const url = gasUrl();
   const canSync = !!(url && isValidGasUrl(url));
-  _recalcRenderPanel(fechas, canSync ? "" : "Sin URL de Google Apps Script: se recalculó localmente, pero NO se reenvió. Configúrala y vuelve a pulsar 🔄.");
+  _pinta(canSync ? "" : "Sin URL de Google Apps Script: se recalculó localmente, pero NO se reenvió. Configúrala y vuelve a pulsar 🔄.");
   if(canSync && syncRateOk()){
     for(const f of fechas){
-      _recalcStatus[f] = "…"; _recalcRenderPanel(fechas, "");
+      _estado[f] = "…"; _pinta("");
       try{
-        let payload = buildDatosPayload(curMod, ["poblacion"], { dataByFicha:{ poblacion:_recalcAffected[f] }, fecha:f });
+        let payload = buildDatosPayload(_mod, ["poblacion"], { dataByFicha:{ poblacion:_afect[f] }, fecha:f });
         // Fecha · Corrida · Módulo · Tanque · Supervivencia; sin supervivencia no hay nada que mandar de ese tanque.
         if(f !== _recalcHoyP) payload.rows = payload.rows.filter(r => r[4] !== "").map(r => r.map((v, c) => c <= 4 ? v : ""));
         // 31-12 (punto 12) · la ficha de HOY viaja completa: como en cualquier otro envío, lo borrado en ella se pregunta y se borra en la hoja.
-        const _lv = f === _recalcHoyP ? _lvPlan(curMod, payload, _lvEntradas(curMod, ["poblacion"], { poblacion:_recalcAffected[f] })) : null;
+        const _lv = f === _recalcHoyP ? _lvPlan(_mod, payload, _entHoy) : null;
         if(_lv) payload = _lv.payload;
-        if(!payload.rows.length){ _recalcStatus[f] = "sin filas"; _recalcRenderPanel(fechas, ""); continue; }
-        if(_lv && !_lvConfirmar(_lv, FICHA_LABELS.poblacion || "Población")){ _recalcStatus[f] = "sin enviar"; _recalcRenderPanel(fechas, ""); continue; }
+        if(!payload.rows.length){ _estado[f] = "sin filas"; _pinta(""); continue; }
+        if(_lv && !_lvConfirmar(_lv, (FICHA_LABELS.poblacion || "Población") + " · " + mLabel(_mod))){ _estado[f] = "sin enviar"; _pinta(""); continue; }
         /* H1 · el `false` de postPayload NO significa error. «encolado» (el dato se
            entrega y se verifica solo) y «en curso» (ya hay un envío de esta hoja en
            vuelo, del que postPayload ya avisó) devuelven false igual que un rechazo.
            Pintarlos «⚠ error de envío» empujaba a reenviar a mano lo que ya estaba a
            salvo. Mismo criterio que `_syncNotOkUI`; aquí va por DÍA porque el panel
            de recálculo lleva una fila por día. Un `rejected` sí sigue siendo error. */
-        const o = { dedupeSalt:"recalc:"+mLabel(curMod)+":"+f };
+        const o = { dedupeSalt:"recalc:"+mLabel(_mod)+":"+f };
         // T2.5 · la ficha de HOY lleva su marca: al llegar (directo o desde la cola) se da por enviada con la conciliación común, que
         // compara la versión. Antes quedaba «✅» aunque el reenvío fallara.
-        if(f === _recalcHoyP && typeof _marcaFichas === "function") o.mark = _marcaFichas(curMod, ["poblacion"]);
+        if(f === _recalcHoyP && _marcaHoy) o.mark = _marcaHoy;
         const sent = await postPayload(payload, url, o);
         if(_lv && (sent || o.outcome === "queued")) _lv.anotar(!sent);   // 31-12 (punto 12)
         if(sent && o.mark && typeof _marcarEnviado === "function") _marcarEnviado(o);
-        _recalcStatus[f] = sent ? "ok"
+        _estado[f] = sent ? "ok"
           : (o.outcome === "queued" || o.outcome === "inflight") ? o.outcome : "err";
         /* El GAS manda el porqué en `message` y postPayload lo deja aquí SÓLO cuando
            rechaza. Sin recogerlo, «hoja no permitida» y «límite de filas» se veían
            exactamente igual y no había por dónde empezar. */
-        _recalcMotivo[f] = sent ? "" : (o.gasMessage || "");
-        _recalcRenderPanel(fechas, "");
-      }catch(_){ _recalcStatus[f] = "err"; _recalcRenderPanel(fechas, ""); }
+        _motivo[f] = sent ? "" : (o.gasMessage || "");
+        _pinta("");
+      }catch(_){ _estado[f] = "err"; _pinta(""); }
     }
   }
   updateDots(); updateSyncUI();

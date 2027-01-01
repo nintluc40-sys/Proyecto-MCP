@@ -19,7 +19,7 @@ import { PARAMS_METRICS } from './ficha-params.schema.js';
 const lee = (f) => readFileSync(join(process.cwd(), f), 'utf8').split('\r\n').join('\n');
 const EXPORTAR = ['saveE', 'loadE', 'localSave', 'localSync', 'syncOneFicha', 'syncAll', '_previasEnviarFichas', '_invalidateLoadE', '_lastSyncFingerprint',
   '_loadSyncQueue', 'flushSyncQueue', 'LV_ENV_KEY', 'PRE', 'PAR_LIMITES', 'skey', 'saveTqNames', '_renderBlancoParams', '_enqueueSync',
-  'recalcSurvivalForCorrida', 'saveCS'];
+  'recalcSurvivalForCorrida', 'saveCS', 'loadHist', 'saveHistList'];
 const H = {}, envios = [], avisos = [], preguntas = [];
 let responde = true, hojas = {};
 const almacen = (() => {
@@ -293,6 +293,58 @@ describe('punto 12 · el recálculo de supervivencia manda la ficha de hoy compl
     expect(preguntas).toEqual([]);
     envios.forEach((b) => { expect(b.vaciar).toBeUndefined(); b.rows.forEach((r) => expect(r.slice(5).every((v) => v === '')).toBe(true)); });
     expect([envios.length, celda(SV), celda(EST)]).toEqual([1, '50,00', 'Z1']);
+  });
+});
+
+describe('H5 (01-01) · el recálculo de supervivencia se queda con el módulo donde empezó', () => {
+  /** Dos días en M01; `aMitad` corre justo después del primer envío, como si se cerrara el cuadro y se tocara otra cosa. */
+  const aMedias = async (aMitad) => {
+    await enviar('poblacion', { po_0: 1000, e_0: 'Z1' });
+    H.saveE(MOD, 'poblacion', con({ po_0: 1000 }), false);
+    H.saveHistList(MOD, [...H.loadHist(MOD).filter((h) => h.ficha !== 'poblacion'),
+      { ficha: 'poblacion', fecha: AYER, id: 'x1', ts: Date.now(), data: con({ fecha: AYER, po_0: 1500 }) }]);
+    const d = document.createElement('div'); d.id = 'cs-recalc-panel';
+    document.getElementById('cs-recalc-panel')?.remove(); document.body.appendChild(d);
+    H.setCorrida('901'); H.saveCS(MOD, { si_0: 2000 }); H._lastSyncFingerprint.clear(); envios.length = 0;
+    let hecho = false;
+    H.setPostOnce(async (b) => { const r = await POST_OK(b); if (!hecho) { hecho = true; await aMitad(d); } return r; });
+    await H.recalcSurvivalForCorrida();
+    return d;
+  };
+
+  it.each([['otro módulo', 2], ['ninguno', null]])('🔴 al pasar a %s, todo sigue yendo a M01', async (_n, m) => {
+    const panel = await aMedias((d) => { H.setVista(m, 'calidad'); d.textContent = 'cuadro del otro'; });
+    expect(envios.map((b) => [b.sheetName, b.rows[0][0], b.rows[0][2]])).toEqual([[DATOS, AYER, 'M01'], [DATOS, HOY, 'M01']]);
+    expect(preguntas).toHaveLength(1);
+    expect(preguntas[0]).toContain('M01');
+    expect(hojas[DATOS].find((r) => r[0] === HOY)[EST]).toBe('');
+    expect(panel.textContent).toBe('cuadro del otro');
+    expect(H._loadSyncQueue()).toEqual([]);
+    H.setVista(MOD, 'calidad');
+    expect(H.loadE(MOD, 'poblacion').synced).toBe(true);
+    expect(H.loadE(2, 'poblacion')).toBeNull();
+  });
+
+  it('🔴 lo corregido en la ficha con los envíos a medias queda pendiente', async () => {
+    await aMedias(async () => {
+      await new Promise((ok) => { setTimeout(ok, 5); });
+      H.saveE(MOD, 'poblacion', con({ po_0: 1200 }), false);
+    });
+    expect(envios.at(-1).rows[0][POB]).toBe(1000000);
+    expect(H.loadE(MOD, 'poblacion').synced).toBe(false);
+  });
+
+  it('🔴 otro recálculo empezado a medias no mezcla los días ni los estados', async () => {
+    let otro;
+    await aMedias(() => {
+      H.setVista(2, 'calidad');
+      H.saveE(2, 'poblacion', con({ po_0: 700 }), false); H.saveCS(2, { si_0: 1000 });
+      otro = H.recalcSurvivalForCorrida();
+    });
+    await otro;
+    const de = (n) => envios.filter((b) => b.sheetName === n).map((b) => [b.rows[0][0], b.rows[0][4]]);
+    expect(de(DATOS)).toEqual([[AYER, '75,00'], [HOY, '50,00']]);
+    expect(de('Datos Larvicultura - M02')).toEqual([[HOY, '70,00']]);
   });
 });
 
