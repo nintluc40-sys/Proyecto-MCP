@@ -115,7 +115,8 @@ volver a abrir esto, esto es lo que ya se midió:
   tanque), población por tanque y modales Comparar tanques/Comparar corridas/Historial/Decisión. El semáforo de **Población**
   compara la pérdida de la corrida con la de las OTRAS corridas el mismo día de cultivo (ámbar > p75, rojo > p90, con mínimos de
   5 % y 10 %; sin historia, 20 % y 40 %: `popReferencia.js`, decisión del usuario del 2026-10-30). El de **Manejo de agua**
-  (`aguaSemaforo`, `status.js`) juzga sólo lo del ÚLTIMO DÍA con registro del estadio elegido, como el Supervisor (2026-12-31, usuario; antes,
+  (`aguaSemaforo`, `status.js`) juzga sólo lo del ÚLTIMO DÍA con registro del tanque elegido (sin tanque, el promedio del módulo), dentro del rango de días
+  mostrado y sin contar una fecha futura, como el Supervisor (2026-12-31, usuario; antes,
   el último valor medido, aunque fuera de días antes; el pie de la tarjeta lo sigue mostrando, con su fecha): el % de Espuma (ámbar desde 10, rojo desde 15; confirmado por el usuario el
   2026-12-03), el de Suciedad (ámbar por encima de 5, rojo por encima de 30; decisión del 2026-11-25) y el Color del agua (un
   color fuera de la paleta normal pone ámbar y no sube a rojo solo; 2026-12-03); Espuma y Suciedad en ámbar a la vez dan rojo, y
