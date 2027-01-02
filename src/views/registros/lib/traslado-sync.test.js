@@ -554,3 +554,15 @@ describe('28-12 · punto 1 · lo tecleado mientras se envía no se pierde al ter
     expect(H._trasRaw()[0].synced).toBe(true);
   });
 });
+
+/* 2027-01-02 (diagnóstico 1.9) */
+describe('1.9 · un viaje sin paradas con datos', () => {
+  it('🔴 no viaja, sigue pendiente y se dice', async () => {
+    localStorage.clear(); enviados.length = 0; toasts.length = 0; H.__envioOk = true;
+    H._trasSave([{ id: 'V-VACIO', ts: Date.now(), synced: false, data: { fecha: '2026-08-18', corrida: '555', modulo: 'M07', camaronera: 'Puná 1', camiones: [{ placa: 'GSA-1147' }], revisiones: [] } }]);
+    await H.syncAllPendingTras();
+    expect(enviados).toHaveLength(0);
+    expect(H._trasRaw()[0].synced).toBe(false);
+    expect(toasts.join(' ')).toMatch(/sin ninguna parada con datos/);
+  });
+});

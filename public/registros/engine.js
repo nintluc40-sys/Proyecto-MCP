@@ -32887,12 +32887,17 @@ async function syncAllPendingTras(){
   if(!isValidGasUrl(url)){ toast("URL de script inválida","err"); return; }
   if(!syncRateOk()) return;
 
-  const pending = loadTras().filter(r => !r.synced);
-  if(pending.length === 0){
+  const todos = loadTras().filter(r => !r.synced);
+  if(todos.length === 0){
     setSyncUI("idle","Todo sincronizado");
     toast("No hay traslados pendientes","info",2500);
     return;
   }
+  /* 2027-01-02 (diagnóstico 1.9) · un viaje sin paradas con datos no tiene filas: salía un envío vacío, quedaba «✅ sincronizado» sin nada en la
+     hoja y a las 48 h se purgaba con sus fotos. Ahora no viaja, sigue pendiente y se dice. */
+  const pending = todos.filter(r => buildTrasPayload([r]).rows.length > 0), sinParadas = todos.length - pending.length;
+  if(sinParadas) toast("ℹ️ "+sinParadas+" traslado(s) sin ninguna parada con datos: no se enviaron y siguen guardados, pendientes.","warn",7000);
+  if(!pending.length){ setSyncUI("pend","Traslado sin paradas: pendiente"); updateDots(); updateSyncUI(); return; }
   const nFilas = pending.reduce((a, r) => a + buildTrasPayload([r]).rows.length, 0);
   const lotes  = _trasLotes(pending, TRAS_MAX_FILAS);
   setSyncUI("pend","Enviando "+pending.length+" traslado(s)…");
