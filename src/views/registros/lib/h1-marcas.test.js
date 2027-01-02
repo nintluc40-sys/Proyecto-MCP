@@ -214,17 +214,17 @@ describe('D · las cuatro rutas llevan su marca', () => {
   });
 
   it('Lab Algas manda los ids del historial y su módulo', () => {
-    expect(syncAll).toContain('kind:"alg", keys: histSnapshot.map(h => h && h.id).filter(Boolean), mod: curMod');
+    expect(syncAll).toContain('kind:"alg", keys: histSnapshot.map(h => h && h.id).filter(Boolean), mod: _mod');
   });
 
   it('Datos sella EXACTAMENTE las fichas pendientes que envió', () => {
     // Sellar otras dejaría marcada como sincronizada una ficha que no viajó.
-    expect(syncAll).toContain('_marcaFichas(curMod, pendDatos)');
+    expect(syncAll).toContain('_marcaFichas(_mod, pendDatos)');
   });
 
   it('Parámetros y Desinfección sellan la suya', () => {
-    expect(syncAll).toContain('_marcaFichas(curMod, ["params"])');
-    expect(syncAll).toContain('_marcaFichas(curMod, ["desinfeccion"])');
+    expect(syncAll).toContain('_marcaFichas(_mod, ["params"])');
+    expect(syncAll).toContain('_marcaFichas(_mod, ["desinfeccion"])');
   });
 
   it('syncOneFicha sella la ficha que le pidieron, no todas', () => {
