@@ -1841,6 +1841,15 @@ entrega todo envío que trae `cam`: `reservar`, `soltar`, `liberar` o `encuesta`
 
 ### Otras que han costado caras
 
+- **Nada de lo tecleado se pierde porque otra cosa termine** (diagnóstico del 2027-01-02). Un envío, un recálculo o una lectura tardan,
+  y mientras tanto se sigue escribiendo o se cambia de módulo. Reglas que quedaron fijadas:
+  - 🔄 se queda con el módulo donde se pulsó (`_syncAllCuerpo`, `_mod`), y Parámetros sin corrida propia viaja con la de otra ficha de hoy;
+  - As Técnico, Biomol y Población no repintan desde lo guardado si hay algo tecleado (`_astRepintarConservando`, `_tecleado` en
+    `syncBioGrid`, `rcPob`); «Traer lo guardado» de Insumos de Algas pregunta si se tecleó durante la lectura;
+  - ✏️ de una sesión de Microbiología abre UNA corrida: las demás del mismo análisis van en `meta.hermanas` y no se anulan;
+  - pegar varias celdas en una grilla de Maduración no «baja» la primera: cada fila se queda con lo suyo y el resto, como estaba;
+  - lo que no llegó se dice: un día recalculado sin llegar queda marcado en el Historial (`svPend`), un traslado sin paradas no se da por
+    enviado, y una transferencia igual a otra ya registrada se pregunta (y exige sala y tanque de destino).
 - **Población / Supervivencia = 0 es un valor REAL** (tanque vaciado o agrupado): se honra el 0 en
   vez de arrastrar el valor previo.
 - **La supervivencia del módulo, UNA regla** (A22, 2026-11-06; usuario, C4): Σ último conteo ÷ Σ siembra (primer
