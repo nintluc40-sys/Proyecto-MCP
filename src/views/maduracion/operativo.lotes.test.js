@@ -358,6 +358,31 @@ describe('Maduración · lotes · la ficha', () => {
     expect(promediosDeLote(MR, 'NUEVO', PR)).toMatchObject({ copulas: 7, muda: 3 });   // sin presencia: lo de antes
   });
 
+  /* 2027-01-02 (diagnóstico, punto 12) · el reparto salía de la FOTO: un lote cerrado o movido no está en ella y se quedaba sin
+     peso, cópulas ni muda. Y el que llegó después a su tanque no le quita su parte. */
+  it('🔴 un lote CERRADO o MOVIDO conserva el peso, las cópulas y la muda de sus días', () => {
+    const PL = [
+      ING('2026-09-01', 'VIEJO', 'Sala 1', 1, 10, 30), ING('2026-09-01', 'OTRO', 'Sala 1', 1, 10, 30),
+      TQ('2026-09-05', 'Sala 1', 1, { 'Peso promedio hembras (g)': 50, 'Peso promedio machos (g)': 40, 'Cópulas': 8, Muda: 4 }),
+      TQ('2026-09-10', 'Sala 1', 1, { 'Machos muertos': 20, 'Hembras muertas': 60 }),
+      ING('2026-09-12', 'NUEVO', 'Sala 1', 1, 10, 10),
+      TQ('2026-09-15', 'Sala 1', 1, { 'Peso promedio hembras (g)': 35, 'Cópulas': 3 }),
+    ];
+    const MR = modeloOperativo(PL, { hoy: FOTO, fecha: FOTO });
+    const PR = periodoDe('30d', FOTO, MR.fuentes);
+    const presR = presenciaDiaria(MR.fuentes, sumarDias(PR.desde, -1), PR.hasta);
+    expect(promediosDeLote(MR, 'VIEJO', PR)).toMatchObject({ pesoHembras: '', copulas: 0 });   // control: con la foto, nada
+    expect(promediosDeLote(MR, 'VIEJO', PR, presR)).toMatchObject({ pesoHembras: 50, pesoMachos: 40, copulas: 4, muda: 2, compartido: true, tanques: 1 });
+    expect(promediosDeLote(MR, 'NUEVO', PR, presR)).toMatchObject({ pesoHembras: 35, copulas: 3, compartido: false });
+  });
+
+  it('🔴 2027-01-02 · una revisión de nauplios, la alcalinidad o un cero no son un evento de mortalidad', () => {
+    const MD = (o) => ({ Fecha: '2026-09-10', Lote: 'QE', 'Tipo de tanque': 'Desove', 'Hembras muertas': '', ...o });
+    const ev = (r) => eventosDeLote({ mortDesove: r }, 'QE', P30).map((e) => [e.tipo, e.hembras]);
+    expect(ev([MD({ 'Revisión': 'Nauplios' }), MD({ 'Área': 'Desove' }), MD({ 'Hembras muertas': 0 })])).toEqual([]);
+    expect(ev([MD({ 'Hembras muertas': 2 })])).toEqual([['mortdes', 2]]);
+  });
+
   it('🔴 A26 · lo mismo con un peso tecleado en 🍤 Alimentación (cuenta como del tanque): el del lote anterior no entra', () => {
     const ALI = (fecha, ph, pm) => ({ _SheetOrigin: O, Fecha: fecha, Sala: 'Sala 1', Tanque: 1, 'Peso hembras (g)': ph,
       'Peso machos (g)': pm, 'Fuente del peso': '♀ Manual · ♂ Manual', ID: fecha + '-S1-T1' });

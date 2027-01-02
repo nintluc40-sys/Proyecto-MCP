@@ -82,17 +82,22 @@ export function cambioPct(antes, ahora) {
 
 /* ── LA PRESENCIA, DÍA A DÍA ────────────────────────────────── */
 
-/** Los tanques con animales al cierre de un día —sus vivos, su sala y los lotes (canónicos) que tienen dentro— y los
- *  lotes de cada sala. Se COPIA: el gancho entrega el libro vivo. */
+/** Los tanques con animales al cierre de un día —sus vivos, su sala, los lotes (canónicos) que tienen dentro y los animales
+ *  de cada uno (`porLote`)— y los lotes de cada sala. Se COPIA: el gancho entrega el libro vivo. */
 function fotoDeTanques(posiciones) {
   const tanques = new Map();
   for (const p of posiciones.values()) {
     if (!vivo(p)) continue;
     const uk = ubicKey(p.sala, p.tanque);
-    const T = tanques.get(uk) || { sala: txt(p.sala), machos: 0, hembras: 0, lotes: new Set() };
+    const T = tanques.get(uk) || { sala: txt(p.sala), machos: 0, hembras: 0, lotes: new Set(), porLote: new Map() };
     T.machos += ent(p.machos);
     T.hembras += ent(p.hembras);
-    T.lotes.add(normLote(p.lote));
+    const clave = normLote(p.lote);
+    T.lotes.add(clave);
+    const c = T.porLote.get(clave) || { machos: 0, hembras: 0 };   // un lote con dos códigos en el tanque son dos posiciones
+    c.machos += ent(p.machos);
+    c.hembras += ent(p.hembras);
+    T.porLote.set(clave, c);
     tanques.set(uk, T);
   }
   const salas = new Map();

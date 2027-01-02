@@ -287,8 +287,10 @@ export function eventosDeLote(fuentes, lote, periodo) {
   };
   mete('ingresos', 'ingreso', 'Ingreso');
   mete('cierres', 'cierre', 'Fin de ciclo');
+  /* 2027-01-02 (diagnóstico, punto 13) · esa hoja lleva también las revisiones de nauplios («Revisión») y la alcalinidad («Área»),
+     que no son mortalidad (como en el libro): salían como «Mortalidad en desove» con 0 animales. Sin muertas, tampoco es un evento. */
   for (const r of (fuentes || {}).mortDesove || []) {
-    if (normLote(r.Lote) !== clave) continue;
+    if (normLote(r.Lote) !== clave || txt(r['Revisión']) !== '' || txt(r['Área']) !== '' || !ent(r['Hembras muertas'])) continue;
     const f = fechaDeFila('mortDesove', r);
     if (!enPeriodo(f, periodo)) continue;
     suma(f, 'mortdes', 'Mortalidad en ' + (txt(r['Tipo de tanque']) || 'desove'), 0, ent(r['Hembras muertas']), r);
@@ -360,6 +362,8 @@ export function reproduccionDeLote(fuentes, lote, periodo) {
  * cierre de la foto —el mismo criterio proporcional con el que el libro reparte las bajas de un tanque mezclado—.
  * Los pesos se PROMEDIAN pesando por los animales del lote (un peso es una media, no una cantidad que se parta);
  * las cópulas y las mudas se PARTEN, porque son cuentas. Se devuelve `compartido` para poder decirlo en pantalla.
+ * 2027-01-02 (diagnóstico, punto 12) · con la presencia diaria, el reparto es el de ESE DÍA, no el de la foto: un lote cerrado,
+ * o que dejó el tanque, no está en la foto y perdía su peso, sus cópulas y su muda (la ficha y el 🏁 Cierre salían vacíos).
  */
 export function promediosDeLote(M, lote, periodo, presencia = null) {
   const clave = normLote(lote);
@@ -392,6 +396,19 @@ export function promediosDeLote(M, lote, periodo, presencia = null) {
     c.parte = total ? c.mios / total : 0;
     if (c.mios < total) compartido = true;
   }
+  const usados = new Set();   // con presencia: los tanques de los que salió alguna cifra
+  const cuotaDel = (fecha, uk) => {
+    if (!presencia) return cuota.get(uk) || null;
+    const T = (presencia.get(fecha) || { tanques: new Map() }).tanques.get(uk);
+    const c = T && T.porLote.get(clave);
+    const total = T ? T.machos + T.hembras : 0;
+    const mios = c ? c.machos + c.hembras : 0;
+    if (!mios || !total) return null;
+    usados.add(uk);
+    if (mios < total) compartido = true;
+    return { machos: c.machos, hembras: c.hembras, parte: mios / total };
+  };
+  if (presencia) compartido = false;
   let pmNum = 0;
   let pmDen = 0;
   let phNum = 0;
@@ -401,29 +418,27 @@ export function promediosDeLote(M, lote, periodo, presencia = null) {
   /* A26 (2026-11-06, usuario: «Rotular y corregir») · con la presencia diaria, un PESO cuenta sólo si ese día el lote estaba
      en ese tanque. Antes, en un tanque reutilizado, el pesaje del lote anterior entraba en el promedio de éste (la ficha y
      los informes semanal y de cierre daban otro peso que el Saldo). Sin presencia, como siempre.
-     Revisión del 07-11 (usuario: «Sólo los días del lote») · y lo mismo las cópulas y la muda del parte (el % ya iba bien). */
-  const pesoDelLote = (fecha, uk) => {
-    if (!presencia) return true;
-    const Tq = (presencia.get(fecha) || { tanques: new Map() }).tanques.get(uk);
-    return !!Tq && Tq.lotes.has(clave);
-  };
+     Revisión del 07-11 (usuario: «Sólo los días del lote») · y lo mismo las cópulas y la muda del parte (el % ya iba bien).
+     Las dos reglas las cumple `cuotaDel`: sin el lote en el tanque ese día, no hay cuota. */
   for (const r of (M.fuentes || {}).tanques || []) {
-    const uk = ubicKey(r.Sala, ent(r.Tanque));
-    const c = cuota.get(uk);
-    if (!c || !enPeriodo(fechaDeFila('tanques', r), periodo)) continue;
+    const fecha = fechaDeFila('tanques', r);
+    if (!enPeriodo(fecha, periodo)) continue;
+    const c = cuotaDel(fecha, ubicKey(r.Sala, ent(r.Tanque)));
+    if (!c) continue;
     const pm = num(r['Peso promedio machos (g)']);
     const ph = num(r['Peso promedio hembras (g)']);
-    const suyo = pesoDelLote(fechaDeFila('tanques', r), uk);
-    if (suyo && pm !== null && c.machos > 0) { pmNum += pm * c.machos; pmDen += c.machos; }
-    if (suyo && ph !== null && c.hembras > 0) { phNum += ph * c.hembras; phDen += c.hembras; }
-    if (suyo) { copulas += ent(r.Cópulas) * c.parte; muda += ent(r.Muda) * c.parte; }
+    if (pm !== null && c.machos > 0) { pmNum += pm * c.machos; pmDen += c.machos; }
+    if (ph !== null && c.hembras > 0) { phNum += ph * c.hembras; phDen += c.hembras; }
+    copulas += ent(r.Cópulas) * c.parte;
+    muda += ent(r.Muda) * c.parte;
   }
   /* Punto 2 (2026-10-04, usuario) · un peso tecleado a mano en 🍤 Alimentación cuenta como del tanque; el MISMO día manda
      Tanques (`pesosDeAlimentacion` ya lo quita). SÓLO el peso: esas filas no son partes. */
   for (const r of pesosDeAlimentacion((M.fuentes || {}).alimentacion, (M.fuentes || {}).tanques)) {
-    const c = cuota.get(ubicKey(r.Sala, ent(r.Tanque)));
-    if (!c || !enPeriodo(fechaDeFila('tanques', r), periodo)) continue;
-    if (!pesoDelLote(fechaDeFila('tanques', r), ubicKey(r.Sala, ent(r.Tanque)))) continue;   // A26 · como arriba
+    const fecha = fechaDeFila('tanques', r);
+    if (!enPeriodo(fecha, periodo)) continue;
+    const c = cuotaDel(fecha, ubicKey(r.Sala, ent(r.Tanque)));   // A26 · como arriba
+    if (!c) continue;
     const pm = num(r['Peso promedio machos (g)']);
     const ph = num(r['Peso promedio hembras (g)']);
     if (pm !== null && c.machos > 0) { pmDen += c.machos; pmNum += c.machos * pm; }
@@ -439,7 +454,7 @@ export function promediosDeLote(M, lote, periodo, presencia = null) {
     pesoMachos: pmDen ? r2(pmNum / pmDen) : '', pesoHembras: phDen ? r2(phNum / phDen) : '',
     copulas: Math.round(copulas), muda: Math.round(muda),
     pctCopulas: pct('copulas'), pctMuda: pct('muda'),
-    compartido, tanques: cuota.size,
+    compartido, tanques: presencia ? usados.size : cuota.size,
   };
 }
 
