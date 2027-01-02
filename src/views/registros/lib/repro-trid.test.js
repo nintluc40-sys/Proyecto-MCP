@@ -37,6 +37,7 @@ const almacen = (() => {
 })();
 
 beforeAll(async () => {
+  window.confirm = globalThis.confirm = () => true;   // 1.10 · repetir un traslado igual se pregunta
   window.__rgLib = { ...(await import('./security.js')), ...(await import('./modules.js')), ...(await import('./reproductivo.data.js')) };
   const host = document.createElement('div');
   host.className = 'registros-app';
@@ -142,5 +143,26 @@ describe('A11 · el TR-ID no se repite', () => {
     expect(almacen.getItem('larv4_mad_trseq')).toBe('TR-000020');
     H._reproBumpTrSeq('TR-000021');
     expect(almacen.getItem('larv4_mad_trseq')).toBe('TR-000021');
+  });
+});
+
+/* 2027-01-02 (diagnóstico 1.10) */
+describe('1.10 · sin destino no se envía, y repetir el mismo traslado se pregunta', () => {
+  const conConfirm = async (v, fn) => { const q = []; window.confirm = globalThis.confirm = (m) => { q.push(String(m)); return v; }; try { await fn(); } finally { window.confirm = globalThis.confirm = () => true; } return q; };
+  const CHIP = '000821AFC1';
+  const poner = () => { pintar(); document.querySelector('#repro-t-dests .repro-dest-codes').value = CHIP; };
+  beforeEach(() => { H.setLecturas({ [S.matriz]: [{ ...MATRIZ[0], 'Trovan ID': CHIP }], [S.transfer]: [fila('TR-000007')] }, {}); ledgerDeGoogle = [fila('TR-000007')]; });
+  it('🔴 falta el tanque de destino: no se envía nada', async () => {
+    poner(); document.querySelector('#repro-t-dests .repro-dest-tanque').value = '';
+    await H.madReproTransfer();
+    expect(envios).toHaveLength(0);
+  });
+  it('🔴 el segundo igual pregunta diciendo el TR, y «Cancelar» no lo envía', async () => {
+    poner(); await H.madReproTransfer();
+    const n = envios.length;
+    expect(n).toBe(2);
+    const q = await conConfirm(false, async () => { await H.madReproTransfer(); });
+    expect(q[0]).toContain('TR-000008');
+    expect(envios).toHaveLength(n);
   });
 });

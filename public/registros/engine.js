@@ -21618,6 +21618,15 @@ function madReproDelDest(btn){
 }
 function madReproMezclaToggle(){ const t=document.getElementById("repro-t-tipo"); const comp=document.getElementById("repro-t-comp"); if(comp) comp.style.display=(t && t.value==="Mezcla")?"block":"none"; }
 
+const _reproTrSalidos=new Map();   // 1.10 · fecha|chip|sala|tanque de destino → TR-ID de lo que ya salió de este equipo
+function _reproTrClave(o){ return ["Fecha","Trovan ID","Sala destino","Tanque destino"].map(function(h){ return String(o[h]==null?"":o[h]).trim().toUpperCase(); }).join("|"); }
+function _reproTrFilas(p){ return p.rows.map(function(r){ const o={}; p.headers.forEach(function(h,i){ o[h]=r[i]; }); return o; }); }
+function _reproTrAnotar(p, trId){ _reproTrFilas(p).forEach(function(o){ _reproTrSalidos.set(_reproTrClave(o), trId); }); }
+function _reproTrRepetidos(p){
+  const ya=new Map(_reproTrSalidos);
+  _reproStoreRows(_REPRO_SHEETS.transfer).concat((_reproSheets && _reproSheets[_REPRO_SHEETS.transfer]) || []).forEach(function(o){ if(o) ya.set(_reproTrClave(o), o["TR-ID"]); });
+  return _reproTrFilas(p).filter(function(o){ return ya.has(_reproTrClave(o)); }).map(function(o){ return { chip:o["Trovan ID"], tr:ya.get(_reproTrClave(o)) }; });
+}
 async function madReproTransfer(){ return _madGridBloqueada("fp-reproductivo", _madReproTransfer); }   // punto 15
 async function _madReproTransfer(){
   const g=function(id){ const e=document.getElementById(id); return e?e.value:""; };
@@ -21633,6 +21642,8 @@ async function _madReproTransfer(){
     destinos.push({ sala:s?s.value:"", tanque:tq?tq.value:"", ids:parsed.ids });
   });
   if(!totalIds){ toast("Pega al menos un Trovan ID en algún destino.","warn",3800); return; }
+  // 2027-01-02 (diagnóstico 1.10) · sin destino, la hembra se daba por movida y la hoja no decía adónde.
+  if(destinos.some(function(d){ return d.ids.length && (!String(d.sala).trim() || !String(d.tanque).trim()); })){ toast("Falta la sala o el tanque de destino de los microchips pegados.","warn",5000); return; }
   const composicion=(tipo==="Mezcla")?{ lotes:g("repro-t-lotes"), codigos:g("repro-t-codigos"), piscinas:g("repro-t-piscinas") }:{};
   // La MATRIZ valida origen/existencia y da la cuaterna de cada individuo. El ledger de
   // Transferencias hace falta para que el TR-ID salga del máximo REAL.
@@ -21696,11 +21707,18 @@ async function _madReproTransfer(){
     destinos:_destinos.map(function(d){ return { sala:d.sala, tanque:d.tanque, ids:d.ids.filter(function(id){ return _vv.indexOf(id)!==-1; }) }; }).filter(function(d){ return d.ids.length; }) } : null;
   if(!res.transfer){ _madReproShowTransferReport(res.report, trId, false); _reproNadaOElegir("repro-t-paso", _vv.length, "No hay individuos válidos para transferir.", atencion, 4000); return; }
   if(_vv.length) atencion.push(_reproElegirTxt(_vv.length));   // lo demás se mueve; ésos esperan
+  /* 2027-01-02 (diagnóstico 1.10) · pulsar dos veces creaba dos traslados iguales: lo pegado sigue en pantalla y la relectura puede no traer aún el
+     primero. Se compara con lo que ya salió de este equipo y con la hoja releída; repetirlo es posible, diciéndolo. */
+  const _rep=_reproTrRepetidos(res.transfer);
+  if(_rep.length && !confirm(_rep.length+" de estos microchips ya figuran trasladados a ese mismo tanque en esa fecha ("+Array.from(new Set(_rep.map(function(x){ return x.tr; }))).slice(0,4).join(", ")+").\n\n¿Registrar OTRO traslado igual?")){
+    _reproNada("repro-t-paso", "No se envió: ese traslado ya estaba registrado.", 6000);
+    return;
+  }
   _reproBumpTrSeq(trId);   // A11 · reservado AL ENVIAR: lo que se quede en la cola también lo lleva (un hueco no hace daño; repetirlo, sí)
   _reproPaso("repro-t-paso", "Enviando el traslado "+trId+"…");
   let okAll=true; const _t1={ sinAvisos:true }, _t2={ sinAvisos:true };
   if(res.matriz){ okAll=(await postPayload(res.matriz, gasUrl(), _t1)) && okAll; }
-  if(res.transfer){ okAll=(await postPayload(res.transfer, gasUrl(), _t2)) && okAll; }
+  if(res.transfer){ const _ok2=await postPayload(res.transfer, gasUrl(), _t2); okAll=_ok2 && okAll; if(_ok2 || _t2.outcome==="queued") _reproTrAnotar(res.transfer, trId); }
   if(res.matriz) _reproUltimaEscritura=Date.now();   // 1a · la MATRIZ cambió: una lectura de antes ya no vale para confirmar
   _madReproShowTransferReport(res.report, trId, okAll);
   if(!okAll && _reproAMedias("repro-t-paso", "El traslado " + trId, [["la MATRIZ", _t1, !!res.matriz], ["el historial de Transferencias", _t2, !!res.transfer]], atencion)) return;   // T5.3
