@@ -4063,6 +4063,9 @@ let _collectIssues = [];
 // pisa el estado de validación de la ficha que el usuario está editando ni
 // remarca paneles ocultos. El guardado/sync manual sigue llamando collect(fid)
 // normal, que recalcula `_collectIssues` para el _rangeGuard.
+/* 2027-01-02 (diagnóstico 1.11) · el texto de una casilla, hasta lo que ella misma admite (maxlength). «Hasta 500 letras» (25-12) sólo llegó al
+   envío: al recoger la ficha las observaciones ya venían cortadas a 200, sin aviso. Sin maxlength, 200 como siempre. */
+function _txtCasilla(el){ return sanitizeStr(el.value, Math.max(200, el.maxLength || 0)); }
 function collect(fid, opts){
   const quiet = !!(opts && opts.quiet);
   const fp = document.getElementById("fp-"+fid);
@@ -4091,9 +4094,9 @@ function collect(fid, opts){
     } else if(el.type==="time"){
       d[el.name] = /^\d{2}:\d{2}$/.test(el.value) ? el.value : "";
     } else if(el.tagName==="TEXTAREA"){
-      d[el.name] = sanitizeStr(el.value);
+      d[el.name] = _txtCasilla(el);
     } else {
-      d[el.name] = sanitizeStr(el.value);
+      d[el.name] = _txtCasilla(el);
     }
   });
   // Multiselección por "chips" (checkboxes con data-group, sin name): se
@@ -40281,9 +40284,9 @@ function collectBlanco(){
     } else if(el.type === "time"){
       data[el.name] = /^\d{2}:\d{2}$/.test(el.value) ? el.value : "";
     } else if(el.tagName === "TEXTAREA"){
-      data[el.name] = sanitizeStr(el.value);
+      data[el.name] = _txtCasilla(el);
     } else {
-      data[el.name] = sanitizeStr(el.value);
+      data[el.name] = _txtCasilla(el);
     }
   });
   return data;
