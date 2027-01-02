@@ -57,7 +57,7 @@ describe('1.5 · As Técnico: teclear mientras se envía otra supervisión', () 
 
 describe('1.4 · pegar varias celdas sobre una columna arrastrada', () => {
   const tabla = () => {
-    let fp = document.getElementById('fp-tanques');
+    const fp = document.getElementById('fp-tanques');
     fp.innerHTML = '<table><tbody>' + Array.from({ length: 6 }, (_, r) => '<tr><td><input type="number" data-r="' + r + '" data-c="3"></td></tr>').join('') + '</tbody></table>';
     const c = [...fp.querySelectorAll('input')];
     c.forEach((x) => x.addEventListener('input', () => { globalThis.__el = x; H.leer('_madBajarColumna(globalThis.__el, null)'); }));
