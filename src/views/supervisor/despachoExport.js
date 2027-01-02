@@ -19,7 +19,7 @@
    Las columnas se leen con `DESPACHO_KEYS` de core/fields.js — las MISMAS que la
    tabla en pantalla, para que el archivo no pueda contradecir a la vista.
    ============================================================ */
-import { getField, parseNum, F, DESPACHO_KEYS as DKEY } from '../../core/fields.js';
+import { getField, parseNum, F, sinFuturas, DESPACHO_KEYS as DKEY } from '../../core/fields.js';
 import { parseAnyDate } from '../../core/dates.js';
 import { natCmp } from '../../core/util.js';
 import { isDespachoRow, monthIndexOfCorrida, monthLabelAt } from '../../core/prodCalendar.js';
@@ -90,9 +90,10 @@ export function despachoExportAoa(rows, { mIdx, mod = null } = {}) {
       tanks.forEach((tq) => {
         const tRows = byDate(delCor.filter((r) => gTnq(r) === tq));
         // Cantidad cosechada = última población registrada del tanque (honra el 0),
-        // el mismo criterio que la tabla y que `modCorStats`.
+        // el mismo criterio que la tabla y que `modCorStats`: una fecha futura (año mal tecleado) no es «la última».
         let cosechada = null;
-        for (let i = tRows.length - 1; i >= 0; i--) { const p = gPop(tRows[i]); if (p !== null) { cosechada = p; break; } }
+        const conteos = sinFuturas(tRows);
+        for (let i = conteos.length - 1; i >= 0; i--) { const p = gPop(conteos[i]); if (p !== null) { cosechada = p; break; } }
         const disp = tRows.filter(isDespachoRow);
         if (!disp.length) {
           // Tanque sin despachar: se lista para que el archivo muestre lo que falta.

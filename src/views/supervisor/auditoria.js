@@ -16,7 +16,7 @@
    N5, la regla del cuadro de siembras) y lo cosechado (la última población, la de 🚛 Despacho). Sólo enseña: no decide
    cuál vale.
    ============================================================ */
-import { getField } from '../../core/fields.js';
+import { getField, sinFuturas } from '../../core/fields.js';
 import { parseAnyDate } from '../../core/dates.js';
 import { natCmp } from '../../core/util.js';
 import { computeSiembras } from './siembras.js';
@@ -219,11 +219,11 @@ export function resumenAuditoria(d) {
 /**
  * Lo que dicen Datos Larvicultura del mismo tanque de la misma corrida, al lado de la auditoría: el sembrado (la
  * población del N5 —`computeSiembras`, la regla del cuadro de siembras—) y lo cosechado (la ÚLTIMA población del
- * tanque, la «Cantidad cosechada» de 🚛 Despacho). `larvRows` son las filas de Larvicultura (con su Módulo y Corrida).
+ * tanque, la «Cantidad cosechada» de 🚛 Despacho), las dos sin las filas de fecha futura. `larvRows` son las filas de Larvicultura (con su Módulo y Corrida).
  */
 export function crucesConLarvicultura(aud, larvRows) {
   const r = resumenAuditoria(aud);
-  const filasDe = (mod) => (larvRows || []).filter((x) => mismoModulo(gMod(x), mod) && txt(gCor(x)) === aud.corrida);
+  const filasDe = (mod) => sinFuturas(larvRows || []).filter((x) => mismoModulo(gMod(x), mod) && txt(gCor(x)) === aud.corrida);
   const porTanque = new Map();   // llave → { sembradoLarv, cosechadoLarv }
   for (const mod of aud.modulos) {
     const filas = filasDe(mod);

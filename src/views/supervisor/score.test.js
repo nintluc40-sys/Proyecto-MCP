@@ -68,6 +68,11 @@ describe('Score · las evaluaciones del módulo', () => {
     expect(scoreDelModulo([S({ 'Módulo': '' })], '', '598')).toHaveLength(0);   // vacío no empareja con vacío
   });
 
+  it('🔴 2027-01-02 · una evaluación de fecha futura no le gana a la última buena; si es la única del tanque, se enseña', () => {
+    const ev = scoreDelModulo([S({ Fecha: '02/10/2999', Score: '10' }), S({ Score: '96' }), S({ Tanque: '2', Fecha: '02/10/2999', Score: '50' })], 'M01', '598');
+    expect(ev.map((e) => [e.tanque, e.score])).toEqual([[1, 96], [2, 50]]);
+  });
+
   it('el promedio, con su interpretación; sin Score, null', () => {
     const p = scorePromedio(scoreDelModulo(FILAS, 'M01', '598'));
     expect(p).toEqual({ media: 80, n: 2, interp: 'Calidad mejorable' });

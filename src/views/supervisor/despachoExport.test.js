@@ -98,6 +98,13 @@ describe('supervisor · despacho · matriz del Excel', () => {
     expect(t1[1][9]).toBe('P-2');
   });
 
+  it('🔴 2027-01-02 · una población de fecha futura no es la cosechada; un despacho de fecha futura se sigue listando', () => {
+    const aoa = despachoExportAoa([...base(), R({ mod: 'M01', cor: '573', tq: 'T2', fecha: '01/06/2999', pob: 9 }),
+      R({ mod: 'M01', cor: '573', tq: 'T1', fecha: '07/06/2999', pob: 8, bio: 1, dest: 'Piscina Z' })], { mIdx: 5, mod: 'M01' });
+    expect(aoa.slice(1).filter((r) => r[3] === 'T2').map((r) => r[8])).toEqual([500]);
+    expect(aoa.slice(1).filter((r) => r[3] === 'T1').map((r) => [r[7], r[8]])).toEqual([['Piscina A', 700], ['Piscina A', ''], ['Piscina Z', '']]);
+  });
+
   it('«Cantidad Cosechada» va SÓLO en la primera fila del tanque, para poder sumarla', () => {
     // Regresión directa: repetirla en cada despacho hacía que sumar la columna
     // multiplicara la cosecha de todo tanque con más de una salida.

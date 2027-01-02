@@ -7,7 +7,7 @@
    Funciones PURAS: reciben las filas del store y no tocan el DOM.
    ============================================================ */
 import { getField, parseNum } from '../../core/fields.js';
-import { parseAnyDate } from '../../core/dates.js';
+import { parseAnyDate, finDeHoy } from '../../core/dates.js';
 import { natCmp } from '../../core/util.js';
 
 export const SCORE_ORIGIN = 'Registro_Score';
@@ -39,12 +39,14 @@ function mismoModulo(a, b) {
 
 /**
  * Las evaluaciones del módulo (y de la corrida, si se eligió): la ÚLTIMA de cada tanque en cada corrida, por fecha (a
- * igual fecha, la que va después en la hoja). Orden: corrida y tanque.
+ * igual fecha, la que va después en la hoja). Orden: corrida y tanque. Una con fecha futura (año mal tecleado) no le gana a
+ * ninguna con la fecha buena; si es la única del tanque, se enseña.
  * @returns {{corrida:string, tanque:number|null, fecha:Date|null, fechaRaw:string, score:number|null, interp:string,
  *   dias:number|null, plg:number|null, sobr:number|null, estres:number|null, camaronera:string, realizado:string}[]}
  */
 export function scoreDelModulo(rows, mod, corrida) {
   const ultima = new Map();
+  const hoy = finDeHoy();
   (rows || []).forEach((r, i) => {
     if (!r || r._SheetOrigin !== SCORE_ORIGIN || !mismoModulo(getField(r, ['Módulo', 'Modulo']), mod)) return;
     const cor = String(getField(r, ['Corrida'])).trim();
@@ -62,7 +64,7 @@ export function scoreDelModulo(rows, mod, corrida) {
     };
     const clave = cor + '|' + tanque;
     const prev = ultima.get(clave);
-    const t = (e) => (e.fecha ? e.fecha.getTime() : -Infinity);
+    const t = (e) => (e.fecha && !(e.fecha.getTime() > hoy) ? e.fecha.getTime() : -Infinity);
     if (!prev || t(ev) > t(prev) || (t(ev) === t(prev) && ev.orden > prev.orden)) ultima.set(clave, ev);
   });
   return [...ultima.values()]

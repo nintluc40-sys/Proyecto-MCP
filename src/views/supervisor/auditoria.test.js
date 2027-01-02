@@ -154,6 +154,9 @@ describe('Auditoría · el cruce con Datos Larvicultura', () => {
     expect(t2).toMatchObject({ sembrado: 6300000, sembradoLarv: 6000000, cosechado: 5265000, cosechadoLarv: 6000000 });
     expect(t2.difSiembra).toBeCloseTo(0.05, 9);
     expect(t2.difCosecha).toBeCloseTo(-0.1225, 9);
+    // 🔴 2027-01-02 · una fila de fecha futura no es la última población
+    const fut = crucesConLarvicultura(a, [...larv, L({ Tanque: 'TQ 1', Fecha: '04/03/2999', 'Estadío': 'PL12', 'Población': '7' })]);
+    expect(fut.find((x) => x.llave === 'M04·1').cosechadoLarv).toBe(4000000);
     expect(crucesConLarvicultura(a, [])[0]).toMatchObject({ sembradoLarv: null, difSiembra: null, cosechadoLarv: null, difCosecha: null });
   });
 });
