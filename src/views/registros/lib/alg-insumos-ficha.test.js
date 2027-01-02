@@ -652,3 +652,22 @@ describe('Lab. Algas · 🧪 Insumos · periodo de la corrida (11-12)', () => {
     expect(res.find((r) => r[0] === 'Fecha hasta')).toEqual(['Fecha hasta', '20/12/2026']);
   });
 });
+
+/* 2027-01-02 (diagnóstico 1.12) */
+describe('1.12 · lo tecleado mientras «Traer lo guardado» lee la hoja', () => {
+  const traer = async (respuesta) => {
+    H.olvidar(); localStorage.clear(); await montar();
+    hoja = hojaCon('577'); respuestaVer = null; confirmar = true;
+    teclea(q('#ains-corrida'), '577');
+    const p = H.algInsTraerCorrida();
+    confirmar = respuesta;
+    dia(0, 'prod', '999');
+    await p; await espera();
+    const v = q('tr[data-ains-dia="0"] [data-ains-dk="prod"]').value;
+    confirmar = true; return v;
+  };
+  it('🔴 «Cancelar» conserva lo de pantalla; «Aceptar» trae lo guardado', async () => {
+    expect(await traer(false)).toBe('999');
+    expect(await traer(true)).toBe('150');
+  });
+});

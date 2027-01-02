@@ -8642,8 +8642,13 @@ async function algInsTraerCorrida(){
   if(cola){ _algInsCargar(cola, "cola"); toast("Corrida " + c + " traída de la cola de este dispositivo.", "info", 3500); return; }
   /* 2026-12-24 (diagnóstico, punto 4) · `sucio` no se toca: aquí se ponía a false y, si la corrida no estaba en la hoja, lo
      tecleado quedaba como guardado y se descartaba después sin preguntar. Si se trae, _algInsCargar estrena estado. */
+  const _antes = JSON.stringify(e.m), _origen = e.origen;
   e.origen = "buscando"; _algInsPintarOrigen();
   const hoja = await _madHojaFresca(ALG_INS_SHEET);
+  /* 2027-01-02 (diagnóstico 1.12) · mientras se leía la hoja se pudo seguir tecleando, y lo leído lo pisaba. Si se abrió otra corrida, esto sobra. */
+  if(_algInsEst !== e) return;
+  _algInsTomarPantalla();
+  const _cambio = JSON.stringify(e.m) !== _antes;
   if(!hoja){
     e.origen = "nuevo"; e.sucio = true; _algInsPintarOrigen();
     toast("No se pudo leer la hoja «" + ALG_INS_SHEET + "» (sin conexión o sin GAS). Lo de pantalla sigue igual.", "warn", 6000);
@@ -8652,6 +8657,9 @@ async function algInsTraerCorrida(){
   e.hoja = hoja; _algInsPintarComparar();
   const m = algInsDesdeHoja(hoja, c);
   if(!m){ e.cargadaDe = c; e.origen = "comprobada"; _algInsBorrGuardar(); _algInsPintarOrigen(); toast("La corrida " + c + " no está guardada todavía.", "info", 4000); return; }
+  if(_cambio && !confirm("Mientras se leía la hoja cambiaste algo en la ficha. ¿Reemplazarlo por lo guardado de la corrida " + c + "?\n\nCancelar = se queda lo de pantalla.")){
+    e.origen = _origen; e.sucio = true; _algInsBorrGuardar(); _algInsPintarOrigen(); return;
+  }
   _algInsCargar(m, "hoja");
   toast("Corrida " + c + " traída de la hoja.", "ok", 3500);
 }
