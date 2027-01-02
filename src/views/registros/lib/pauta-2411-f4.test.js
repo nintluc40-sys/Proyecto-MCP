@@ -79,6 +79,21 @@ describe('T7.11 · Laboratorio: un análisis con VARIAS claves (corridas) no inv
     expect(H._labCambioDeClave(lista, nuevos, misma, clave).accion).toBe('nada');
     expect(preguntas).toHaveLength(0);
   });
+  /* 2027-01-02 (diagnóstico 1.3) · ✏️ abre una sola corrida; la otra de la misma sesión no está en pantalla y no es «lo de antes». */
+  it('🔴 corregir la corrida A no propone anular la B, que no está en pantalla; cambiar A por C, sí corrige sólo A', () => {
+    const preguntas = [];
+    window.confirm = (m) => { preguntas.push(m); return true; }; globalThis.confirm = window.confirm;
+    const lista = [{ id: 'a', data: { sid: 'S', corrida: 'A' } }, { id: 'b', data: { sid: 'S', corrida: 'B' } }];
+    expect(H._labCambioDeClave(lista, [{ data: { sid: 'S', corrida: 'A' } }], misma, clave, ['B']).accion).toBe('nada');
+    expect(preguntas).toHaveLength(0);
+    const r = H._labCambioDeClave(lista, [{ data: { sid: 'S', corrida: 'C' } }], misma, clave, ['B']);
+    expect([r.accion, r.previos.map((x) => x.id)]).toEqual(['corregir', ['a']]);
+  });
+  it('🔴 escribir encima de la que no está en pantalla se pregunta; Cancelar no guarda', () => {
+    window.confirm = () => false; globalThis.confirm = window.confirm;
+    const lista = [{ id: 'a', data: { sid: 'S', corrida: 'A' } }, { id: 'b', data: { sid: 'S', corrida: 'B' } }];
+    expect(H._labCambioDeClave(lista, [{ data: { sid: 'S', corrida: 'B' } }], misma, clave, ['B']).accion).toBe('cancelar');
+  });
   it('🔴 la corrección no anula una clave que se vuelve a escribir', () => {
     H.poner('_labAnulaciones', () => []);
     H.poner('_labClavesEnCola', () => new Set());

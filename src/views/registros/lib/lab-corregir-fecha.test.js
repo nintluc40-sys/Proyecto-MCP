@@ -20,7 +20,7 @@ import { join } from 'node:path';
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
 const EXPORTAR = ['savePatLocal', 'syncPat', '_patRaw', 'renderPatNuevo', 'syncMic', '_micRaw', 'renderMicNuevo',
-  'syncCal', '_calRaw', 'renderCalNuevo', 'CAL_FORMATS', 'MIC_FORMATS', 'micFmtChange', 'micTypeSet', 'LAB_ANULAR_KEY', '_lastSyncFingerprint',
+  'syncCal', '_calRaw', 'renderCalNuevo', 'CAL_FORMATS', 'MIC_FORMATS', 'micFmtChange', 'micTypeSet', 'micEditSession', 'micSessionKey', 'LAB_ANULAR_KEY', '_lastSyncFingerprint',
   'PAT_SHEET_HEADERS', 'MIC_SHEET_HEADERS', 'CAL_SHEET_HEADERS', 'PAT_REC_KEY', 'MIC_REC_KEY', 'CAL_REC_KEY', 'saveMicLocal', 'saveCalLocal',
   '_allAppStorageKeys', 'PRE'];
 const H = {};
@@ -376,5 +376,33 @@ describe('A10 · las anulaciones pendientes entran en el respaldo', () => {
     expect(anuladas(ultimo(), H.PAT_SHEET_HEADERS)).toHaveLength(1);
     expect(almacen.getItem('lab_anular_v1')).toBeNull();
     expect(pendientes().pat).toBeUndefined();
+  });
+});
+
+/* 2027-01-02 (diagnóstico 1.3) · un análisis con DOS corridas son dos tarjetas del historial, y ✏️ abre una. */
+describe('1.3 · ✏️ de una corrida no anula la otra del mismo análisis', () => {
+  it('🔴 corregir la 600 no pregunta, no anula y deja la 601; cambiarla a 602 anula sólo la 600', async () => {
+    const fmt = Object.keys(H.MIC_FORMATS).find((k) => H.MIC_FORMATS[k].ctx.some((c) => c.k === 'corrida'));
+    const p = H.MIC_FORMATS[fmt].params.find((k) => k !== 'vtot');
+    const fijaFmt = (x) => { const s = document.getElementById('mic-fmt-sel'); if (s) s.selectedIndex = Array.from(s.options).findIndex((o) => o.value === x); };   // happy-dom no lee el «selected» tras innerHTML
+    H.micTypeSet('bact'); H.renderMicNuevo();
+    H.micFmtChange(fmt); fijaFmt(fmt);
+    campo('mic-fm', D1); campo('mic-resp', 'Analista A');
+    [['1', '600'], ['2', '601']].forEach(([i, c]) => { celda(`mic_${fmt}_${i}_corrida`, c); celda(`mic_${fmt}_${i}_${p}`, '5'); });
+    await H.syncMic();
+    const corridas = () => H._micRaw().map((r) => r.data.corrida).sort();
+    expect(corridas()).toEqual(['600', '601']);
+    const abrir = (c) => { H.micEditSession(H.micSessionKey(H._micRaw().find((r) => r.data.corrida === c).data)); fijaFmt(fmt); };
+    abrir('600'); preguntas.length = 0;
+    celda(`mic_${fmt}_1_${p}`, '7');
+    await H.syncMic();
+    expect(preguntas).toEqual([]);
+    expect(corridas()).toEqual(['600', '601']);
+    expect(anuladas(ultimo(), H.MIC_SHEET_HEADERS)).toHaveLength(0);
+    abrir('600'); celda(`mic_${fmt}_1_corrida`, '602');
+    await H.syncMic();
+    const an = anuladas(ultimo(), H.MIC_SHEET_HEADERS);
+    expect(an.map((r) => r[H.MIC_SHEET_HEADERS.indexOf('Corrida')])).toEqual(['600']);
+    expect(corridas()).toEqual(['601', '602']);
   });
 });

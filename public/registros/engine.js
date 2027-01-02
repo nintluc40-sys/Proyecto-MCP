@@ -33712,14 +33712,20 @@ function _labDescribir(d){
 }
 /** ¿Lo que se va a guardar es OTRA fecha o corrida de una sesión ya guardada? Si sí, pregunta. `mismaSesion(a, b)`: el
  *  resto de la sesión (departamento y formato; en Patología, nada). → { accion: "nada"|"corregir"|"otro"|"cancelar", previos } */
-function _labCambioDeClave(lista, nuevos, mismaSesion, clave){
+/* 2027-01-02 (diagnóstico 1.3) · `hermanas`: claves de la MISMA sesión que no están en pantalla (✏️ abre una sola tarjeta, y «Maduración · Despacho»
+   guarda una por corrida). Sin esto, corregir la 600 preguntaba si «pasaba a ser» la 601 y, al aceptar, anulaba la 601, que estaba bien. */
+function _labCambioDeClave(lista, nuevos, mismaSesion, clave, hermanas){
   const n0 = nuevos.length ? nuevos[0].data : null;
   if(!n0 || !n0.sid) return { accion:"nada", previos:[] };
+  const _herm = new Set(hermanas || []);
+  const _pisa = nuevos.filter(function(r){ return _herm.has(clave(r.data)) && (lista || []).some(function(x){ return x && x.data && clave(x.data) === clave(r.data); }); })[0];
+  if(_pisa && !confirm("Lo del " + _labDescribir(_pisa.data) + " ya está guardado aparte en este mismo análisis, y no está en pantalla.\n\n"
+    + "¿Sustituirlo por lo que hay ahora en la tabla?\n(Cancelar: no se guarda nada.)")) return { accion:"cancelar", previos:[] };
   /* T7.11 (revisión del 15-11; pauta del 24-11) · con VARIAS claves en el mismo análisis (p. ej. «Maduración · Despacho», una corrida
      por fila), «lo de antes» es lo que tiene una clave que YA NO está entre las nuevas, no cualquiera distinta de la primera. */
   const kNuevas = new Set(nuevos.map(function(r){ return clave(r.data); }));
   const previos = (lista || []).filter(function(r){
-    return r && r.data && r.data.sid === n0.sid && mismaSesion(r.data, n0) && !kNuevas.has(clave(r.data));
+    return r && r.data && r.data.sid === n0.sid && mismaSesion(r.data, n0) && !kNuevas.has(clave(r.data)) && !_herm.has(clave(r.data));
   });
   if(!previos.length) return { accion:"nada", previos:[] };
   const viejo = _labDescribir(previos[0].data), nuevo = _labDescribir(n0);
@@ -34414,7 +34420,7 @@ function saveMicLocal(){
     });
   }
   // A10 · ¿otra fecha o corrida de esta misma sesión? Pregunta: corrección (la vieja se anula) u otro análisis (sesión nueva).
-  const _cambio = _labCambioDeClave(_micRaw(), newRecords, function(a, b){ return a.departamento === b.departamento && a.formato === b.formato; }, micSessionKey);
+  const _cambio = _labCambioDeClave(_micRaw(), newRecords, function(a, b){ return a.departamento === b.departamento && a.formato === b.formato; }, micSessionKey, draft.meta.hermanas);
   if(_cambio.accion === "cancelar"){ toast("No se guardó nada","info",2500); return -1; }
   if(_cambio.accion === "otro"){ draft.meta.sid = _micNewSid(); saveMicDraft(draft); newRecords.forEach(function(r){ r.data.sid = draft.meta.sid; }); }
   let list = _micRaw(), _anul = null;
@@ -34436,6 +34442,7 @@ function saveMicLocal(){
   const _ok = _labGuardarJunto("mic", _anul, function(){ return _micSave(list); });
   updateDots(); updateSyncUI(); buildGrid();
   if(!_ok) return -2;                  // almacenamiento lleno: NO mentir "guardado"
+  if(draft.meta.hermanas) draft.meta.hermanas = draft.meta.hermanas.filter(function(k){ return !newKeys.has(k); });   // ya en pantalla
   _labAnotarGuardado(draft, _micConDatos, saveMicDraft);   // pendiente 12 · la huella de lo guardado
   return saved;
 }
@@ -34665,6 +34672,7 @@ function micEditSession(k){
   // Conserva la identidad de sesión para que re-guardar ACTUALICE esta sesión (la
   // clave compuesta+sid coincide → la reemplaza). Heredada (sin sid) → sid "".
   draft.meta.sid = d0.sid || "";
+  if(d0.sid) draft.meta.hermanas = Array.from(new Set(list.filter(r=> r.data && r.data.sid === d0.sid).map(r=> micSessionKey(r.data)))).filter(x=> x !== k);   // 1.3
   draft.sections[fmtKey] = { rows, obs: d0.obs || "" };
   draft.activeFmt = fmtKey;
   saveMicDraft(draft); _micExtra = {};
