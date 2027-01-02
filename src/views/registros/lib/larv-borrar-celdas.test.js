@@ -101,6 +101,16 @@ describe('punto 12 · borrar una celda ya enviada', () => {
     expect(envios.at(-1)).not.toHaveProperty('vaciar');
   });
 
+  it('🔴 2027-01-02 · vaciar la población y la supervivencia de un tanque no borra su Lote, que sigue puesto', async () => {
+    await enviar('poblacion', { po_0: 800, sv_0: 80, lt_0: 'ZX', po_1: 500, lt_1: 'ZY' });
+    expect([celda(POB), celda(7)]).toEqual([800000, 'ZX']);
+    await enviar('poblacion', { po_0: '', sv_0: '', lt_0: 'ZX', po_1: 500, lt_1: 'ZY' });
+    expect([celda(POB), celda(7), celda(7, 'TQ 2')]).toEqual(['', 'ZX', 'ZY']);
+    expect(preguntas[0]).not.toContain('Lote');
+    await enviar('poblacion', { po_0: '', sv_0: '', lt_0: '', po_1: 500, lt_1: 'ZY' });   // y quitarlo de verdad sí lo borra
+    expect(celda(7)).toBe('');
+  });
+
   it('🔴 «Cancelar» no envía nada, la ficha queda pendiente y se vuelve a preguntar', async () => {
     await enviar('calidad', { df_0: 7 });
     responde = false;

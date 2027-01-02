@@ -196,12 +196,16 @@ function camNum(v){
   const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", "."));
   return isFinite(n) ? n : null;
 }
-/** La corrida en curso del módulo = la de la fila con la fecha más reciente (en empate, la corrida mayor). "" sin filas. */
+/** Hoy, «aaaa-mm-dd», en hora local. Propia del bloque: el gemelo de prueba no tiene la del motor. */
+function camHoy(){ const n = new Date(); return n.getFullYear() + "-" + ("0" + (n.getMonth() + 1)).slice(-2) + "-" + ("0" + n.getDate()).slice(-2); }
+/** La corrida en curso del módulo = la de la fila con la fecha más reciente (en empate, la corrida mayor). "" sin filas.
+ *  2027-01-02 (punto 15; regla del 30-12: «No cuenta en ninguna») · una fecha posterior a hoy es un año mal tecleado: no manda. */
 function camCorridaEnCurso(filas){
   let mejor = "", fMejor = "";
+  const hoy = camHoy();
   (filas || []).forEach(function(r){
     const c = camCorr(r.Corrida), f = camIso(r.Fecha);
-    if(!c || !f) return;
+    if(!c || !f || f > hoy) return;
     if(f > fMejor || (f === fMejor && Number(c) > Number(mejor))){ fMejor = f; mejor = c; }
   });
   return mejor;
@@ -215,7 +219,9 @@ function camInfoTanque(filas, corrida, tq){
   const est = function(r){ return camTxt(r["Estadío"]).toUpperCase().replace(/\s+/g, ""); };
   const sie = rs.filter(function(r){ return est(r) === "N5"; })[0] || rs.filter(function(r){ return camNum(r["Población"]) !== null; })[0] || null;
   let ton = null, lote = "", estadio = "";
+  const hoy = camHoy();
   rs.forEach(function(r){
+    if(camIso(r.Fecha) > hoy) return;   // punto 15 · lo ACTUAL no sale de una fecha futura
     const t = camNum(r.Toneladas); if(t !== null) ton = t;
     if(camTxt(r.Lote)) lote = camTxt(r.Lote);
     if(est(r)) estadio = camTxt(r["Estadío"]);

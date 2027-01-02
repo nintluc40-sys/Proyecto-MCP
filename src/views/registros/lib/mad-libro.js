@@ -482,6 +482,7 @@ export function construirLibro(fuentes, opts) {
 
     const uk = ubicKey(sala, tq);
     const enTanque = [...pos.values()].filter((p) => ubicKey(p.sala, p.tanque) === uk);
+    const conAnimales = enTanque.filter((p) => p.machos + p.hembras > 0);   // antes de las bajas del día: los que pudieron copular
 
     const muertes = { machos: ent(r['Machos muertos']), hembras: ent(r['Hembras muertas']) };
     const selecc = { machos: ent(r['Machos muertos por descarte de selección']), hembras: ent(r['Hembras muertas por descarte de selección']) };
@@ -517,9 +518,11 @@ export function construirLibro(fuentes, opts) {
 
     /* La CÓPULA rompe la cuarentena: es la señal real de que dejó de estarlo, antes de
        que se cumplan los 15 días. Se apunta la primera DESDE EL ÚLTIMO INGRESO: un ingreso
-       nuevo la borra, porque reinicia la cuarentena (decisión del usuario, 2026-09-08). */
+       nuevo la borra, porque reinicia la cuarentena (decisión del usuario, 2026-09-08).
+       2027-01-02 (diagnóstico, punto 14) · sólo de los lotes CON animales ahí ese día: uno que ya dejó el tanque conserva su
+       posición a cero, y una cópula posterior de otro lote lo sacaba de cuarentena. */
     if (ent(r['Cópulas']) > 0) {
-      for (const p of enTanque) {
+      for (const p of conAnimales) {
         const L = lotes.get(p.lote);
         if (L && (!L.copulaDesde || fecha < L.copulaDesde)) L.copulaDesde = fecha;
         const S = L ? L.salas.get(sala) : null;   // ♻ y la rompe EN ESTA SALA, no en las demás

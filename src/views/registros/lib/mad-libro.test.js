@@ -267,6 +267,17 @@ describe('Libro · la cuarentena se deduce', () => {
     expect(dePos(l, 'AB').estado).toBe(ESTADO_PRODUCCION);
   });
 
+  it('🔴 2027-01-02 · una cópula en un tanque que el lote YA DEJÓ no lo saca de cuarentena; la del que lo ocupa, sí', () => {
+    const f = (fechaCopula) => construirLibro({
+      ingresos: [ing('2026-01-01', 'AB', 'CG1', 'Sala 1', 1, 10, 10), ing('2026-01-04', 'CD', 'CG1', 'Sala 1', 1, 10, 10)],
+      movimientos: [{ Fecha: '2026-01-03', 'Sala origen': 'Sala 1', 'Tanque origen': 1, 'Sala destino': 'Sala 2', 'Tanque destino': 5, Machos: 10, Hembras: 10 }],
+      tanques: [tq(fechaCopula, 'Sala 1', 1, { 'Cópulas': 2 })],
+    }, { hoy: '2026-01-06' });
+    const l = f('2026-01-05');
+    expect([dePos(l, 'AB').copulaDesde, dePos(l, 'CD').copulaDesde]).toEqual([null, '2026-01-05']);
+    expect(dePos(f('2026-01-02'), 'AB').copulaDesde, 'control: mientras estaba ahí, sí').toBe('2026-01-02');
+  });
+
   it('cero cópulas NO rompe la cuarentena', () => {
     const l = construirLibro({
       ingresos: [ing('2026-01-01', 'AB', 'CG1', 'Sala 1', 1, 10, 10)],

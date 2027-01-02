@@ -9,7 +9,7 @@ import { MAD_ALIM_HEADERS } from './ficha-maduracion-alimentacion.schema.js';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['renderMadAlimentacion', 'madAlimLeer', 'madAlimTomaCambio', 'madAlimTomaOrdenar', 'madAlimTanqueCambio', 'madAlimTomaAgregar', 'madAlimTomaQuitar',
+const EXPORTAR = ['renderMadAlimentacion', 'madAlimLeer', 'madAlimRevisar', 'madAlimTomaCambio', 'madAlimTomaOrdenar', 'madAlimTanqueCambio', 'madAlimTomaAgregar', 'madAlimTomaQuitar',
   'madAlimEstandar', 'madAlimCopiarATodas', 'madAlimGuardar', 'madAlimRevisar', 'madAlimPdf', 'madAlimExcelResumen', 'madAlimVaciar', 'MAD_ALIM_CFG_KEY',
   'madHistLeer', 'madHistEditar', 'MAD_HIST_KEY', 'MAD_MOD',   // 2026-10-04 · 📜 Historial: corregir un envío
   '_gasVersionLocal'];   // 2026-09-16 · el portón compara el SELLO: el fixture usa el de esta app
@@ -201,6 +201,20 @@ describe('Alimentación · la ficha', () => {
     expect(cfg()['Sala 2'].pendiente).toBe(false);
     expect(avisos.some((a) => a.msg.includes('Alimentación registrada'))).toBe(true);
     expect(q('#ma-log').textContent).toContain('Registrado desde este dispositivo');
+  });
+
+  it('🔴 2027-01-02 · «Revisar» con el libro leído incompleto lo dice como guardar: antes daba «sin errores»', async () => {
+    await H.madAlimLeer();
+    H.madAlimRevisar();
+    expect(q('#ma-report').textContent).not.toContain('INCOMPLETO');
+    const k = Object.keys(HOJAS).find((n) => /Movimientos/.test(n)), copia = HOJAS[k];
+    expect(k).toBeTruthy();
+    delete HOJAS[k];
+    try {
+      await H.madAlimLeer();
+      H.madAlimRevisar();
+      expect(q('#ma-report').textContent).toContain('El libro llegó INCOMPLETO');
+    } finally { HOJAS[k] = copia; }
   });
 
   it('🔴 un GAS que no es el de esta app (o el viejo) no recibe nada, se dice por qué y lo calculado se queda', async () => {

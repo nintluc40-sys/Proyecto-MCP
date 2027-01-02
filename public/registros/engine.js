@@ -1759,6 +1759,12 @@ function _lvPlan(m, payload, entradas){
       Object.keys(a.c[k]).forEach(function(cs){
         const c = Number(cs), valor = a.c[k][cs];
         if(celdas[k] && !vacio(celdas[k][c])) return;                 // sigue en la ficha
+        /* 2027-01-02 (punto 17) · el Lote (col. 7) sigue puesto en la ficha: si se vació todo lo demás del tanque, la fila no se
+           construye (un Lote solo no crea fila) y parecía borrado. No lo es: se sigue anotando. */
+        if(!esCtrl && c === 7){
+          const _lt = Array.from({ length: TQS }, function(_, j){ return j; }).some(function(j){ return String(nombres[j] || ("TQ " + (j+1))) === tq && !vacio(entradas[f].data["lt_"+j]); });
+          if(_lt){ (celdas[k] = celdas[k] || {})[c] = valor; return; }
+        }
         // El tanque cambió de nombre: no es un borrado. Se sigue anotando.
         if(!tanques.has(tq)){ (celdas[k] = celdas[k] || {})[c] = valor; return; }
         let i = donde[k];
@@ -7350,12 +7356,16 @@ function camNum(v){
   const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", "."));
   return isFinite(n) ? n : null;
 }
-/** La corrida en curso del módulo = la de la fila con la fecha más reciente (en empate, la corrida mayor). "" sin filas. */
+/** Hoy, «aaaa-mm-dd», en hora local. Propia del bloque: el gemelo de prueba no tiene la del motor. */
+function camHoy(){ const n = new Date(); return n.getFullYear() + "-" + ("0" + (n.getMonth() + 1)).slice(-2) + "-" + ("0" + n.getDate()).slice(-2); }
+/** La corrida en curso del módulo = la de la fila con la fecha más reciente (en empate, la corrida mayor). "" sin filas.
+ *  2027-01-02 (punto 15; regla del 30-12: «No cuenta en ninguna») · una fecha posterior a hoy es un año mal tecleado: no manda. */
 function camCorridaEnCurso(filas){
   let mejor = "", fMejor = "";
+  const hoy = camHoy();
   (filas || []).forEach(function(r){
     const c = camCorr(r.Corrida), f = camIso(r.Fecha);
-    if(!c || !f) return;
+    if(!c || !f || f > hoy) return;
     if(f > fMejor || (f === fMejor && Number(c) > Number(mejor))){ fMejor = f; mejor = c; }
   });
   return mejor;
@@ -7369,7 +7379,9 @@ function camInfoTanque(filas, corrida, tq){
   const est = function(r){ return camTxt(r["Estadío"]).toUpperCase().replace(/\s+/g, ""); };
   const sie = rs.filter(function(r){ return est(r) === "N5"; })[0] || rs.filter(function(r){ return camNum(r["Población"]) !== null; })[0] || null;
   let ton = null, lote = "", estadio = "";
+  const hoy = camHoy();
   rs.forEach(function(r){
+    if(camIso(r.Fecha) > hoy) return;   // punto 15 · lo ACTUAL no sale de una fecha futura
     const t = camNum(r.Toneladas); if(t !== null) ton = t;
     if(camTxt(r.Lote)) lote = camTxt(r.Lote);
     if(est(r)) estadio = camTxt(r["Estadío"]);
@@ -10385,6 +10397,7 @@ function madConstruirLibro(fuentes, opts){
     const uk=madUbicKey(sala,tq);
     const enTanque=Object.keys(pos).map(function(k){ return pos[k]; })
       .filter(function(p){ return madUbicKey(p.sala,p.tanque)===uk; });
+    const conAnimales=enTanque.filter(function(p){ return p.machos+p.hembras>0; });   // antes de las bajas del día: los que pudieron copular
     const muertes={ machos: madLibroEnt(r["Machos muertos"]), hembras: madLibroEnt(r["Hembras muertas"]) };
     const selecc={ machos: madLibroEnt(r["Machos muertos por descarte de selección"]), hembras: madLibroEnt(r["Hembras muertas por descarte de selección"]) };
     const bajas={ machos: muertes.machos+selecc.machos, hembras: muertes.hembras+selecc.hembras };
@@ -10405,8 +10418,9 @@ function madConstruirLibro(fuentes, opts){
     }
     // La CÓPULA rompe la cuarentena: es la señal real de que dejó de estarlo. Se apunta la
     // PRIMERA DESDE EL ÚLTIMO INGRESO — un ingreso nuevo la borra y la cuarentena reinicia.
+    // 2027-01-02 (punto 14) · sólo de los lotes CON animales ahí: uno que ya dejó el tanque salía de cuarentena por la de otro.
     if(madLibroEnt(r["Cópulas"])>0){
-      enTanque.forEach(function(p){
+      conAnimales.forEach(function(p){
         const L=lotes[p.lote];
         if(L && (!L.copulaDesde || fecha<L.copulaDesde)) L.copulaDesde=fecha;
         const S=L ? L.salas[sala] : null;   // y la rompe EN ESTA SALA, no en las demás
@@ -19818,8 +19832,13 @@ function _madAlimPinta(res, filas){
   box.innerHTML=h;
   _madReporteVigila("fp-alimentacion", "ma-report");
 }
+/* 2027-01-02 (punto 17) · «Revisar» decía que estaba bien con el libro leído INCOMPLETO, y guardar lo rechazaba: la misma regla en los dos. */
+function _madAlimLibroEntero(res, filas){
+  if(filas && _madAlim && _madAlim.incompleto) res.errores.push("El libro llegó INCOMPLETO ("+_madAlim.incompleto+"): los animales pueden quedarse cortos. Vuelve a leer las hojas y, cuando llegue entero, guarda.");
+}
 function madAlimRevisar(){
   const model=madAlimCollect(), res=_madFechaPosterior(madAlimValidar(model), model.fecha);   // punto 46
+  _madAlimLibroEntero(res, madAlimBuildRows(model).length);
   _madAlimAvisoDia(res, model, madAlimBuildRows(model).length);   // T4.5 · también al revisar
   _madAlimPinta(res, madAlimBuildRows(model).length);
   return _madRevisarRemata("ma-report", res, MAD_ALIM_SHEET);
@@ -19875,7 +19894,7 @@ function _madAlimPreparar(conGuardados){
   /* T4.5 (revisión del 15-11; pauta del 24-11, usuario: «Avisar y dejar seguir») · el saldo y los pesos se leen del libro de HOY: con
      otra fecha, los animales y pesos no son los de ese día (y los pesos cuentan luego como la biometría de ese día). Se avisa. */
   _madAlimAvisoDia(res, model, payload.rows.length);
-  if(payload.rows.length && _madAlim && _madAlim.incompleto){ res.errores.push("El libro llegó INCOMPLETO ("+_madAlim.incompleto+"): los animales pueden quedarse cortos. Vuelve a leer las hojas y, cuando llegue entero, guarda."); }
+  _madAlimLibroEntero(res, payload.rows.length);
   _madAlimPinta(res, payload.rows.length);
   if(res.errores.length){ toast("Corrige los errores antes de guardar.","err",4000); return null; }
   return { model:model, payload:payload };

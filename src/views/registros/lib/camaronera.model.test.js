@@ -145,6 +145,11 @@ describe('Camaronera · Larvicultura', () => {
     expect(camCorridaEnCurso([larv('2026-12-01', '900', 1), larv('2026-11-01', '912', 1)])).toBe('900');
     expect(camCorridaEnCurso([])).toBe('');
   });
+  it('🔴 2027-01-02 · una fecha futura (año mal tecleado) ni es la corrida en curso ni da el estadío actual', () => {
+    const fut = larv('2999-12-01', '910', 1, { 'Estadío': 'PL9', Toneladas: '99' });
+    expect(camCorridaEnCurso([...filas, larv('2999-12-01', '950', 1)])).toBe('910');
+    expect(camInfoTanque([...filas, fut], '910', 'TQ 1')).toMatchObject({ toneladas: 32, estadio: 'M1' });
+  });
   it('siembra = el primer N5; toneladas = la última registrada; lote; estadío actual', () => {
     expect(camInfoTanque(filas, '910', 'TQ 1')).toEqual({ filas: 3, siembra: '2026-11-21', sembrado: 7100000, toneladas: 32,
       lote: 'ZX', estadio: 'M1', despachado: false });
