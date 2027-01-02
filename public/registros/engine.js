@@ -2905,8 +2905,11 @@ async function syncAll(){
   try{ return await _syncAllCuerpo(); } finally { _syncAllVuelo = false; }
 }
 async function _syncAllCuerpo(){
+  /* 2027-01-02 (diagnóstico 1.1) · el módulo de ESTE envío se fija aquí, antes del primer «await» (regla 9 de CLAUDE.md). Se releía curMod tras
+     cada espera: abriendo M02 mientras salía M01, se enviaba Control_Tanque M02 (sin corrida) y Parámetros de M01 quedaba sin enviar. */
+  const _mod = curMod;
   // Atajo: Microbiología delega en syncMic / syncCal (reemplazo por sesión a sus hojas).
-  if(isMicMod(curMod)){
+  if(isMicMod(_mod)){
     // Guarda PRIMERO el análisis que está EN PANTALLA. Sin esto, lo capturado y aún no
     // guardado no figuraba como pendiente, así que su sync ni siquiera se ejecutaba: el
     // trabajo en curso no se enviaba y no se avisaba de nada (medido el 2026-08-17).
@@ -2929,7 +2932,7 @@ async function _syncAllCuerpo(){
     return;
   }
   // Atajo: Biomol delega en syncAllPendingBio (un solo batch a hoja BIOMOL).
-  if(isBioMod(curMod)){
+  if(isBioMod(_mod)){
     await syncAllPendingBio();
     return;
   }
@@ -2937,7 +2940,7 @@ async function _syncAllCuerpo(){
   // —Supervisión y Traslado—, así que se envía lo pendiente de cada una. Antes esto
   // sólo llamaba a syncAllPendingAst: pulsar «sincronizar» estando en la pestaña de
   // Traslado no enviaba el traslado y tampoco decía nada (T3, 2026-08-23).
-  if(isAstMod(curMod)){
+  if(isAstMod(_mod)){
     const astP  = (typeof loadAst  === "function") && loadAst().some(r => !r.synced);
     const trasP = (typeof loadTras === "function") && loadTras().some(r => !r.synced);
     // 2026-10-02 · y la tercera ficha con hoja propia, 🎯 Score (Registro_Score).
@@ -2957,9 +2960,9 @@ async function _syncAllCuerpo(){
     return;
   }
   // 🔧 Mantenimiento (2026-10-28): sus rondas y sus trabajos, cada uno a su hoja.
-  if(isMntMod(curMod)){ await syncAllPendingMnt(); return; }
+  if(isMntMod(_mod)){ await syncAllPendingMnt(); return; }
   // 🦐 Camaronera (2026-12-08): cada acción va al GAS en el momento y con clave; una encuesta sin enviar se manda desde su ficha.
-  if(isCamMod(curMod)){ if(camPendientes()) toast("La encuesta sin enviar se manda desde la ficha, con ☁️ Guardar encuesta", "info", 5000); return; }
+  if(isCamMod(_mod)){ if(camPendientes()) toast("La encuesta sin enviar se manda desde la ficha, con ☁️ Guardar encuesta", "info", 5000); return; }
   if(!syncRateOk()) return;
 
   const url = gasUrl();
@@ -2992,13 +2995,13 @@ async function _syncAllCuerpo(){
   // El Técnico solo se exige cuando hay fichas de Datos/Control pendientes:
   // Desinfección tiene hoja propia y NO usa Técnico, así que sincronizarla
   // sola requiere únicamente Corrida.
-  if(!isLabMod(curMod) && !isMadMod(curMod)){
+  if(!isLabMod(_mod) && !isMadMod(_mod)){
     const datosFichas   = ["calidad","plg","params","poblacion","calagua","despacho"];
-    const datosPending  = datosFichas.some(f => getStatus(curMod,f)==="pending");
-    const desinfPending = getStatus(curMod,"desinfeccion")==="pending";
+    const datosPending  = datosFichas.some(f => getStatus(_mod,f)==="pending");
+    const desinfPending = getStatus(_mod,"desinfeccion")==="pending";
     let hasCorrida = false, hasTec = false;
     [...datosFichas,"desinfeccion"].forEach(f=>{
-      const e = loadE(curMod, f);
+      const e = loadE(_mod, f);
       if(!e || !e.data) return;
       if(sanitizeStr(e.data.corrida||"")) hasCorrida = true;
       if(sanitizeStr(e.data.tec||""))     hasTec     = true;
@@ -3015,7 +3018,7 @@ async function _syncAllCuerpo(){
     }
   }
 
-  if(isMadMod(curMod)){
+  if(isMadMod(_mod)){
     /* R2 (2026-09-17) · el portón del sello se pregunta UNA vez para toda la pulsación —Tanques y las fichas de
        formulario (MAD_LOC_FICHAS)—, por la misma lección de PE1.4 que se explica más abajo. Se declara aquí porque Tanques va primero. */
     let _gasLoc;
@@ -3085,7 +3088,7 @@ async function _syncAllCuerpo(){
       // Por el clasificador, como las demás ramas (H1): un encolado no se cuenta como fallo.
       const _b=_syncAllBucket(r, _madLocCfg(f).hoja); if(_b==="queued") queued++; else if(_b==="fail") fail++;
     }
-  } else if(isLabMod(curMod)){
+  } else if(isLabMod(_mod)){
     // ── Lab. Algas: hoja única Lab_Algas ──
     // Solo se sincroniza lo que está en el historial. El formulario actual
     // no se envía hasta que se haya agregado al historial.
@@ -3097,9 +3100,9 @@ async function _syncAllCuerpo(){
     if(_histLen > 0){
       total++;
       toast("Enviando Lab. Algas — "+_histLen+" registro(s) del historial…","info",2200);
-      const ap = buildAlgasPayload(curMod, histSnapshot);
+      const ap = buildAlgasPayload(_mod, histSnapshot);
       if(ap.rows.length > 0){
-        const opts = { mark:{ kind:"alg", keys: histSnapshot.map(h => h && h.id).filter(Boolean), mod: curMod } };
+        const opts = { mark:{ kind:"alg", keys: histSnapshot.map(h => h && h.id).filter(Boolean), mod: _mod } };
         const sent = await postPayload(ap, url, opts);
         if(sent){
           // Vuelca a la Bitácora (TTL 72 h) sólo lo del envío: lo agregado o corregido durante el sync se queda en el historial.
@@ -3112,7 +3115,7 @@ async function _syncAllCuerpo(){
         else { const _b=_syncAllBucket(opts, "Lab. Algas"); if(_b==="queued") queued++; else if(_b==="fail") fail++; }
       }
     } else {
-      const ae = loadE(curMod,"algas");
+      const ae = loadE(_mod,"algas");
       const hasFormData = ae && ae.data && ["fecha","cel_ml","area","sistema"].some(k=>ae.data[k]!==undefined && ae.data[k]!=="");
       if(hasFormData){
         setSyncUI("idle","Historial vacío");
@@ -3128,19 +3131,19 @@ async function _syncAllCuerpo(){
     /* 2026-11-05 (auditoría) · Grupo a grupo, y cada uno leído JUSTO antes de su envío, con su marca en el mismo momento. Leídos todos al
        empezar, lo guardado con 💾 mientras salía el anterior viajaba viejo con la marca nueva, y quedaba «enviado» sin haber viajado. */
     const _datosFichas = ["calidad","plg","poblacion","despacho","calagua"], _datosHechas = new Set();
-    const _variasFechas = _datosPorFecha(curMod, _datosFichas.filter(f => getStatus(curMod,f)==="pending")).length > 1;
+    const _variasFechas = _datosPorFecha(_mod, _datosFichas.filter(f => getStatus(_mod,f)==="pending")).length > 1;
     for(;;){
-      const _pendDatos = _datosFichas.filter(f => getStatus(curMod,f)==="pending" && !_datosHechas.has(f));
+      const _pendDatos = _datosFichas.filter(f => getStatus(_mod,f)==="pending" && !_datosHechas.has(f));
       if(!_pendDatos.length) break;
-      const _g = _datosPorFecha(curMod, _pendDatos)[0];   // la fecha más vieja de lo que queda
+      const _g = _datosPorFecha(_mod, _pendDatos)[0];   // la fecha más vieja de lo que queda
       const pendDatos = _g.fichas, _nomDatos = "Datos Larvicultura" + (_variasFechas ? " del " + _diaCorto(_g.fecha) : "");
       pendDatos.forEach(f => _datosHechas.add(f));
       total++;
       toast("Enviando " + _nomDatos + "…","info",2000);
-      const _lv = _lvPlan(curMod, buildDatosPayload(curMod, pendDatos, { dataByFicha:_g.datos, fecha:_g.fecha }), _lvEntradas(curMod, pendDatos, _g.datos));
+      const _lv = _lvPlan(_mod, buildDatosPayload(_mod, pendDatos, { dataByFicha:_g.datos, fecha:_g.fecha }), _lvEntradas(_mod, pendDatos, _g.datos));
       const dp = _lv.payload;
       if(dp.rows.length > 0){
-        const opts = { mark: _marcaFichas(curMod, pendDatos) };
+        const opts = { mark: _marcaFichas(_mod, pendDatos) };
         if(!_lvConfirmar(_lv, _nomDatos)){ total--; _lvSin.push(_nomDatos); continue; }
         const sent = await postPayload(dp, url, opts);
         if(sent || opts.outcome === "queued") _lv.anotar(!sent);   // 31-12 (punto 12)
@@ -3156,18 +3159,22 @@ async function _syncAllCuerpo(){
       }
     }
     // ── Hoja 2: Control_Tanque ──
-    if(getStatus(curMod,"params")==="pending"){
+    if(getStatus(_mod,"params")==="pending"){
       total++;
       toast("Enviando Parámetros…","info",2000);
-      const _lv = _lvPlan(curMod, buildControlPayload(curMod), _lvEntradas(curMod, ["params"]));
-      const cp = _lv.payload, _fuera = _parFueraDeRango((loadE(curMod, "params") || {}).data);
+      /* 2027-01-02 (diagnóstico 1.2) · sin corrida propia, la de otra ficha de hoy, como Datos Larvicultura y Desinfección: la guarda de arriba
+         se conforma con que la tenga cualquiera, y Parámetros llegaba a la hoja con la corrida vacía. */
+      const _par = Object.assign({}, (loadE(_mod, "params") || {}).data);
+      if(!sanitizeStr(_par.corrida || "")) _par.corrida = _inheritShared(_mod, "corrida", "params");
+      const _lv = _lvPlan(_mod, buildControlPayload(_mod, _par), _lvEntradas(_mod, ["params"], { params:_par }));
+      const cp = _lv.payload, _fuera = _parFueraDeRango((loadE(_mod, "params") || {}).data);
       if(_fuera.length){
         total--; _lvSin.push("Parámetros");
         _parAvisoFuera(_fuera, "Parámetros", "Corrígelas en su ficha.");
       } else if(cp.rows.length > 0 && !_lvConfirmar(_lv, "Parámetros")){
         total--; _lvSin.push("Parámetros");
       } else if(cp.rows.length > 0){
-        const opts = { mark: _marcaFichas(curMod, ["params"]) };
+        const opts = { mark: _marcaFichas(_mod, ["params"]) };
         const sent = await postPayload(cp, url, opts);
         if(sent || opts.outcome === "queued") _lv.anotar(!sent);   // 31-12 (punto 12)
         if(sent){
@@ -3183,14 +3190,14 @@ async function _syncAllCuerpo(){
       }
     }
     // ── Hoja 3: Registro_Desinfección ──
-    if(getStatus(curMod,"desinfeccion")==="pending"){
+    if(getStatus(_mod,"desinfeccion")==="pending"){
       total++;
       toast("Enviando Desinfección…","info",2000);
-      const dxp = buildDesinfeccionPayload(curMod), _mDx = curMod;   // el módulo de ESTE envío: al salir, curMod pasa a null
+      const dxp = buildDesinfeccionPayload(_mod);
       if(dxp.rows.length > 0){
-        const opts = { mark: _marcaFichas(curMod, ["desinfeccion"]) };
+        const opts = { mark: _marcaFichas(_mod, ["desinfeccion"]) };
         const sent = await postPayload(dxp, url, opts);
-        if(sent || opts.outcome === "queued") _dxAnotarEnviado(_mDx, dxp);   // A10 · sólo lo que llegó o quedó en la cola
+        if(sent || opts.outcome === "queued") _dxAnotarEnviado(_mod, dxp);   // A10 · sólo lo que llegó o quedó en la cola
         if(sent){
           _marcarEnviado(opts);
           ok++;
@@ -3211,7 +3218,7 @@ async function _syncAllCuerpo(){
   if(!total && _tqRetenido){ setSyncUI("pend", _tqPend); updateDots(); return; }
   /* 2026-11-05 (auditoría; usuario: «Decirlo bien») · Lo de días anteriores no lo envía 🔄 (es «☁️ Enviarlas»), pero tampoco se puede decir
      «No hay datos pendientes» mientras la cabecera y el aviso lo cuentan. */
-  const _previas = isLabMod(curMod) ? _previasAlgas().length : ((isValidMod(curMod) && isStdMod(curMod)) ? _previasFichas(curMod).length : 0);
+  const _previas = isLabMod(_mod) ? _previasAlgas().length : ((isValidMod(_mod) && isStdMod(_mod)) ? _previasFichas(_mod).length : 0);
   if(!total && _previas){
     updateSyncUI();
     toast("No hay nada de hoy por enviar. Quedan cosas de días anteriores: envíalas con «☁️ Enviarlas», en el aviso de arriba.","warn",7000);
@@ -3410,9 +3417,9 @@ async function _previasEnviarFichas(m, url){
   return r;
 }
 async function _previasEnviarAlgas(url){
-  const r = { ok:0, cola:0, vacias:0, malo:null };
+  const r = { ok:0, cola:0, vacias:0, malo:null }, _mod = curMod;   // fijado antes del primer «await» (diagnóstico 1.1)
   for(const x of _previasAlgas()){
-    const ap = buildAlgasPayload(curMod, x.lista);
+    const ap = buildAlgasPayload(_mod, x.lista);
     if(!ap || !Array.isArray(ap.rows) || !ap.rows.length){ r.vacias += x.lista.length; continue; }
     // Sin «mod» en la marca: el formulario de HOY no se da por enviado por mandar lo de otro día.
     const opts = { mark:{ kind:"alg", keys: x.lista.map(function(h){ return h && h.id; }).filter(Boolean) } };

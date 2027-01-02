@@ -14,7 +14,7 @@ import { join } from 'node:path';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['saveE', 'loadE', 'getStatus', 'syncAll', 'buildDatosPayload', 'today', '_invalidateLoadE', 'PRE'];
+const EXPORTAR = ['saveE', 'loadE', 'getStatus', 'syncAll', 'buildDatosPayload', 'today', '_invalidateLoadE', 'PRE', 'PTIMES'];
 const H = {};
 const avisos = [];
 const envios = [];
@@ -294,5 +294,40 @@ describe('🔄 Datos Larvicultura · con una sola fecha, un solo envío', () => 
     H.saveE(1, 'params', { ...COMUN, fecha: anteayer, 'od_0_02:00': '5,5' });
     await H.syncAll();
     expect(envios.map((e) => e.p.sheetName)).toEqual(['Datos Larvicultura - M01', 'Datos Larvicultura - M01', 'Control_Tanque M01']);
+  });
+});
+
+/* 2027-01-02 (diagnóstico 1.1 y 1.2) · 🔄 se queda con el módulo donde se pulsó, y Parámetros no viaja sin corrida. */
+describe('🔄 · el módulo se fija al pulsar', () => {
+  it('🔴 abrir M02 mientras sale M01: todo lo de M01 se envía y M02 no se toca', async () => {
+    const t = H.PTIMES[0], lect = { ['od_0_' + t]: '5' };
+    H.saveE(1, 'poblacion', pob(hoy));
+    H.saveE(1, 'params', { ...COMUN, fecha: hoy, ...lect });
+    H.saveE(2, 'params', { corrida: '', tec: '', fecha: hoy, ...lect });
+    alPost = () => { H.setMod(2); return true; };
+    await H.syncAll();
+    expect(envios.map((e) => e.p.sheetName)).toEqual(['Datos Larvicultura - M01', 'Control_Tanque M01']);
+    expect(H.getStatus(1, 'params')).toBe('synced');
+    expect(H.getStatus(2, 'params')).toBe('pending');
+  });
+  it('🔴 salir al menú (sin módulo) a medio envío tampoco lo corta', async () => {
+    const t = H.PTIMES[0];
+    H.saveE(1, 'poblacion', pob(hoy));
+    H.saveE(1, 'params', { ...COMUN, fecha: hoy, ['od_0_' + t]: '5' });
+    alPost = () => { H.setMod(null); return true; };
+    await H.syncAll();
+    expect(envios).toHaveLength(2);
+    expect(H.getStatus(1, 'params')).toBe('synced');
+  });
+  it('🔴 Parámetros sin corrida toma la de otra ficha de hoy; con la suya, la suya', async () => {
+    const t = H.PTIMES[0];
+    H.saveE(1, 'poblacion', pob(hoy));
+    H.saveE(1, 'params', { tec: 'x', corrida: '', fecha: hoy, ['od_0_' + t]: '5' });
+    await H.syncAll();
+    expect(celda(envios[1], 'Corrida')).toBe('C-7');
+    envios.length = 0;
+    H.saveE(1, 'params', { tec: 'x', corrida: 'C-9', fecha: hoy, ['od_0_' + t]: '5' });
+    await H.syncAll();
+    expect(celda(envios[0], 'Corrida')).toBe('C-9');
   });
 });
