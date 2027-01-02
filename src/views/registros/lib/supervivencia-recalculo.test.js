@@ -15,9 +15,10 @@ import { join } from 'node:path';
 
 const ENGINE = join(process.cwd(), 'public/registros/engine.js');
 const SHELL = join(process.cwd(), 'src/views/registros/shell.html');
-const EXPORTAR = ['saveE', 'loadE', 'saveCS', '_persistStdCorr', 'recalcSurvivalForCorrida', '_invalidateLoadE', '_lastSyncFingerprint', 'saveHistList', '_recalcStatus'];
+const EXPORTAR = ['saveE', 'loadE', 'saveCS', '_persistStdCorr', 'recalcSurvivalForCorrida', '_invalidateLoadE', '_lastSyncFingerprint', 'saveHistList', 'loadHist', '_recalcStatus', '_fichasTecleadas', 'renderPoblacion'];
 const H = {};
 const envios = [];
+let respuesta = 'ok';
 
 const almacen = (() => {
   const m = new Map();
@@ -32,7 +33,7 @@ const almacen = (() => {
 })();
 
 beforeAll(async () => {
-  window.__rgLib = { ...(await import('./security.js')), ...(await import('./modules.js')), ...(await import('./reproductivo.data.js')) };
+  window.__rgLib = { ...(await import('./security.js')), ...(await import('./modules.js')), ...(await import('./reproductivo.data.js')), ...(await import('../fichas/poblacion.render.js')) };
   const host = document.createElement('div');
   host.className = 'registros-app';
   host.innerHTML = readFileSync(SHELL, 'utf8');
@@ -47,7 +48,7 @@ beforeAll(async () => {
   globalThis.__ENG = H;
   new Function('window', 'document', 'localStorage', 'globalThis', readFileSync(ENGINE, 'utf8') + epilogo)(window, document, almacen, globalThis);
   H.setToast(() => {});
-  H.setPostOnce(async (b) => { envios.push(JSON.parse(JSON.stringify(b))); return 'ok'; });
+  H.setPostOnce(async (b) => { envios.push(JSON.parse(JSON.stringify(b))); return respuesta; });
   H.setGasUrl(() => 'https://script.google.com/macros/s/AKfycbPRUEBA/exec');
   H.setRate(() => true);
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) });
@@ -60,7 +61,7 @@ const HOY = iso(new Date());
 beforeEach(() => {
   almacen.clear();
   H._invalidateLoadE();
-  envios.length = 0;
+  envios.length = 0; respuesta = 'ok'; H._fichasTecleadas.clear();
   H._lastSyncFingerprint.clear();
   globalThis.confirm = () => true;
   H.setVista(MOD, 'params');
@@ -107,5 +108,31 @@ describe('A11 · recalcular la supervivencia', () => {
     expect(ayer.rows[0].slice(5).every((v) => v === ''), JSON.stringify(ayer.rows[0])).toBe(true);
     const hoy = de(HOY)[0], i = (n) => hoy.headers.indexOf(n);
     expect([hoy.rows[0][i('Población')], hoy.rows[0][i('Lote')], hoy.rows[0][i('Estadío')]]).toEqual([800000, 'L1', 'Z3']);
+  });
+});
+
+describe('diagnóstico 02-01 · 1.7 y 1.8', () => {
+  const ANTES = iso(new Date(Date.now() - 2 * 864e5));
+  const preparar = () => {
+    H._persistStdCorr({ corrida: '601' });
+    H.saveE(MOD, 'poblacion', { fecha: HOY, corrida: '601', po_0: '800', sv_0: '90.00' }, true);
+    H.saveHistList(MOD, [{ id: 'h1', ts: Date.now(), mod: MOD, ficha: 'poblacion', fecha: ANTES, data: { fecha: ANTES, corrida: '601', po_0: '900', sv_0: '95.00' } }]);
+    H.saveCS(MOD, { si_0: 1000 });
+  };
+  it('🔴 lo tecleado en Población sin guardar sigue en pantalla', async () => {
+    preparar();
+    H.setVista(MOD, 'poblacion'); H.renderPoblacion();
+    document.querySelector('#fp-poblacion [name="po_1"]').value = '555';
+    H._fichasTecleadas.add('poblacion');
+    await H.recalcSurvivalForCorrida();
+    expect(document.querySelector('#fp-poblacion [name="po_1"]').value).toBe('555');
+  });
+  it('🔴 el día anterior rechazado queda marcado en el historial, y al reintentar se desmarca', async () => {
+    preparar(); respuesta = 'rejected';
+    await H.recalcSurvivalForCorrida();
+    expect(H.loadHist(MOD)[0].svPend).toBe(true);
+    respuesta = 'ok'; H._lastSyncFingerprint.clear();
+    await H.recalcSurvivalForCorrida();
+    expect(H.loadHist(MOD).some((h) => h.svPend)).toBe(false);
   });
 });

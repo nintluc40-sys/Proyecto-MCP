@@ -81,6 +81,7 @@ function escenario(outcome, devuelve, gasMessage) {
     getStatus: () => 'pend',
     today: () => FECHA,
     renderPoblacion: () => {},
+    _fichasTecleadas: new Set(), rcPob: () => {}, renderHistorial: () => {}, _diaCorto: (d) => d.slice(8) + '/' + d.slice(5, 7),
     gasUrl: () => 'https://script.google.com/macros/s/X/exec',
     isValidGasUrl: () => true,
     syncRateOk: () => true,
@@ -106,7 +107,7 @@ function escenario(outcome, devuelve, gasMessage) {
     document: { getElementById: (id) => (id === 'cs-recalc-panel' ? panel : null) },
   };
   const { api, ctx: caja } = cajaDelMotor(
-    ['recalcSurvivalForCorrida', '_recalcRenderPanel', '_gasMotivo'],
+    ['recalcSurvivalForCorrida', '_recalcMarcarHist', '_recalcRenderPanel', '_gasMotivo'],
     ctx
   );
   return { api, caja, toasts, panel, cfg };
@@ -233,5 +234,22 @@ describe('recalcSurvivalForCorrida · el desenlace del envío, día a día', () 
     await api.recalcSurvivalForCorrida();
     expect(Object.keys(caja._recalcAffected)).toEqual([FECHA]);
     expect(Object.keys(caja._recalcStatus)).toEqual([FECHA]);
+  });
+});
+
+/* 2027-01-02 (diagnóstico 1.8) · el aviso final decía «recalculada» aunque el día no hubiera llegado. */
+describe('el aviso final dice lo que no llegó', () => {
+  it('🔴 rechazado: avisa de que ese día NO llegó', async () => {
+    const { api, toasts } = escenario('rejected', false);
+    await api.recalcSurvivalForCorrida();
+    expect(toasts.at(-1)[0]).toMatch(/1 de 1 día\(s\) NO llegaron/);
+    expect(toasts.at(-1)[1]).toBe('warn');
+  });
+  it('🔴 en la cola o entregado: no avisa de falta', async () => {
+    for (const [o, d] of [['queued', false], ['ok', true]]) {
+      const { api, toasts } = escenario(o, d);
+      await api.recalcSurvivalForCorrida();
+      expect(toasts.at(-1)[1]).toBe('ok');
+    }
   });
 });

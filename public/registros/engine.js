@@ -5366,7 +5366,9 @@ async function recalcSurvivalForCorrida(){
     // Como está AHORA: lo que se corrija en la ficha con los envíos a medias no va en este, y tiene que quedar pendiente.
     _entHoy = _lvEntradas(_mod, ["poblacion"], { poblacion:dP });
     if(typeof _marcaFichas === "function") _marcaHoy = _marcaFichas(_mod, ["poblacion"]);
-    if(curTab === "poblacion") try{ renderPoblacion(); }catch(_){}
+    /* 2027-01-02 (diagnóstico 1.7) · con algo tecleado sin guardar no se repinta: la ficha sale de lo guardado, y borraba lo de pantalla. La
+       supervivencia se recalcula en su sitio (T2.2). */
+    if(curTab === "poblacion") try{ if(_fichasTecleadas.has("poblacion")) rcPob(); else renderPoblacion(); }catch(_){}
   }
 
   const fechas = Object.keys(_afect).sort();
@@ -5409,8 +5411,27 @@ async function recalcSurvivalForCorrida(){
       }catch(_){ _estado[f] = "err"; _pinta(""); }
     }
   }
+  /* 2027-01-02 (diagnóstico 1.8) · se decía «recalculada» aunque la hoja no lo hubiera recibido, y el día no quedaba pendiente en ninguna parte.
+     Ahora se dice cuántos faltan y quedan marcados en el 📜 Historial hasta que un reintento llegue. «sin filas» no tiene nada que enviar. */
+  const faltan = fechas.filter(function(f){ return ["ok", "queued", "sin filas"].indexOf(_estado[f]) === -1; });
+  _recalcMarcarHist(_mod, scan.corr, fechas, faltan);
   updateDots(); updateSyncUI();
-  toast("🔄 Supervivencia recalculada para "+fechas.length+" día(s) de la corrida "+scan.corr, "ok", 4500);
+  if(curTab === "historial") try{ renderHistorial(); }catch(_){}
+  if(faltan.length) toast("⚠️ Supervivencia recalculada en este equipo, pero " + faltan.length + " de " + fechas.length + " día(s) NO llegaron a la hoja: "
+    + faltan.map(_diaCorto).join(", ") + ". Quedan marcados en el Historial: vuelve a pulsar «🔄 Recalcular» en Cantidad Sembrada.", "warn", 9000);
+  else toast("🔄 Supervivencia recalculada para "+fechas.length+" día(s) de la corrida "+scan.corr, "ok", 4500);
+}
+/** Marca (svPend) en el historial de Población los días cuya supervivencia recalculada no llegó a la hoja, y desmarca los que sí. */
+function _recalcMarcarHist(m, corr, fechas, faltan){
+  const list = loadHist(m); let cambia = false;
+  list.forEach(function(h){
+    if(h.ficha !== "poblacion" || fechas.indexOf(h.fecha) === -1 || String((h.data||{}).corrida||"").trim() !== corr) return;
+    const pend = faltan.indexOf(h.fecha) !== -1;
+    if(!!h.svPend === pend) return;
+    if(pend) h.svPend = true; else delete h.svPend;
+    cambia = true;
+  });
+  if(cambia) saveHistList(m, list);
 }
 
 function _recalcRenderPanel(fechas, note){
@@ -39771,6 +39792,7 @@ function renderHistorial(){
         <div class="hist-meta">
           <span><b>Fecha:</b> ${escapeHtml(h.fecha)}</span>
           <span><b>Sincronizado:</b> ${escapeHtml(fechaSinc)}</span>
+          ${h.svPend ? '<span style="color:#b45309;font-weight:600">⚠ Supervivencia recalculada sin llegar a la hoja</span>' : ""}
         </div>
       </div>
       <button class="hist-more" type="button"
