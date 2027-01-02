@@ -313,6 +313,18 @@ describe('Maduración · F7 · el Excel lleva UNA HOJA POR BLOQUE y TODAS las fi
       .toEqual(['Alcance', 'PARTE FILTRADO — Sala 2']);
   });
 
+  it('🔴 2027-01-02 · el Excel diario y el Broodstock dicen los filtros que no aplican; sin filtro, nada', () => {
+    const notas = (aoa) => aoa.filter((r) => r[0] === '⚠ Filtro').map((r) => r[1]);
+    expect(notas(h('Resumen'))).toEqual([]);
+    const conEstado = notas(parteDiarioHojas(parteDiario(M, SERIE, PARTES, F({ lote: 'QA', sala: 'Sala 2' }), {}))[0].aoa);
+    expect(conEstado).toContain('Un movimiento no se filtra por lote.');
+    expect(conEstado).toContain('La reproducción no se filtra por sala.');
+    const b = reporteBroodstock(MB, F({ sala: 'Sala 2' }), PB, {});
+    expect(notas(broodstockHojas(b)[0].aoa)).toEqual(['Una piscina de Broodstock no se filtra por sala.']);
+    expect(broodstockResumenHtml(b)).toContain('Una piscina de Broodstock no se filtra por sala.');
+    expect(broodstockResumenHtml(bs)).not.toContain('no se filtra por');
+  });
+
   it('🔑 el papel recorta pero el archivo NO: van las filas completas, con sus dos sexos', () => {
     const bajas = h('Bajas');
     expect(bajas[0]).toEqual(['Sala', 'Tanque', 'Natural ♂', 'Natural ♀', 'Descarte ♂', 'Descarte ♀', 'Total', '% del día']);

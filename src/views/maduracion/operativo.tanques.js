@@ -30,7 +30,7 @@
    `Maduración Movimientos` tenía CERO filas y los partes de `Maduración Tanques` eran de agosto: ya no es así
    (cuántas filas tienen hoy lo dice `estado-maduracion.mjs`). Los fixtures siguen siendo FICTICIOS.
    ============================================================ */
-import { normCodigoGenetico } from '../registros/lib/ficha-maduracion-desoves.schema.js';
+import { normCodigoGenetico, normLote } from '../registros/lib/ficha-maduracion-desoves.schema.js';
 import { ubicKey } from '../registros/lib/mad-libro.js';
 import { fechaDeFila, pesosDeReferencia } from './operativo.data.js';
 import { proporcionHM, densidadTanque } from './operativo.indicadores.js';
@@ -133,7 +133,7 @@ export function tablaDeTanques(M, periodo, F, dias) {
     filas.push({
       sala: txt(T.sala), tanque: ent(T.tanque),
       lotes: vivos.map((x) => txt(x.lote)).filter((v, i, arr) => arr.indexOf(v) === i).sort(porNombre),
-      compartido: vivos.length > 1,
+      compartido: new Set(vivos.map((x) => normLote(x.lote))).size > 1,   // un lote con dos códigos genéticos no se comparte con nadie
       parcial: dentro.length !== vivos.length,   // el filtro deja fuera parte de lo que hay dentro
       vivos: { machos, hembras, total: machos + hembras },
       /* Bloque 4, tarea 2 (2026-10-23, usuario) · cada cifra con su semáforo, con los umbrales de 🏠 Salas. La H:M y la
@@ -248,7 +248,7 @@ export function fichaDeTanque(M, serie, sala, tanque, periodo, F, dias) {
       enFiltro: posicionEnFiltro({ sala: S, tanque: T, lote: x.lote, codigoGenetico: x.codigoGenetico,
         machos: ent(x.machos), hembras: ent(x.hembras) }, F),
     })).sort((a, b) => porNombre(a.lote, b.lote)),
-    compartido: vivos.length > 1,
+    compartido: new Set(vivos.map((x) => normLote(x.lote))).size > 1,   // un lote con dos códigos genéticos no se comparte con nadie
     vivos: { machos, hembras, total: machos + hembras },
     hm: proporcionHM(hembras, machos),
     densidad: densidadTanque(S, T, machos, hembras),

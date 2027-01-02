@@ -945,14 +945,28 @@ function pearsonR(xs, ys) {
 /** Sólo las noches CON desoves del filtro (una noche sin ninguno es, casi siempre, un hueco del registro). La tasa de
  *  cada noche = desoves ÷ hembras del filtro vivas esa noche × 100; por grupo, Σ desoves ÷ Σ vivas. Por tipo de marea,
  *  por fase (en el orden del ciclo, también las que no tienen noches) y por día de la semana; la correlación de la tasa
- *  con la iluminación y la amplitud, y `rCrit` = 2/√n (con |r| menor, no se distingue del azar). */
+ *  con la iluminación y la amplitud, y `rCrit` = 2/√n (con |r| menor, no se distingue del azar).
+ *  2027-01-02 (diagnóstico, punto 16) · con sala o tanque, «vivas esa noche» son las que ESTABAN ahí esa noche (sus
+ *  transferencias) y las que desovaron ahí; antes, las que están HOY, y la tasa de una sala salía de otra población. */
 export function desovesYMarea(model, marea, f) {
   const porDia = new Map();
-  desovesIn(model, f).forEach((e) => { const k = dayKey(e.date); porDia.set(k, (porDia.get(k) || 0) + 1); });
-  const pop = model.females.filter((r) => passFem(r, f));
+  const ahi = new Map();   // noche → las que desovaron en la sala del filtro
+  desovesIn(model, f).forEach((e) => {
+    const k = dayKey(e.date);
+    porDia.set(k, (porDia.get(k) || 0) + 1);
+    if (!ahi.has(k)) ahi.set(k, new Set());
+    ahi.get(k).add(e.trovan);
+  });
+  const pop = model.females.filter((r) => passFem(r, { ...f, sala: null, tanque: null }));
+  const estaba = (r, k, noche) => {
+    if (!f.sala && !f.tanque) return true;
+    if (ahi.get(k).has(r.trovan)) return true;
+    const u = resolveEventLocation(r.trovan, noche, model.byTrovan, model.movByTrovan);
+    return (!f.sala || String(u.sala) === f.sala) && (!f.tanque || String(u.tanque) === f.tanque);
+  };
   const noches = [...porDia.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, des]) => {
     const a = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)), b = new Date(a.getFullYear(), a.getMonth(), a.getDate(), 23, 59, 59);
-    return { k, d: a, des, vivas: pop.filter((r) => aliveDuring(r, a, b)).length, m: marea.get(k) || null };
+    return { k, d: a, des, vivas: pop.filter((r) => aliveDuring(r, a, b) && estaba(r, k, b)).length, m: marea.get(k) || null };
   }).filter((n) => n.vivas > 0);
   const agrupa = (claves, claveDe, soloConMarea) => claves.map((k) => {
     const ns = noches.filter((n) => (!soloConMarea || n.m) && claveDe(n) === k);

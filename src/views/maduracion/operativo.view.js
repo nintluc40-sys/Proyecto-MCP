@@ -60,7 +60,7 @@ import { formatosDelAgua, patogenosDeMedidas, umbralDelFormato } from './operati
 import { parametrosDeMedidas, serieDeParametro, rangoDe } from './operativo.laboratorio.js';   // 0q·5c
 import { prepararMicro } from './operativo.laboratorio.js';   // 0r·3d
 import { NIVEL_COLOR } from '../microbiologia/data.js';
-import { loadCalRanges } from '../microbiologia/calagua.data.js';
+import { loadCalRanges, rangosDeMedidas } from '../microbiologia/calagua.data.js';
 import { microPreseleccion } from '../microbiologia/index.js';
 import { makeAccessibleDialog } from '../../ui/modal.js';
 import { mareasPanelHTML, cablearPanelMareas } from '../supervisor/mareas.js';   // 0r·1 · 🌊 Mareas de Larvicultura (2 · sin ventana)
@@ -1078,7 +1078,7 @@ function calParHTML(C) {
   const pars = parametrosDeMedidas(med, rangos);
   const parSel = (pars.find((x) => x.key === vOp.calPar) || pars[0] || {}).key || '';
   const par = pars.find((x) => x.key === parSel);
-  _calPar = par ? { etiqueta: par.etiqueta, unidad: par.unidad, serie: serieDeParametro(med, par.key), rango: rangoDe(par.key, rangos), rangoTxt: par.rango } : null;
+  _calPar = par ? { etiqueta: par.etiqueta, unidad: par.unidad, serie: serieDeParametro(med, par.key), rango: rangoDe(par.key, rangosDeMedidas(med.flatMap((m) => m.med), rangos)), rangoTxt: par.rango } : null;
   const selG = `<label class="mop-labf-c mop-agua-comp">Grupo<select class="mc-select" data-mop-calgrupo><option value="">Todos</option>${grupos.map((g) =>
     `<option value="${esc(g)}"${g === grupo ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>`;
   const fila = (x) => `<tr class="mop-micpat${x.key === parSel ? ' is-on' : ''}" role="button" tabindex="0" aria-pressed="${x.key === parSel}" data-mop-calpar="${esc(x.key)}">
@@ -1087,7 +1087,7 @@ function calParHTML(C) {
     <td>${x.rango ? barraPct(pct(x.fuera, x.muestras)) : ''}</td></tr>`;
   const tabla = `<div class="mc-tablewrap"><table class="mc-table mc-table-sm mop-lab-pat"><thead><tr><th>Parámetro</th><th class="r">Muestras</th>
     <th class="r">Fuera de rango</th><th class="r">Rango</th><th></th></tr></thead><tbody>${pars.map(fila).join('')}</tbody></table></div>`;
-  return `<div class="mop-cal-par"><h5 class="mop-lab-h5">Valores por parámetro <span class="mop-nota">el rango es el mismo en todos los grupos</span></h5>
+  return `<div class="mop-cal-par"><h5 class="mop-lab-h5">Valores por parámetro <span class="mop-nota">${med.some((m) => m.med.some((x) => x.rangos)) ? 'el agua de mar se juzga con sus propios rangos' : 'el rango es el mismo en todos los grupos'}</span></h5>
     ${selG}${tabla}${parametroHTML(_calPar)}</div>`;
 }
 /** El resumen y el lienzo del parámetro escogido. */
@@ -3013,7 +3013,7 @@ function reproduccionHTML(M, p, F) {
 let _reparto = null;
 
 function totalesReproHTML(T, p) {
-  return `<div class="mc-card"><h4 class="mc-card-h">🥚 Reproducción <span class="mc-h-note">${esc(p.etiqueta)}</span></h4>
+  return `<div class="mc-card"><h4 class="mc-card-h">🥚 Reproducción <span class="mc-h-note">${esc(etiquetaPeriodo(p))}</span></h4>
     <div class="mc-kpis">
       ${tile('Desoves', nf(T.desoves), nf(T.huevos) + ' huevos', '')}
       ${tile('N2', nf(T.n2), 'fertilidad ' + pc(T.fertilidad), '')}

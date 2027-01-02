@@ -88,6 +88,11 @@ describe('Maduración · operativo · 🛢 Tanques (F4.1)', () => {
       expect(t1.vivos.total).toBe(t1.vivos.machos + t1.vivos.hembras);
       expect(t1.vivos.machos).toBeGreaterThan(30);   // ningún lote suelto llega aquí
     });
+    it('🔴 2027-01-02 · UN lote con dos códigos genéticos no es un tanque compartido', () => {
+      const m = modeloOperativo([ING('2026-09-01', 'RZ', 'Sala 3', 9, 5, 5, 'CA'), ING('2026-09-01', 'RZ', 'Sala 3', 9, 5, 5, 'CB')], { hoy: FOTO, fecha: FOTO });
+      const t = fila(tablaDeTanques(m, P30, F2(m), []), 'Sala 3', 9);
+      expect([t.lotes, t.compartido, fichaDeTanque(m, [], 'Sala 3', 9, P30, F2(m)).compartido]).toEqual([['RZ'], false, false]);
+    });
 
     /* 🔑 t3 SIGUE en el libro tras su cierre total, con su composición a cero: es el caso que distingue
        «no está» de «está vacío», y el único que rompe la guarda si alguien la quita. */

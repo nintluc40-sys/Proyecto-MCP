@@ -48,6 +48,15 @@ describe('Microchips · T9 · el modelo', () => {
     expect(d.dia.map((x) => [x.k, x.noches])).toEqual([['Lun', 1], ['Mar', 1], ['Mié', 1], ['Jue', 0], ['Vie', 0], ['Sáb', 0], ['Dom', 0]]);
   });
 
+  it('🔴 2027-01-02 · con sala, las vivas son las que ESTABAN ahí esa noche, no las que están hoy', () => {
+    // B y C se mudan a la Sala 5 el 10/06: la noche del 01/06 las cuatro estaban en la Sala 4.
+    const tr = (t) => ({ 'Trovan ID': t, Fecha: '2026-06-10', 'Sala origen': 'Sala 4', 'Tanque origen': 'Tanque 1', 'Sala destino': 'Sala 5', 'Tanque destino': 'Tanque 2' });
+    const mz = MATRIZ.map((r) => (['B', 'C'].includes(r['Trovan ID']) ? { ...r, 'Sala actual': 'Sala 5', 'Tanque actual': 'Tanque 2' } : r));
+    const d = desovesYMarea(buildReproModel(mz, BITACORA, [tr('B'), tr('C')]), mareaPorDia(MAREA), makeFilter({ sala: 'Sala 4' }));
+    expect(d.tipo.map((x) => [x.k, x.des, r2(x.tasa)])).toEqual([['Viva', 3, 37.5], ['Muerta', 1, 33.33]]);   // como sin mudanza
+    expect(desovesYMarea(buildReproModel(mz, BITACORA, [tr('B'), tr('C')]), mareaPorDia(MAREA), makeFilter({ sala: 'Sala 5' })).noches).toBe(0);
+  });
+
   it('🔴 la correlación con la iluminación y la amplitud, y el umbral 2/√n', () => {
     const d = desovesYMarea(M(), mareaPorDia(MAREA), makeFilter({}));
     expect([r2(d.r.ilum), r2(d.r.amp), r2(d.rCrit)]).toEqual([-0.65, 0.37, 1.15]);

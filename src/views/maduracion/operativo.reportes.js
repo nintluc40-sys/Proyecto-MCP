@@ -158,6 +158,10 @@ export function alcanceDelParte(cabecera) {
   return `PARTE FILTRADO — ${etiquetas || 'con filtro'}`;
 }
 
+/* 2027-01-02 (diagnóstico, punto 16) · los filtros puestos que una pieza no aplica, dichos también en el Excel y en el Broodstock. */
+const noSeFiltra = (que, ignora) => ((ignora || []).length ? `${que} no se filtra por ${ignora.join(' ni por ')}.` : '');
+const IGNORA_BROODSTOCK = 'Una piscina de Broodstock';
+
 /** Nombre de archivo (sin extensión) para el PDF y el Excel. */
 export function nombreDelParte(parte) {
   const p = parte || {};
@@ -698,6 +702,8 @@ export function broodstockResumenHtml(rep, opts = {}) {
     (P.lotes || []).length ? esc(P.lotes.join(' · ')) : '<span style="color:#888">—</span>',
   ])}</tr>`);
   const avisos = [];
+  const nf0 = noSeFiltra(IGNORA_BROODSTOCK, r.ignora);
+  if (nf0) avisos.push(esc(nf0));
   if ((r.ausentes || []).length) avisos.push(`Sin carga en este corte, y sí en el anterior (${esc(dma(r.previo))}): <b>${r.ausentes.map((x) => esc(x)).join(' · ')}</b>`);
   if ((r.sinBroodstock || []).length) avisos.push(`Piscinas del Ingreso que NUNCA aparecen en Broodstock: <b>${r.sinBroodstock.map((x) => esc(x)).join(' · ')}</b>`);
   const sub = `${nf((r.piscinas || []).length)} piscina(s) en el último corte · ${nf(r.cortes)} corte(s) registrados`;
@@ -770,6 +776,10 @@ export function parteDiarioHojas(parte) {
     ['Maduración · Parte diario'],
     ['Día', p.dia || ''],
     ['Alcance', alcanceDelParte(C)],
+    ...[noSeFiltra('La mortalidad', mort.ignora), noSeFiltra('El desglose de bajas por tanque', (p.bajas || {}).ignora), noSeFiltra('La reproducción', (R.reproduccion || {}).ignora),
+      noSeFiltra('Un movimiento', (p.ignoraManejo || {}).movimientos), noSeFiltra('Un tratamiento', (p.ignoraManejo || {}).tratamientos),
+      noSeFiltra('La cobertura de partes', (p.cobertura || {}).ignora), noSeFiltra('Un aviso del libro', (p.avisos || {}).ignora)]
+      .filter(Boolean).map((x) => ['⚠ Filtro', x]),
     ['Generado', txt(C.generado)],
     [],
   ];
@@ -1030,6 +1040,7 @@ export function broodstockHojas(rep) {
     ['Último corte', r.corte || ''],
     ['Serie', ((r.periodo || {}).desde || '') + ' a ' + ((r.periodo || {}).hasta || '')],
     ['Alcance', alcanceDelParte(r.cabecera)],
+    ...[noSeFiltra(IGNORA_BROODSTOCK, r.ignora)].filter(Boolean).map((x) => ['⚠ Filtro', x]),
     ['Generado', txt((r.cabecera || {}).generado)],
     [],
   ];
