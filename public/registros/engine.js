@@ -26497,7 +26497,7 @@ function recoverAstForm(){
   _astRecovered = rec.data;
   renderAst();
   _astRecovered = null;
-  _astFormDirty = false;
+  _astFormDirty = true;   // 2027-01-02 · lo recuperado sigue SIN guardar, y su copia se borra aquí debajo: sin esto, salir o repintar lo perdía
   try{ localStorage.removeItem(AST_RECOV_KEY); }catch(_){}
   toast("✅ Formulario recuperado del autoguardado","ok",4000);
 }
@@ -26751,8 +26751,8 @@ function deleteAstRecord(id){
   if(!_quitarConCola(_colaLleva("ast", function(k){ return k === String(id); }), !r.synced, "este registro", false,
     "¿Eliminar este registro del historial?\nNo afecta a lo ya enviado a Google Sheets.")) return;
   removeAstById(id);
-  if(_astEditing === id) _astEditing = null;
-  renderAst();
+  if(_astEditing === id){ _astEditing = null; renderAst(); }
+  else _astRepintarConservando();   // 1.5
   updateDots(); updateSyncUI(); buildGrid();
   toast("Registro eliminado","ok",2500);
 }
@@ -26860,7 +26860,7 @@ async function syncOneAstFromList(id){
     _marcarEnviado(opts);
     setSyncUI("ok","Sincronizado ✔");
     setTimeout(()=>{ setSyncUI("idle","Todo sincronizado"); }, 3000);
-    if(curTab === "ast") renderAst();
+    if(curTab === "ast") _astRepintarConservando();
     updateDots(); updateSyncUI(); buildGrid();
   } else {
     _syncNotOkUI(opts.outcome, "No fue posible sincronizar", null, opts.gasMessage);
@@ -26889,7 +26889,7 @@ async function syncAllPendingAst(){
     setSyncUI("ok", pending.length+" registro(s) enviado(s) ✔");
     toast(pending.length+" registro(s) sincronizados","ok",3000);
     setTimeout(()=>{ setSyncUI("idle","Todo sincronizado"); }, 3000);
-    if(curTab === "ast") renderAst();
+    if(curTab === "ast") _astRepintarConservando();
     updateDots(); updateSyncUI(); buildGrid();
   } else {
     _syncNotOkUI(opts.outcome, "No fue posible sincronizar", null, opts.gasMessage);
@@ -27278,6 +27278,21 @@ function _astPintarAlVolver(){
   _astRecovered = d;
   try{ renderAst(); }finally{ _astRecovered = null; }
   _astFormDirty = true;
+}
+/* 2027-01-02 (diagnóstico 1.5) · repintar la lista (al llegar un envío, al borrar OTRO registro) sin llevarse lo que se está tecleando: el
+   formulario salía de lo guardado y lo escrito mientras viajaba otra supervisión se borraba sin preguntar. Conserva también el cursor. */
+function _astRepintarConservando(){
+  if(!_astFormDirty){ renderAst(); return; }
+  let d = null;
+  try{ d = collectAst(); }catch(_){}
+  if(!d) return;   // no se pudo leer la pantalla: se deja como está
+  const a = document.activeElement, fp = document.getElementById("fp-ast");
+  const nombre = a && fp && fp.contains(a) ? a.getAttribute("name") : "";
+  let ini = null, fin = null;
+  try{ ini = a.selectionStart; fin = a.selectionEnd; }catch(_){}
+  _astAlVolver = d; _astPintarAlVolver();
+  const n = nombre ? fp.querySelector('[name="' + nombre + '"]') : null;
+  if(n) try{ n.focus({ preventScroll:true }); if(ini !== null) n.setSelectionRange(ini, fin); }catch(_){}
 }
 
 

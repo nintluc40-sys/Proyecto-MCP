@@ -134,7 +134,7 @@ describe('B · syncOneAstFromList', () => {
       setSyncUI: (a, b) => ui.push([a, b]),
       toast: (...a) => toasts.push(a),
       _syncNotOkUI: (...a) => notOk.push(a),
-      renderAst: () => {}, updateDots: () => {}, updateSyncUI: () => {}, buildGrid: () => {},
+      renderAst: () => {}, _astRepintarConservando: () => {}, updateDots: () => {}, updateSyncUI: () => {}, buildGrid: () => {},
       setTimeout: () => {},
       curTab: 'ast',
     });
