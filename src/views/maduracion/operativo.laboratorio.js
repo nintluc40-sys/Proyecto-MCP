@@ -20,7 +20,7 @@ import { rowContext, meltRow, isMicroRow, isAlerta, NIVEL_RANK, NIVELES, deptoOf
 import { loadMicThresholds, PATHOGEN_BY_KEY } from '../microbiologia/data.js';   // 0q·5a
 import { areaForFormat } from '../microbiologia/data.js';   // 0q·5b
 import { isCalAguaRow, calCtx, calMeasured, calWQI } from '../microbiologia/calagua.data.js';
-import { calRangeText } from '../microbiologia/calagua.data.js';   // 0q·5c
+import { calRangeText, loadCalFmtRanges, rangosDeMedidas } from '../microbiologia/calagua.data.js';   // 0q·5c
 import { tipoDeMuestra, matrizTejidos, franjaTejidos } from '../biomolecular/tejidos.js';   // 0q·7 · las reglas de su vista
 import { normLote } from '../registros/lib/ficha-maduracion-desoves.schema.js';
 import { loteElegido, hayLote, dimensionActiva } from './operativo.tablero.js';   // punto 2 · etapas A y B · el filtro lleva LISTAS
@@ -143,7 +143,7 @@ function conMedidas(m, rangosCal, rk) {
  *  clave que `resumenDe`. Después, abrir la ventana sólo filtra y cuenta. */
 export function prepararMicro(filas, rangosCal) {
   const prep = preparadas(filas);
-  const rk = JSON.stringify(rangosCal || null);
+  const rk = JSON.stringify([rangosCal || null, loadCalFmtRanges()]);
   for (const m of prep.cal) conMedidas(m, rangosCal, rk);
   return prep;
 }
@@ -238,7 +238,7 @@ function resumenDe(prep, periodo, F, rangosCal) {
   // …y la hoja de Calidad de Agua de Maduración, por componente (o sala, o tipo): muestras, índice de calidad
   // (mediana de las muestras) y los parámetros que más veces salieron de rango.
   const bloqueCal = filtrarBloque(prep.cal.filter((m) => enPeriodo(m.fecha, periodo)), F, periodo, ['sala', 'tanque']);
-  const rk = JSON.stringify(rangosCal || null);
+  const rk = JSON.stringify([rangosCal || null, loadCalFmtRanges()]);
   const cal = bloqueCal.muestras;
   const grupos = new Map();
   const medidasCal = [];   // 0q·5c · las mediciones de cada muestra, con su grupo, para el gráfico de un parámetro
@@ -416,9 +416,10 @@ export function rangoDe(key, rangos) {
  *  los que no tienen rango (no pueden salir), al final. */
 export function parametrosDeMedidas(medidas, rangos) {
   const m = new Map();
+  const R = rangosDeMedidas((medidas || []).flatMap((x) => x.med || []), rangos);   // el del agua de mar, si sólo hay agua de mar
   for (const x of medidas || []) {
     for (const y of x.med || []) {
-      const p = m.get(y.key) || { key: y.key, etiqueta: y.label, unidad: y.unit || '', muestras: 0, fuera: 0, rango: calRangeText(y.key, rangos) };
+      const p = m.get(y.key) || { key: y.key, etiqueta: y.label, unidad: y.unit || '', muestras: 0, fuera: 0, rango: calRangeText(y.key, R) };
       p.muestras++;
       if (y.estado === 'fuera') p.fuera++;
       m.set(y.key, p);

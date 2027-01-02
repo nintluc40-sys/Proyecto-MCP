@@ -37,7 +37,7 @@ import { buildPetriPdfDoc, dayKeyOf } from './petriPdf.js';
 // Motor de impresión compartido (iframe oculto, sin pop-ups). Vive en supervisor/ por
 // ser donde nació, pero es genérico: recibe HTML y lo imprime.
 import { printFichaDocs } from '../supervisor/fichaPdf.js';
-import { calAguaRows, calCtx, calMeasured, calLocation, loadCalRanges, calRangeText, calEnsayoData, CAL_PARAMS, CAL_PARAMS_TODOS, calDiagnosis, calGroupTree, calWQI, controlStats, boxStats, calSeverity, calStageCmp, CAL_RISK, CAL_SEV, rangosModificados, procesoDe, parametrosConRango, sevDeCumplimiento, CAL_RANGE_BASE } from './calagua.data.js';
+import { calAguaRows, calCtx, calMeasured, calLocation, loadCalRanges, rangosDeMedidas, CAL_FMTRANGES_KEY, calRangeText, calEnsayoData, CAL_PARAMS, CAL_PARAMS_TODOS, calDiagnosis, calGroupTree, calWQI, controlStats, boxStats, calSeverity, calStageCmp, CAL_RISK, CAL_SEV, rangosModificados, procesoDe, parametrosConRango, sevDeCumplimiento, CAL_RANGE_BASE } from './calagua.data.js';
 
 /* H-013 (auditoría 2026-09-25, aprobado 2026-10-03) · el fondo del tema (--c-surface) para separar los sectores de la
    dona: blanco en claro, oscuro en oscuro (era blanco fijo). */
@@ -857,7 +857,7 @@ function calKpiStripHTML(samples, { outC, fullOk, pctOk, evaluated, evalCount, o
 function renderCalidadAgua() {
   const all = calAguaRows();
   if (!all.length) return `<div class="mic-calagua">${emptyBox('No se encontraron registros en la hoja "Calidad de Agua" del Google Sheet.')}</div>`;
-  const ranges = loadCalRanges();
+  const generales = loadCalRanges();
   const ctxCache = new Map();
   const ctxOf = (r) => { if (!ctxCache.has(r)) ctxCache.set(r, calCtx(r)); return ctxCache.get(r); };
 
@@ -899,10 +899,14 @@ function renderCalidadAgua() {
   });
 
   // Muestras con sus parámetros medidos + estado (más reciente primero).
-  const samples = pool.map((r) => ({ ctx: ctxOf(r), meas: calMeasured(r, ranges, CAL_PARAMS_TODOS) }))
+  const samples = pool.map((r) => ({ ctx: ctxOf(r), meas: calMeasured(r, generales, CAL_PARAMS_TODOS) }))
     .filter((s) => s.meas.length)
     .sort((a, b) => (b.ctx.fecha || 0) - (a.ctx.fecha || 0));
   _calScope = { samples }; // para el modal de alertas y el export
+  // punto 11 (2027-01-02) · las bandas dibujadas son las del agua de mar si sólo hay agua de mar; mezclada, las generales
+  const medidas = samples.flatMap((s) => s.meas);
+  const ranges = rangosDeMedidas(medidas, generales);
+  const nMar = samples.filter((s) => s.meas.some((m) => m.rangos)).length;
 
   // KPIs de cumplimiento.
   let inC = 0, outC = 0; const outByParam = new Map();
@@ -927,6 +931,11 @@ function renderCalidadAgua() {
     </div>`;
   const alertAttrs = outC > 0 ? 'data-cal-alerts role="button" tabindex="0" title="Ver listado de mediciones fuera de rango"' : '';
   h += calKpiStripHTML(samples, { outC, fullOk, pctOk, evaluated, evalCount, outByParam, alertAttrs });
+
+  if (nMar) {
+    h += `<p class="muted" style="margin:0 0 10px;font-size:12px">🌊 ${nMar === samples.length ? 'El agua de mar se juzga con sus propios rangos, los de la ficha.'
+      : `${nMar} muestra(s) de agua de mar se juzgan con sus propios rangos, los de la ficha; las bandas dibujadas son las generales.`}</p>`;
+  }
 
   // Panel del Analista: síntesis técnica autogenerada (WQI global + diagnóstico).
   h += calAnalystHTML(samples, ranges);
@@ -1166,7 +1175,7 @@ function saveCalFactors(root) {
   closeCalFact(root); toast('Rangos guardados.', 'ok'); microbiologiaView(root);
 }
 function resetCalFactors(root) {
-  try { localStorage.removeItem(CAL_RANGES_KEY); } catch (_) { /* sin almacenamiento */ }
+  try { localStorage.removeItem(CAL_RANGES_KEY); localStorage.removeItem(CAL_FMTRANGES_KEY); } catch (_) { /* sin almacenamiento */ }
   closeCalFact(root); toast('Rangos restablecidos a los valores por defecto.', 'ok'); microbiologiaView(root);
 }
 
@@ -1606,7 +1615,7 @@ function calTankGroupLabel(ctx) {
 function calBoxplotSVG(groups, param, range) {
   const gs = groups.filter((g) => g.stats).sort((a, b) => b.stats.med - a.stats.med);
   if (!gs.length) return '<div class="cal-anz-norange">Sin datos suficientes para la distribución.</div>';
-  const ranges = loadCalRanges();
+  const ranges = { [param.key]: range };   // el mismo rango de la banda (el del agua de mar, si sólo hay agua de mar)
   let lo = Infinity, hi = -Infinity;
   gs.forEach((g) => { lo = Math.min(lo, g.stats.min); hi = Math.max(hi, g.stats.max); });
   if (range) { if (range.min != null) lo = Math.min(lo, range.min); if (range.max != null) hi = Math.max(hi, range.max); }

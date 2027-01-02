@@ -30,7 +30,7 @@ import { SIN_RED } from '../../ui/vistaDiferida.js';
 // no puede desincronizarse en silencio de la vista Microbiología (que seguiría mostrando sus
 // datos mientras aquí `labSummaryBlock` devuelve ''). Es blindaje a futuro, no un fallo vivo.
 import { meltRow as micMelt, isAlerta as micIsAlerta, isMicroRow, MIC_FACTORS_KEY, umbralesModificados } from '../microbiologia/data.js';
-import { calMeasured, calWQI, loadCalRanges, isCalAguaRow, CAL_RANGES_KEY, rangosModificados } from '../microbiologia/calagua.data.js';
+import { calMeasured, calWQI, loadCalRanges, isCalAguaRow, CAL_RANGES_KEY, CAL_FMTRANGES_KEY, rangosModificados } from '../microbiologia/calagua.data.js';
 
 // Estado persistente entre re-render (ÍNDICE de mes + métrica del gráfico).
 const vtState = { monthIdx: null, metric: 'superv' };
@@ -64,7 +64,7 @@ const PALETTE = ['#1E88E5', '#E53935', '#43A047', '#FB8C00', '#8E24AA', '#00ACC1
 // memo las dejaba congeladas hasta el siguiente refresco de datos: al volver a Visitante
 // se seguía viendo el WQI y los niveles de alerta calculados con los umbrales ANTERIORES.
 // Por eso la firma de configuración entra también en la invalidación.
-const CFG_SIGN_KEYS = [CAL_RANGES_KEY, MIC_FACTORS_KEY];
+const CFG_SIGN_KEYS = [CAL_RANGES_KEY, CAL_FMTRANGES_KEY, MIC_FACTORS_KEY];
 // Separador que NO puede aparecer dentro del JSON guardado, para que dos configuraciones
 // distintas no produzcan la misma firma concatenada. Se construye con `fromCharCode` y
 // NUNCA como carácter literal en el fuente: un NUL crudo vuelve el archivo BINARIO para

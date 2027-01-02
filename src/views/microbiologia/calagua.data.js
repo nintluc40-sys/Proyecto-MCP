@@ -113,11 +113,73 @@ export function loadCalRanges() {
   _rangeCache = { raw, val: out };
   return out;
 }
+/* 2027-01-02 (diagnóstico, punto 11) · las bandas PROPIAS de un formato, las de CAL_FMT_RANGE_BASE del motor: el tablero
+   juzgaba el agua de mar con los rangos de cultivo y la ficha con los suyos. `null` = sin rango en ese formato, aunque
+   tenga uno general; lo que no se declara, hereda el general. */
+export const CAL_FMT_RANGE_BASE = {
+  'mad-mar': {
+    alc: { min: 100, max: 120 }, calcio: { min: 300, max: 560 }, magnesio: { min: 1200, max: 1500 },
+    ph: null, temp: null, sal: null, potasio: null, fosforo: null,
+  },
+};
+export const CAL_FMTRANGES_KEY = 'larv4_cal_ranges_fmt';   // la clave de la ficha: respeta sus ajustes en este navegador
+let _fmtCache = { raw: undefined, val: null };
+export function loadCalFmtRanges() {
+  let raw = null;
+  try { raw = localStorage.getItem(CAL_FMTRANGES_KEY); } catch (_) { /* sin almacenamiento */ }
+  if (_fmtCache.raw === raw) return _fmtCache.val;
+  const out = JSON.parse(JSON.stringify(CAL_FMT_RANGE_BASE));
+  try {
+    const o = raw ? JSON.parse(raw) : null;
+    if (o && typeof o === 'object') {
+      for (const fk of Object.keys(o)) {
+        if (isUnsafeKey(fk)) continue;
+        out[fk] = out[fk] || {};
+        for (const pk of Object.keys(o[fk] || {})) if (!isUnsafeKey(pk)) out[fk][pk] = Object.assign({}, out[fk][pk] || {}, o[fk][pk] || {});
+      }
+    }
+  } catch (_) { /* override corrupto → base */ }
+  _fmtCache = { raw, val: out };
+  return out;
+}
+/** La clave del formato con bandas propias a partir del texto de la hoja («Maduración · Agua de mar»), o ''. No confundir
+ *  con «Agua de mar y Reservorios», que es otro formato. */
+export const formatoConRangos = (texto) => (/agua\s+de\s+mar\s*$/i.test(String(texto || '')) ? 'mad-mar' : '');
+/** Los rangos con que se juzga una muestra de ese formato: los generales con los suyos encima; null si no tiene propios. */
+export function rangosDeFormato(texto, ranges) {
+  const fk = formatoConRangos(texto);
+  return fk ? Object.assign({}, ranges || CAL_RANGE_BASE, loadCalFmtRanges()[fk]) : null;
+}
+/** Los rangos para DIBUJAR un conjunto de mediciones: el propio del formato si todas las del parámetro lo usan; si se
+ *  mezclan formatos, el general (cada medición sigue juzgada con el suyo). */
+export function rangosDeMedidas(meas, ranges) {
+  const out = Object.assign({}, ranges || CAL_RANGE_BASE);
+  const propio = new Map();
+  for (const m of meas || []) {
+    if (!propio.has(m.key)) propio.set(m.key, m.rangos || null);
+    else if (!m.rangos) propio.set(m.key, null);
+  }
+  for (const [k, r] of propio) if (r) out[k] = r[k];
+  return out;
+}
+
 /** H-003 (auditoría 2026-09-25, aprobado 2026-10-03) · los mín/máx de ESTE equipo que no son los de base (también un
- *  rango añadido a un parámetro que en la base no lo tiene): [{ param, campo, base, actual }]. */
+ *  rango añadido a un parámetro que en la base no lo tiene): [{ param, campo, base, actual }]. Los de un formato con
+ *  bandas propias llevan además `formato`. */
 export function rangosModificados() {
   const efect = loadCalRanges();
   const out = [];
+  const fmt = loadCalFmtRanges();
+  for (const formato of Object.keys(fmt)) {
+    const B = CAL_FMT_RANGE_BASE[formato] || {};
+    for (const param of Object.keys(fmt[formato])) {
+      for (const campo of ['min', 'max']) {
+        const base = (B[param] || {})[campo];
+        const actual = (fmt[formato][param] || {})[campo];
+        if (!mismoUmbral(base, actual)) out.push({ param, campo, base: base ?? null, actual: actual ?? null, formato });
+      }
+    }
+  }
   for (const param of new Set([...Object.keys(CAL_RANGE_BASE), ...Object.keys(efect)])) {
     for (const campo of ['min', 'max']) {
       const base = (CAL_RANGE_BASE[param] || {})[campo];
@@ -188,10 +250,13 @@ export function calValue(row, param) { return parseNum(row, param.alias); }
  *  Por defecto los 21 generales (excluye Ensayo antes/después). */
 export function calMeasured(row, ranges, params = CAL_PARAMS) {
   const out = [];
+  // punto 11 · con bandas propias, la medición las lleva consigo (`rangos`): el WQI y los gráficos la juzgan con ellas
+  const propios = rangosDeFormato(getField(row, ['Formato']), ranges);
+  const R = propios || ranges;
   params.forEach((p) => {
     const v = calValue(row, p);
     if (v == null) return;
-    out.push({ key: p.key, label: p.label, unit: p.unit, group: p.group, value: v, estado: calEstado(p.key, v, ranges), severity: calSeverity(p.key, v, ranges), range: calRangeText(p.key, ranges) });
+    out.push({ key: p.key, label: p.label, unit: p.unit, group: p.group, value: v, estado: calEstado(p.key, v, R), severity: calSeverity(p.key, v, R), range: calRangeText(p.key, R), ...(propios ? { rangos: propios } : {}) });
   });
   return out;
 }
@@ -324,8 +389,9 @@ export function parametrosConRango(ranges) {
 export function calWQI(measures, ranges) {
   const subs = [];
   (measures || []).forEach((m) => {
-    const q = calSubIndex(m.key, m.value, ranges);
-    if (q != null) subs.push({ key: m.key, label: m.label, qi: q, severity: calSeverity(m.key, m.value, ranges) });
+    const R = m.rangos || ranges;
+    const q = calSubIndex(m.key, m.value, R);
+    if (q != null) subs.push({ key: m.key, label: m.label, qi: q, severity: calSeverity(m.key, m.value, R) });
   });
   if (!subs.length) return { wqi: null, subs: [], worst: null, n: 0 };
   const wqi = Math.round(subs.reduce((s, x) => s + x.qi, 0) / subs.length);

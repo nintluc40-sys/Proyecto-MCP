@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { CAL_FMT_RANGE_BASE, CAL_FMTRANGES_KEY, rangosDeMedidas, rangosModificados } from './calagua.data.js';
 import {
   isCalAguaRow, calEstado, calRangeText, calCtx, calValue, calMeasured, loadCalRanges,
   calEnsayoData, CAL_PARAMS, CAL_PARAM_BY_KEY,
@@ -32,6 +34,42 @@ describe('calEstado', () => {
     expect(calEstado('temp', 25, R)).toBe('sin-rango'); // parámetro sin rango
     expect(calEstado('ph', null, R)).toBe('sin-rango');
     expect(calEstado('ph', NaN, R)).toBe('sin-rango');
+  });
+});
+
+/* 2027-01-02 (diagnóstico, punto 11) · el agua de mar se juzgaba con los rangos de cultivo en el tablero y con los suyos en la ficha. */
+describe('agua de mar · sus bandas propias, las de la ficha', () => {
+  const mar = (o) => ({ _SheetOrigin: 'Calidad de Agua', Formato: 'Maduración · Agua de mar', ...o });
+  const est = (r) => Object.fromEntries(calMeasured(r, loadCalRanges()).map((m) => [m.key, m.estado]));
+  const mem = new Map();
+  const antes = globalThis.localStorage;
+  beforeEach(() => { mem.clear(); globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) }; });
+  afterEach(() => { globalThis.localStorage = antes; });
+
+  it('🔴 las mismas bandas que el motor', () => {
+    const E = readFileSync('public/registros/engine.js', 'utf8');
+    const i = E.indexOf('const CAL_FMT_RANGE_BASE = ');
+    expect(CAL_FMT_RANGE_BASE).toEqual(new Function(E.slice(i, E.indexOf('\n};', i) + 3) + '\nreturn CAL_FMT_RANGE_BASE;')());
+  });
+  it('🔴 alcalinidad 110 es buena en el mar y baja en cultivo; pH y potasio, sin rango en el mar; nitrito hereda', () => {
+    const v = { Alcalinidad: '110', pH: '9', Potasio: '500', Nitrito: '0,5' };
+    expect(est(mar(v))).toEqual({ alc: 'dentro', ph: 'sin-rango', potasio: 'sin-rango', nitrito: 'fuera' });
+    expect(est({ ...mar(v), Formato: 'Maduración' })).toEqual({ alc: 'fuera', ph: 'fuera', potasio: 'fuera', nitrito: 'fuera' });
+    expect(est({ ...mar(v), Formato: 'Agua de mar y Reservorios' }).alc, 'otro formato').toBe('fuera');
+  });
+  it('🔴 el WQI la juzga con los suyos aunque reciba los generales, y el rango dibujado es el suyo sólo si va sola', () => {
+    const R = loadCalRanges();
+    const a = calMeasured(mar({ Alcalinidad: '110', pH: '9' }), R), b = calMeasured({ Alcalinidad: '130' }, R);
+    expect(calWQI(a, R)).toMatchObject({ wqi: 100, n: 1 });
+    expect(rangosDeMedidas(a, R).alc).toEqual({ min: 100, max: 120 });
+    expect(rangosDeMedidas(a, R).ph).toBeNull();
+    expect(rangosDeMedidas([...a, ...b], R).alc).toEqual({ min: 120, max: 150 });
+  });
+  it('🔴 un ajuste hecho en la ficha (este navegador) se respeta y se avisa como rango propio', () => {
+    expect(rangosModificados()).toEqual([]);
+    mem.set(CAL_FMTRANGES_KEY, JSON.stringify({ 'mad-mar': { alc: { max: 105 } } }));
+    expect(est(mar({ Alcalinidad: '110' })).alc).toBe('fuera');
+    expect(rangosModificados()).toEqual([{ param: 'alc', campo: 'max', base: 120, actual: 105, formato: 'mad-mar' }]);
   });
 });
 
