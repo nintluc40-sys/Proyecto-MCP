@@ -44,6 +44,7 @@ const pedidas = [];
 let respuestaVer;
 
 beforeAll(async () => {
+  window.confirm = globalThis.confirm = () => true;   // 1.10 · repetir un traslado igual se pregunta
   if (typeof globalThis.localStorage === 'undefined') {
     const m = new Map();
     globalThis.localStorage = {
