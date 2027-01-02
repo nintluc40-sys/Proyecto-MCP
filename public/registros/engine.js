@@ -23290,7 +23290,7 @@ function _madTqFilaConVivos(input){
  *  🔑 VIVE UNA VEZ. Copiarla para la segunda ficha habría dejado dos versiones divergiendo justo
  *  en la parte delicada —a qué filas se salta—, y las dos darían resultados plausibles. */
 function _madBajarColumna(el, puede){
-  if(!el) return;
+  if(!el || _madPegando) return;
   const fila = Number(el.getAttribute("data-r"));
   const col = el.getAttribute("data-c");
   const cuerpo = el.closest("tbody");
@@ -23465,6 +23465,9 @@ function _madGridLlevar(ficha){
    las reglas del pegado de Larvicultura (_stdConvencion, _stdNumPegado: «28,5» = 28.5, «2.500.000» = 2500000, «4.300» según el resto
    del bloque o, sin pista, como en un Excel de Ecuador); lo que no es un número no se pega y se dice. Las de texto (Biomol, Mareas),
    como siempre. */
+/* 2027-01-02 (diagnóstico 1.4) · mientras se avisa de un pegado de VARIAS celdas, la primera no «baja»: bajaba su valor a las que aún
+   eran copia suya y las pisaba (31, 32, 34, 35 sobre una columna arrastrada con 30 quedaba entera en 31). Lo pegado deja de ser copia. */
+let _madPegando = false;
 function _madEsCeldaNum(el){ return !!el && el.tagName === 'INPUT' && el.type === 'number'; }
 function madGridPaste(ev, ficha){
   const cd = ev.clipboardData || window.clipboardData;
@@ -23522,6 +23525,7 @@ function madGridPaste(ev, ficha){
          (las Obs. sanitarias: un <div> de casillas) no se pega: antes recibían el valor en silencio, o se perdía sin aviso. */
       if(el.disabled){ if(val !== "") bloqueadas++; return; }
       if(!('value' in el) || (el.tagName !== 'INPUT' && el.tagName !== 'SELECT' && el.tagName !== 'TEXTAREA')){ if(val !== "") noPegables++; return; }
+      el.removeAttribute("data-de");   // 1.4 · esta fila ya no sigue a la de arriba, tampoco si lo pegado no valía y se queda como estaba
       if(el.tagName === 'SELECT'){
         const opt = Array.from(el.options).find(o => o.value.toLowerCase()===val.toLowerCase() || o.text.toLowerCase()===val.toLowerCase());
         if(opt) el.value = opt.value;
@@ -23549,7 +23553,9 @@ function madGridPaste(ev, ficha){
   // la celda destino para marcar "cambios sin guardar" (Biomol: _bioDirty; demás
   // grillas: su propio oninput). (Si Mareas creció, la celda de origen ya no está en pantalla, pero su oninput
   // —mareaDirty, que guarda la grilla NUEVA— salta igual.)
+  _madPegando = true;
   try{ ev.target.dispatchEvent(new Event('input', {bubbles:true})); }catch(_){}
+  finally{ _madPegando = false; }
   /* Biomol · un pegado puede volver POSITIVAS filas enteras sin tocar la celda del
      patógeno: basta que el bloque la CRUCE. El 'input' de arriba sólo avisa a la celda
      donde EMPEZÓ el pegado —si fue «Código», su asa es `_bioDirty` y nadie llama a
