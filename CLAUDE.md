@@ -119,6 +119,10 @@ migración del monolito `sistema F.html`. Este documento es la **fuente de está
    convierte con `fechaIso`, a propósito: `parseAnyDate` haría fechas de lo que no es una celda de fecha (`operativo.fuentes.js`).
 8. **Cada módulo abre con una cabecera** de comentario que explica su propósito (y su origen en
    el monolito si aplica). Las pruebas, cuando hay algo que explicar: no se les exige.
+9. **Lo asíncrono fija su contexto ANTES del primer `await`** (2027-01-01). El usuario sigue tocando la pantalla mientras se envía: un
+   flujo que después del `await` vuelve a leer el módulo, la pestaña o la ficha «de ahora» (`curMod`, `curTab`, un global que otro flujo
+   estrena) puede escribir en la hoja de OTRO módulo o dar por enviado lo que no salió. Se copia a una constante al empezar
+   (`const _mod = curMod`, como `syncOneFicha` y `recalcSurvivalForCorrida`), y su prueba cambia de módulo con el envío a medias.
 
 ## Skills vendorizadas
 

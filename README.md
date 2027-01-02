@@ -1421,6 +1421,8 @@ sin avisar**:
   misma ficha (quitada con 🗑 y empezada otra, no borra lo de la primera) y, si otra ficha suya también mandó la celda, la hoja se
   queda con el valor de ésa. Vale para ☁️, 🔄 y lo de días anteriores. **Parámetros**: un OD fuera de 2,5–10 o una temperatura fuera de
   20–40 °C no se guarda ni se envía, tampoco desde Blanco ni lo guardado de antes (`PAR_LIMITES`; usuario). Lo vigila `larv-borrar-celdas.test.js`.
+  El **recálculo de supervivencia** (al cambiar la Cantidad Sembrada) manda la ficha de hoy con la misma pregunta, y desde el 2027-01-01 se queda
+  con el módulo donde empezó: antes, cambiar de módulo con los envíos a medias mandaba los días que faltaban a la hoja del otro.
 - **📝 Blanco no envía un número malo, y borrar se confirma** (2026-12-30, punto 1). Un «1e» llegaba vacío y viajaba como borrado: vaciaba
   el valor bueno de la hoja; un valor fuera de rango salía recortado al límite. Ahora la casilla se marca y no se envía (usuario: «No enviar
   y avisar»); un valor antiguo fuera de rango, sin tocar, no impide corregir otro. Antes de vaciar celdas de la hoja se pregunta cuáles, y lo
