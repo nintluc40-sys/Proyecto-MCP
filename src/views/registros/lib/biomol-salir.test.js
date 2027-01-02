@@ -79,3 +79,46 @@ describe('Biomol · salir con la grilla sin guardar', () => {
     expect(dentro()).toBe(false);
   });
 });
+
+/* 2027-01-02 (diagnóstico 1.6) · lo tecleado o lo ya guardado que se perdía. */
+describe('1.6 · Biomol no pierde lo tecleado ni lo guardado', () => {
+  const pon = (fila, v) => { document.querySelector('#fp-biomol [name="bg_' + fila + '_codigo"]').value = v; H.leer('_bioDirty()'); };
+  const codigos = () => guardadas().map((r) => r.data.codigo).sort();
+  it('🔴 renombrar con la grilla sin guardar conserva lo tecleado', () => {
+    pon(1, 'M-1');
+    globalThis.prompt = window.prompt = () => 'Larvas';
+    H.leer('bioSesRenombrar()');
+    expect(celda().value).toBe('M-1');
+    expect(codigos()).toEqual(['M-1']);
+  });
+  it('🔴 borrar OTRO análisis no se lleva lo de pantalla', () => {
+    pon(1, 'VIEJA'); H.leer('saveBioGrid()');
+    const otro = H.leer('_bioSid');
+    H.leer('bioNuevoAnalisis()');
+    pon(1, 'M-2');
+    globalThis.__sid = otro;
+    H.leer('bioBorrarSes(globalThis.__sid)');
+    expect(codigos()).toEqual(['M-2']);
+    expect(celda().value).toBe('M-2');
+  });
+  it('🔴 «Recuperar» no borra la fila guardada después de la copia', () => {
+    pon(1, 'M-1'); H.leer('saveBioRecovery()');
+    pon(2, 'M-2'); H.leer('saveBioGrid()');
+    H.leer('recoverBioGrid()');
+    expect(codigos()).toEqual(['M-1', 'M-2']);
+  });
+  it('🔴 lo tecleado mientras viaja queda guardado, pendiente y en pantalla', async () => {
+    H.leer('gasUrl=function(){ return "https://script.google.com/macros/s/AKfycbPRUEBA/exec"; }, syncRateOk=function(){ return true; }');
+    globalThis.__post = async () => { pon(2, 'M-2'); return true; };
+    H.leer('postPayload=globalThis.__post');
+    pon(1, 'M-1');
+    await H.leer('syncBioGrid()');
+    expect(codigos()).toEqual(['M-1', 'M-2']);
+    expect(guardadas().some((r) => !r.synced)).toBe(true);
+    expect(document.querySelector('#fp-biomol [name="bg_2_codigo"]').value).toBe('M-2');
+    globalThis.__post = async () => true; H.leer('postPayload=globalThis.__post');
+    await H.leer('syncBioGrid()');
+    expect(guardadas().every((r) => r.synced)).toBe(true);
+    expect(celda().value, 'sin teclear nada, sí abre otra grilla').toBe('');
+  });
+});

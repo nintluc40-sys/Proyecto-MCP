@@ -25105,13 +25105,18 @@ async function syncBioGrid(sopts){
   /* F3: reconciliación al entregar desde cola. 2026-11-03 (pauta 1.1) · con la fecha sola, el segundo análisis del día sin señal
      expulsaba al primero de la cola, y al entregarse marcaba a los dos como enviados: el primero nunca llegaba. */
   const opts = { mark:{ kind:"bio", keys: sidsEnviados.map(s => fecha + "|" + s) } };
+  const _antes = JSON.stringify(_collectBioGrid(fecha, sid));
   const sent = await postPayload(payload, url, opts);
   const _aSalvo = sent || opts.outcome === "queued";
+  /* 2027-01-02 (1.6) · lo tecleado MIENTRAS viajaba (o en otro análisis abierto entretanto) no está ni enviado ni guardado: se guarda abajo,
+     queda pendiente y no se abre otra grilla. Sin espacio para guardarlo, tampoco se repinta. Fuera de Biomol no se toca nada. */
+  const _aqui = isBioMod(curMod) && curTab === "biomol", _misma = _bioSid === sid && _bioRenderedFecha === fecha;
+  const _tecleado = _aqui && _bioGridDirty && (!sinCopia || !_misma || JSON.stringify(_collectBioGrid(fecha, sid)) !== _antes);
   if(sinCopia && _aSalvo){   // punto 38 · lo que el equipo guardaba de lo enviado, fuera (una lista más corta siempre cabe)
     const antes = _bioRaw();
     const quedan = antes.filter(r => !(r && r.data && r.data.fecha === fecha && sidsEnviados.indexOf(r.data.sid) !== -1));
     if(quedan.length !== antes.length) _lsSet(BIO_REC_KEY, JSON.stringify(quedan));
-    _bioGridDirty = false;
+    if(!_tecleado) _bioGridDirty = false;
   }
   if(sent){
     if(!sinCopia) _marcarEnviado(opts);
@@ -25127,18 +25132,23 @@ async function syncBioGrid(sopts){
        reemplaza sus filas en vez de duplicarlas. */
     // `rotar:false` lo usa el botón global, que recorre varios análisis seguidos: allí
     // abrir una grilla nueva por cada uno dejaría el selector lleno de análisis vacíos.
-    if(!sopts || sopts.rotar !== false) bioSesCrear(fecha, "");
+    if(!_tecleado && _misma && (!sopts || sopts.rotar !== false)) bioSesCrear(fecha, "");
     setSyncUI("ok", payload.rows.length+" muestra(s) sincronizada(s) ✔");
     // Recorriendo otros análisis (rotar:false) no se abre ninguna grilla, y se dice de qué día es (auditoría, 2026-11-05).
     if(sinCopia) toast("✅ "+payload.rows.length+" muestra(s) de "+quien+" enviadas. Este equipo no tiene espacio y no guardó copia: si hay que corregir esa tanda, se hace en la hoja.","warn",9000);
-    else toast("✅ "+payload.rows.length+" muestra(s) de "+quien+(sopts && sopts.rotar === false ? " (del "+fecha+") enviadas" : " enviadas · grilla en blanco para la siguiente tanda"),"ok",5000);
+    else toast("✅ "+payload.rows.length+" muestra(s) de "+quien+(sopts && sopts.rotar === false ? " (del "+fecha+") enviadas" : " enviadas" + (_tecleado || !_misma ? "" : " · grilla en blanco para la siguiente tanda")),"ok",5000);
     setTimeout(()=> setSyncUI("idle","Todo sincronizado"), 3500);
   } else {
     _syncNotOkUI(opts.outcome, "Error al sincronizar Biomol", null, opts.gasMessage);
     if(sinCopia && _aSalvo) toast("⚠️ Este equipo no tiene espacio: esa tanda de Biomol sólo queda en la cola, no en la lista de Biomol.","warn",9000);
   }
   // Sin copia y sin llegar, NO se repinta: la grilla sale de lo guardado y se llevaría lo único que hay.
-  if(!sinCopia || _aSalvo) renderBiomol();
+  let _quieta = false;   // no se pudo guardar lo tecleado: la pantalla es lo único que hay
+  if(_tecleado){
+    try{ _quieta = saveBioGrid({ fecha:_bioRenderedFecha, sid:_bioSid, silent:true, noRender:true }) === -1; }catch(_){ _quieta = true; }
+    toast(_quieta ? "⚠️ Lo que escribiste mientras se enviaba NO cabe en este equipo: sigue en pantalla. Envíalo con ☁️." : "✏️ Lo que escribiste mientras se enviaba quedó guardado y pendiente: vuélvelo a enviar.", "warn", 8000);
+  }
+  if(!_quieta && (!sinCopia || _aSalvo)) renderBiomol();
   updateDots(); updateSyncUI(); buildGrid();
 }
 
@@ -25411,7 +25421,9 @@ function bioBorrarSes(sid){
   // T6.6 (pauta 24-11) · con algo suyo en la cola no se borra; sin enviar, se avisa de que se pierde.
   if(!_quitarConCola(_colaLleva("bio", function(k){ return k.split("|").pop() === String(sid); }), mias.some(r => !r.synced), "el análisis «"+nombre+"»", false,
     "¿Borrar «"+nombre+"» ("+mias.length+" muestra(s)) del "+ses.fecha+"?\nSe borra también su reporte y sus imágenes (gel y curvas).\nNo elimina lo ya enviado a Google Sheets.")) return;
-  _bioSave(list.filter(r => !(r && r.data && r.data.sid === sid)));
+  // 2027-01-02 (1.6) · borrando OTRO análisis, lo tecleado en el de pantalla se guarda antes: el repintado de abajo se lo llevaba.
+  if(_bioGridDirty && sid !== _bioSid && !_bioGridSePuedeDejar({ fecha:_bioRenderedFecha, sid:_bioSid })) return;
+  _bioSave(_bioRaw().filter(r => !(r && r.data && r.data.sid === sid)));
   const all = _bioSesAll(); delete all[sid]; delete _bioSesMem[sid];
   if(!_bioSesSave(all)) _bioSesMem[sid] = null;   // sin espacio: el borrado se recuerda en memoria (si no, reaparecería desde lo guardado)
   try{ bioRptDelSes(sid); }catch(_){}
@@ -25470,6 +25482,7 @@ function bioSesRenombrar(){
   }
   const nuevo = prompt("Nombre del análisis (opcional; si lo dejas vacío se numera solo):", ses.nombre || "");
   if(nuevo === null) return;
+  if(_bioGridDirty && !_bioGridSePuedeDejar({ fecha:_bioRenderedFecha, sid:sid })) return;   // 2027-01-02 (1.6) · repintar borraba lo tecleado
   const all = _bioSesAll();
   all[sid].nombre = String(nuevo).trim();
   _bioSesSave(all);
@@ -25504,7 +25517,9 @@ function recoverBioGrid(){
   // El respaldo es de UN análisis: si ya no existe (se borró), se restaura en el
   // activo del día en vez de resucitar un análisis fantasma.
   const sid = (rec.sid && bioSes(rec.sid)) ? rec.sid : bioSidActivo(rec.fecha);
+  const _enPantalla = { fecha:_bioRenderedFecha, sid:_bioSid };
   if(!confirm("¿Recuperar las "+rec.rows.length+" fila(s) autoguardadas el "+ts+" («"+bioSesNombre(sid, rec.fecha)+"», "+rec.fecha+")?\nSe combinarán con la grilla de ese análisis.")) return;
+  if(_bioGridDirty && !_bioGridSePuedeDejar(_enPantalla)) return;   // 1.6 · lo tecleado en pantalla también se conserva
   const list = _bioRaw();
   const mio = (r) => r && r.data && r.data.fecha === rec.fecha && r.data.sid === sid;
   const prevByFila = {};
@@ -25518,7 +25533,10 @@ function recoverBioGrid(){
   /* 2026-11-13 (punto 13; usuario: «Como en Maduración») · SIN ESPACIO NO SE TOCA NADA: antes se borraba la copia y se decía
      «✅ recuperadas» aunque no se hubiera guardado. Directo con `_lsSet`, no con `_bioSave`: su aviso («☁️ lo envía igual») habla
      de lo tecleado en la grilla, y aquí lo recuperado no llega a la grilla. */
-  if(!_lsSet(BIO_REC_KEY, JSON.stringify(others.concat(restored)))){ _avisoRecuperarSinEspacio(rec.ts); return; }
+  /* 2027-01-02 (1.6) · «se combinarán»: las filas guardadas DESPUÉS de la copia, que ésta no trae, se quedan. Antes se borraban. */
+  const _filasRec = new Set(rec.rows.map(d => String(d.fila)));
+  const _siguen = list.filter(r => mio(r) && !_filasRec.has(String(r.data.fila)));
+  if(!_lsSet(BIO_REC_KEY, JSON.stringify(others.concat(_siguen, restored)))){ _avisoRecuperarSinEspacio(rec.ts); return; }
   try{ localStorage.removeItem(BIO_RECOV_KEY); }catch(_){}
   _bioSid = sid;
   const el = document.getElementById("bio-grid-fecha");
